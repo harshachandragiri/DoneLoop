@@ -10,7 +10,7 @@ import { RunService } from '../runs/runs.ts';
 import { SarvamError } from '../sarvam/client.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
 import { SessionService } from '../session/session.ts';
-import { daysBetween, feasibility, plan, remaining, studyOrder } from './scheduler.ts';
+import { addDays, daysBetween, feasibility, plan, remaining, studyOrder } from './scheduler.ts';
 import { structure, thinkThrough } from './syllabus.ts';
 
 type GoalRow = typeof goals.$inferSelect;
@@ -50,7 +50,7 @@ export class GoalService {
       this.building.delete(userId);
     }
   }
-  private async build(userId: string, input: CreateGoal): Promise<Goal> {
+  private async build(userId: string, { openDeadline, ...input }: CreateGoal): Promise<Goal> {
     if (!isTimezone(input.timezone)) throw new AppError(400, 'VALIDATION_FAILED', 'timezone: unknown time zone');
     this.checkDeadline(input.deadline, input.timezone);
     await this.runs.guard(userId);
@@ -62,6 +62,12 @@ export class GoalService {
       });
       return ctx.step('Organise the topics', () => structure(this.sarvam.client, input, outline, { onCall: ctx.onCall }), (t) => `${t.length} topics`);
     });
+    if (openDeadline) {
+      // A week to spare, because nobody studies exactly to plan.
+      const { finish } = feasibility({ topics: drafted, dailyMinutes: input.dailyMinutes, studyDays: input.studyDays, start: todayIn(input.timezone) }, input.deadline);
+      const latest = addDays(todayIn(input.timezone), 730);
+      input.deadline = addDays(finish, 7) < latest ? addDays(finish, 7) : latest;
+    }
     // The old goal is replaced only once the new one exists.
     await this.db.transaction(async (tx) => {
       await tx.update(goals).set({ status: 'archived' }).where(and(eq(goals.userId, userId), ne(goals.status, 'archived')));

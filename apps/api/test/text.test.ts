@@ -66,5 +66,5 @@ it('ranks passages found by both searches first', () => expect(fuse(['a', 'b', '
 it('removes impossible prerequisites and repeats from a drafted syllabus', () => {
   const t = (number: number, title: string, requires: number[], minutes = 100) => ({ number, title, objective: 'Do it', minutes, requires });
   const out = toTopics({ topics: [t(1, 'A', [1]), t(2, 'a', []), t(3, 'B', [1, 3, 4, 99]), t(4, 'C', [2, 3], 9999)] });
-  expect(out.map((x) => [x.title, x.requires, x.minutes])).toEqual([['A', [], 90], ['B', [0], 90], ['C', [1], 600]]);
+  expect(out.map((x) => [x.title, x.requires, x.minutes])).toEqual([['A', [], 90], ['B', [0], 90], ['C', [1], 1200]]);
 });

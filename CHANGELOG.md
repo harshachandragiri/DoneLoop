@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Added
+- The assistant asks for the level, daily time and deadline, one at a time, before it makes a goal. Short follow-ups such as "in 30 days" belong to the goal being described.
+- Honest estimates: topic hours come from the goal and the level, not from the deadline. A plan that does not fit says how long it really takes and offers a later deadline, more time a day, or only the first topics.
+- "Suggest a deadline for me", in the chat and the form.
+- Replies are always in simple English for now, whatever language the learner uses.
 - Front page that says what DoneLoop is, what can be learned and what the agents do.
 - Two complete ways to make a plan: by voice or chat, or with a form. A spoken "yes" builds the plan and a second one schedules it.
 - The docked chat can fill the window.

@@ -37,3 +37,7 @@ All checks ran on a laptop with a simulated Sarvam and temporary databases, so t
 - Many people behind one address share the guest limit.
 - There is no password reset.
 - Translations have not been reviewed by native speakers.
+
+## Later the same day: questions before planning, and honest estimates
+
+126 API and unit tests pass. With a simulated AI, browser journeys pass for chat on desktop and phone, voice, and the form, and 64 page views have no accessibility findings or overflow. The new prompts have not been tried with the real AI yet, so the hours it gives for a large goal are unconfirmed.

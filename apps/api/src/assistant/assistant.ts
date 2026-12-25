@@ -13,7 +13,7 @@ import { CheckService } from '../checks/checks.ts';
 import { TestService } from '../checks/tests.ts';
 import { answerAnything, type Tools } from './agent.ts';
 import { records } from './records.ts';
-import { describe, direct, Intent, outline, propose, SYSTEM } from './understand.ts';
+import { describe, direct, Intent, outline, plainAnswer, propose, SYSTEM } from './understand.ts';
 
 /** Answers questions and prepares changes. It never writes: accepting a preview goes through the ordinary endpoints. */
 @Injectable()
@@ -32,6 +32,8 @@ export class AssistantService {
     if (!isTimezone(ask.timezone)) throw new AppError(400, 'VALIDATION_FAILED', 'timezone: unknown time zone');
     const known = direct(ask.message);
     if (known) return known;
+    const answered = ask.asking && plainAnswer({ goal: await this.goals.current(userId), today: todayIn(ask.timezone) }, ask);
+    if (answered) return answered;
     await this.runs.guard(userId);
     const [goal, documents] = await Promise.all([this.goals.current(userId), this.documents.list(userId)]);
     const state = { goal, documents, today: goal?.today ?? todayIn(ask.timezone) };
@@ -41,17 +43,23 @@ export class AssistantService {
     const picked = ask.selected.filter((id) => ready.has(id));
     return this.runs.run(userId, 'Assistant', async (ctx) => {
       const opts = { onCall: ctx.onCall };
+      const understand = async (request: string | null) => {
+        const messages: Message[] = [{ role: 'system', content: `${SYSTEM}\n${about}` }, ...history, { role: 'user', content: request ? `${ask.message}\nWorked out from their records, so do exactly this: ${request}` : ask.message }];
+        return ctx.step('Understand the request', () => this.sarvam.client.json('intent', Intent, messages, { ...opts, timeoutMs: 25_000, maxTokens: 1500 }), (i) => i.action);
+      };
+      const prepare = (intent: Intent) => ctx.step('Check it and prepare a preview', async () => propose(intent, state, ask), (r) => r.proposal?.title ?? (r.asking ? `Ask about: ${r.asking.slot}` : 'Reply only'));
+      if (ask.asking) {
+        // The learner is in the middle of describing a goal. Only something else entirely goes to the reasoning loop.
+        const intent = await understand(null).catch(() => null);
+        if (intent && intent.action !== 'none') return { ...(await prepare(intent)), runId: ctx.runId };
+      }
       const tools: Tools = {
         records: async () => {
           const [checks, tests, asked, reminders] = await Promise.all([this.checks.list(userId), this.tests.list(userId), this.documents.history(userId), this.reminders.get(userId)]);
           return records(goal, checks, tests, documents, asked, reminders);
         },
         documents: async (question) => (ready.size ? this.documents.ask(userId, { question, documentIds: picked }) : null),
-        act: async (request) => {
-          const messages: Message[] = [{ role: 'system', content: `${SYSTEM}\n${about}` }, ...history, { role: 'user', content: request ? `${ask.message}\nWorked out from their records, so do exactly this: ${request}` : ask.message }];
-          const intent = await ctx.step('Understand the request', () => this.sarvam.client.json('intent', Intent, messages, { ...opts, timeoutMs: 25_000, maxTokens: 1500 }), (i) => i.action);
-          return ctx.step('Check it and prepare a preview', async () => propose(intent, state, ask), (r) => r.proposal?.title ?? 'Reply only');
-        },
+        act: async (request) => prepare(await understand(request)),
       };
       return { ...(await answerAnything(this.sarvam.client, ask, history, outline(state, ask), state.today, tools, ctx.step, opts)), runId: ctx.runId };
     }, ask.message);

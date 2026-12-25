@@ -10,15 +10,18 @@ const NOTHING = { action: 'none', reply: 'Simulated reply.', title: null, backgr
 function guess(m: string): object {
   const hours = Number(/(\d+(?:\.\d+)?)\s*h/i.exec(m)?.[1] ?? 0);
   const weeks = Number(/(\d+)\s*week/i.exec(m)?.[1] ?? 0);
-  const plan = { daily_minutes: hours ? hours * 60 : null, deadline_in_days: weeks ? weeks * 7 : null, study_days: /weekday/i.test(m) ? [1, 2, 3, 4, 5] : null };
+  const days = Number(/(\d+)\s*day/i.exec(m)?.[1] ?? 0);
+  const plan = { daily_minutes: hours ? hours * 60 : null, deadline_in_days: weeks ? weeks * 7 : days || null, study_days: /weekday/i.test(m) ? [1, 2, 3, 4, 5] : null };
   const folder = /(?:to|in|into) (?:the )?(\w+)(?: folder)?$/i.exec(m)?.[1];
   if (/quiz|prove|check|ready/i.test(m)) return { action: 'check_topic', topics: [{ number: Number(/(\d+)/.exec(m)?.[1] ?? 1), hours: 0, remove: false }] };
   if (/move|put/i.test(m) && folder) return { action: 'move_documents', folder, documents: [1] };
   if (/approve/i.test(m)) return { action: 'approve_plan' };
   if (/done|finished/i.test(m)) return { action: 'mark_sessions', sessions: [1] };
   if (/remove/i.test(m)) return { action: 'change_topics', topics: [{ number: 8, hours: 0, remove: true }] };
-  if (/learn|become/i.test(m)) return { action: 'fill_goal', title: m.replace(/^i want to /i, '').split(/ in | by |,/)[0], ...plan };
-  if (hours || weeks) return { action: 'change_plan', ...plan };
+  const background = /(complete beginner|i know [\w ]+)/i.exec(m)?.[1] ?? null;
+  if (/learn|become/i.test(m)) return { action: 'fill_goal', title: m.replace(/^i want to /i, '').split(/ in | by |,/)[0], background, ...plan };
+  if (background) return { action: 'fill_goal', background, ...plan };
+  if (hours || weeks || days) return { action: 'change_plan', ...plan };
   if (/schedule/i.test(m)) return { action: 'open_page', page: 'schedule', reply: 'Here is your schedule.' };
   return {};
 }

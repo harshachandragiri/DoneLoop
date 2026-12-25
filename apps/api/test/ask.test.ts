@@ -222,7 +222,7 @@ describe('when the model gives nothing usable', () => {
     const { call } = browser();
     await call('GET', '/me');
     sim.stuck = 3;
-    sim.intent = { action: 'fill_goal', title: 'Learn SQL for work', daily_minutes: 60, deadline_in_days: 40 };
+    sim.intent = { action: 'fill_goal', title: 'Learn SQL for work', background: 'knows Excel', daily_minutes: 60, deadline_in_days: 40 };
     expect((await ask(call, 'I want to learn SQL')).proposal).toMatchObject({ kind: 'goal' });
   });
 });

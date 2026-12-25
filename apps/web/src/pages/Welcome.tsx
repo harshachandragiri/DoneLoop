@@ -70,7 +70,7 @@ export function Welcome() {
         <div className="grid items-center gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
           <header>
             <h1 className="max-w-[13ch] text-[42px] leading-[1.02] font-bold tracking-[-0.02em] sm:text-[64px]">Learn any skill by talking.</h1>
-            <p className="mt-5 max-w-[48ch] text-lg text-mute">DoneLoop is a voice-first learning platform. Its AI agents plan your days, explain each topic, question you like an examiner and change the plan when life gets in the way. Speak ten Indian languages, English or a mix.</p>
+            <p className="mt-5 max-w-[48ch] text-lg text-mute">DoneLoop is a voice-first learning platform. Its AI agents plan your days, explain each topic, question you like an examiner and change the plan when life gets in the way. Speak any of ten Indian languages, English or a mix. Replies are in English.</p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Button className="min-h-13 px-6! text-base!" busy={busy} onClick={() => begin.mutate({ way: 'talk' })}><Icon name="mic" />Plan by talking</Button>
               <Button kind="secondary" className="min-h-13 px-6! text-base!" busy={busy} onClick={() => begin.mutate({ way: 'form' })}><Icon name="doc" size={18} />Fill in a form</Button>
@@ -81,15 +81,18 @@ export function Welcome() {
           <figure className="glass m-0 flex flex-col gap-4 p-5 sm:p-6">
             <figcaption className="text-sm text-mute">An example conversation</figcaption>
             <p lang="te" className="max-w-[88%] self-end rounded-2xl rounded-br-md bg-accent px-4 py-3 text-lg leading-relaxed font-medium text-on-accent">నాకు 6 వారాల్లో SQL నేర్చుకోవాలి, రోజుకు 1 గంట</p>
+            <p className="font-medium">What is your level right now?</p>
+            <p className="self-end rounded-2xl rounded-br-md bg-accent px-4 py-3 text-lg font-medium text-on-accent">Complete beginner</p>
             <div className="rounded-2xl border border-accent p-4">
               <p className="font-semibold">Learn SQL</p>
               <dl className="mt-2 grid grid-cols-2 gap-3">
+                <div className="col-span-2"><dt className="text-sm text-mute">Your level</dt><dd className="font-medium">Complete beginner</dd></div>
                 <div><dt className="text-sm text-mute">Time per day</dt><dd className="font-medium">1 h</dd></div>
                 <div><dt className="text-sm text-mute">Finish in</dt><dd className="font-medium">6 weeks</dd></div>
               </dl>
               <p className="mt-3 text-sm text-mute">Nothing changes until you say yes.</p>
             </div>
-            <p lang="te" className="self-end rounded-2xl rounded-br-md bg-accent px-4 py-3 text-lg font-medium text-on-accent">అవును</p>
+            <p className="self-end rounded-2xl rounded-br-md bg-accent px-4 py-3 text-lg font-medium text-on-accent">OK</p>
             <p className="font-medium">Your plan is ready. Shall I schedule it?</p>
           </figure>
         </div>

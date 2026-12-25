@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useAssist } from '../assist.tsx';
 import { hush, speak, useRecorder } from '../speech.ts';
-import { Preview } from './Assistant.tsx';
+import { Choices, Preview } from './Assistant.tsx';
 import { Button, Icon } from './kit.tsx';
 
 const LEAVE = /^(stop listening|(stop|close|exit|end|leave) voice( mode)?|bye|goodbye|good bye|bas|बस|बंद करो|band karo)[.!।\s]*$/i;
@@ -82,6 +82,7 @@ export function VoiceMode() {
       {last && (
         <div className="mt-4 flex flex-col items-start gap-3 border-t border-line pt-4">
           <p className={`text-lg leading-snug ${last.failed ? 'text-bad' : ''}`}>{last.text}</p>
+          <Choices m={last} />
           {live && last.proposal!.kind !== 'open' && <Preview m={last} />}
           {live && last.proposal!.kind === 'open' && <div className="flex gap-2"><Button onClick={() => void accept(last)}>Yes, open it</Button><Button kind="secondary" onClick={() => dismiss(last)}>No</Button></div>}
           {!last.proposal && last.links && last.links.length > 0 && <div className="flex flex-wrap gap-2">{last.links.map((l) => <Link key={l.to} to={l.to} className="chip inline-flex min-h-11 items-center rounded-xl border border-line px-3.5 font-semibold text-accent">{`Open ${l.label}`}</Link>)}</div>}

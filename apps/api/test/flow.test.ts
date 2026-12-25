@@ -200,16 +200,57 @@ describe('assistant', () => {
 
   it('fills the goal form, marks what it assumed, and saves nothing', async () => {
     const a = await learner();
-    sim.intent = { action: 'fill_goal', title: 'Learn SQL for analytics', daily_minutes: 100, deadline_in_days: 42 };
+    sim.intent = { action: 'fill_goal', title: 'Learn SQL for analytics', background: 'Knows Excel', daily_minutes: 100, deadline_in_days: 42 };
     const p = (await ask(a, 'x')).proposal;
     if (p?.kind !== 'goal') throw new Error('Expected a goal');
     expect(p.form).toMatchObject({ title: 'Learn SQL for analytics', dailyMinutes: 90, studyDays: [1, 2, 3, 4, 5, 6] });
-    expect(p.rows.filter((r) => r.assumed).map((r) => r.label)).toEqual(['You already know', 'Study days']);
+    expect(p.rows.filter((r) => r.assumed).map((r) => r.label)).toEqual(['Study days']);
     expect((await a<{ goal: null }>('GET', '/goal')).body.goal).toBeNull();
     // A follow-up keeps what is already on the form.
     sim.intent = { action: 'fill_goal', study_days: [6, 0, 9] };
     const q = (await ask(a, 'x', { form: p.form })).proposal;
     expect(q?.kind === 'goal' && q.form).toEqual({ ...p.form, studyDays: [0, 6] });
+  });
+
+  it('asks for the level, the time and the deadline, one at a time, and takes follow-ups', async () => {
+    const a = await learner();
+    sim.intent = { action: 'fill_goal', title: 'Become an AI engineer' };
+    const first = await ask(a, 'I want to become an AI engineer');
+    expect(first).toMatchObject({ proposal: null, asking: { slot: 'level', draft: { title: 'Become an AI engineer' }, choices: expect.arrayContaining(['Complete beginner']) } });
+    // Said out of turn, it is still kept, and no model is needed to read it.
+    sim.intent = null;
+    sim.chatDown = true;
+    const later = await ask(a, 'in 30 days', { form: first.asking!.draft, asking: 'level' });
+    expect(later.asking).toMatchObject({ slot: 'level', draft: { title: 'Become an AI engineer', deadline: expect.any(String) } });
+    const level = await ask(a, 'Complete beginner', { form: later.asking!.draft, asking: 'level' });
+    expect(level.asking).toMatchObject({ slot: 'time', draft: { background: 'Complete beginner' } });
+    const done = await ask(a, '2 h a day', { form: level.asking!.draft, asking: 'time' });
+    if (done.proposal?.kind !== 'goal') throw new Error('Expected a goal');
+    expect(done.proposal.form).toMatchObject({ title: 'Become an AI engineer', background: 'Complete beginner', dailyMinutes: 120, deadline: later.asking!.draft.deadline });
+    // With the preview open, a new length changes the goal, not some older plan.
+    const longer = await ask(a, 'make it 3 months', { form: done.proposal.form, asking: 'preview' });
+    expect(longer.proposal?.kind === 'goal' && longer.proposal.form.deadline > done.proposal.form.deadline).toBe(true);
+    sim.chatDown = false;
+    // The model may call it a plan change. While a goal is being described, it is about that goal.
+    sim.intent = { action: 'change_plan', daily_minutes: 180 };
+    expect((await ask(a, 'I could do three hours', { form: done.proposal.form, asking: 'preview' })).proposal).toMatchObject({ kind: 'goal', form: { dailyMinutes: 180, title: 'Become an AI engineer' } });
+    sim.intent = null;
+  });
+
+  it('answers a side question while a goal is being described', async () => {
+    const a = await learner();
+    const r = await ask(a, 'How much did I study this week?', { form: { title: 'Become an AI engineer' }, asking: 'level' });
+    expect(r).toMatchObject({ proposal: null, asking: null, sources: ['records'] });
+  });
+
+  it('sets a deadline itself when asked, with a week to spare', async () => {
+    const a = await learner();
+    const r = await ask(a, 'you decide', { form: { title: 'Become an AI engineer', background: 'Complete beginner', dailyMinutes: 120 }, asking: 'deadline' });
+    if (r.proposal?.kind !== 'goal') throw new Error('Expected a goal');
+    expect(r.proposal.form.openDeadline).toBe(true);
+    const g = (await a<Goal>('POST', '/goals', { ...r.proposal.form, timezone: 'Asia/Kolkata' })).body;
+    expect(g.feasibility.fits).toBe(true);
+    expect(Date.parse(g.deadline) - Date.parse(g.feasibility.finish)).toBe(7 * 86_400_000);
   });
 
   it('previews plan and topic changes that the ordinary endpoints accept', async () => {

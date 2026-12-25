@@ -3,13 +3,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
-import { useAssist } from '../assist.tsx';
+import { firstTopics, honest, useAssist } from '../assist.tsx';
 import { duration, localDay, plural, shortDay, WEEKDAYS } from '../format.ts';
 import { CreatePlan } from '../ui/CreatePlan.tsx';
 import { WhatIf } from '../ui/Replan.tsx';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
 
 const FIELD = 'w-full rounded-xl border border-line bg-well px-4 text-ink';
+const LEVELS = ['Complete beginner', 'I know the basics', 'I already use it at work'];
+/** Half hours up to 10, then whole hours up to 20. */
+const TOPIC_TIMES = [...Array.from({ length: 20 }, (_, k) => 30 * (k + 1)), ...Array.from({ length: 10 }, (_, k) => 660 + 60 * k)];
 const HOURS = Array.from({ length: 15 }, (_, i) => 60 + i * 30);
 
 function Days({ value, onChange }: { value: number[]; onChange: (d: number[]) => void }) {
@@ -41,7 +44,7 @@ function DailyTime({ value, onChange, id }: { value: number; onChange: (n: numbe
 
 export function GoalForm({ onChat }: { onChat: () => void }) {
   const { form, setForm, filled, build: create } = useAssist();
-  const { title, background, dailyMinutes, studyDays, deadline } = form;
+  const { title, background, dailyMinutes, studyDays, deadline, openDeadline = false } = form;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     create.mutate(form);
@@ -53,15 +56,26 @@ export function GoalForm({ onChat }: { onChat: () => void }) {
           What do you want to be able to do?
           <input className={`${FIELD} h-13 text-lg`} required minLength={8} maxLength={160} value={title} placeholder="Become a production-ready AI engineer" onChange={(e) => setForm({ title: e.target.value })} />
         </label>
-        <label className="flex flex-col gap-1.5 font-medium md:col-span-2">
+        <div className="flex flex-col gap-2 md:col-span-2">
+        <label className="flex flex-col gap-1.5 font-medium">
           What do you already know?
           <textarea className={`${FIELD} min-h-24 py-3`} maxLength={600} value={background} placeholder="I write Python at work and have used the ChatGPT API once." onChange={(e) => setForm({ background: e.target.value })} />
         </label>
+          <div className="flex flex-wrap gap-2">
+            {LEVELS.map((l) => <button key={l} type="button" aria-pressed={background === l} className="chip min-h-11 rounded-xl border border-line px-3.5 text-[15px] font-medium aria-pressed:border-accent aria-pressed:bg-tint" onClick={() => setForm({ background: l })}>{l}</button>)}
+          </div>
+        </div>
         <DailyTime id="daily" value={dailyMinutes} onChange={(n) => setForm({ dailyMinutes: n })} />
-        <label className="flex flex-col gap-1.5 font-medium">
-          Deadline
-          <input type="date" className={`${FIELD} h-12`} required min={localDay(1)} value={deadline} onChange={(e) => setForm({ deadline: e.target.value })} />
-        </label>
+        <div className="flex flex-col gap-1.5">
+          <label className="flex flex-col gap-1.5 font-medium">
+            Deadline
+            <input type="date" className={`${FIELD} h-12 disabled:opacity-60`} required disabled={openDeadline} min={localDay(1)} value={openDeadline ? '' : deadline} onChange={(e) => setForm({ deadline: e.target.value })} />
+          </label>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[15px]">
+            <input type="checkbox" className="size-5 accent-(--accent)" checked={openDeadline} onChange={(e) => setForm({ openDeadline: e.target.checked })} />
+            Suggest a deadline for me
+          </label>
+        </div>
         <div className="md:col-span-2"><Days value={studyDays} onChange={(d) => setForm({ studyDays: d })} /></div>
         {create.error && <div className="md:col-span-2"><ErrorNote error={create.error} /></div>}
         <div className="flex flex-wrap items-center gap-3 md:col-span-2">
@@ -74,7 +88,7 @@ export function GoalForm({ onChat }: { onChat: () => void }) {
   );
 }
 
-function Fit({ goal, busy, onChange }: { goal: Goal; busy: boolean; onChange: (v: { dailyMinutes?: number; deadline?: string }) => void }) {
+function Fit({ goal, busy, onKeep, onChange }: { goal: Goal; busy: boolean; onKeep: (first: number) => void; onChange: (v: { dailyMinutes?: number; deadline?: string }) => void }) {
   const f = goal.feasibility;
   if (f.fits)
     return (
@@ -87,13 +101,14 @@ function Fit({ goal, busy, onChange }: { goal: Goal; busy: boolean; onChange: (v
   return (
     <Panel aria-label="Does it fit">
       <Pill tone="warn">Not realistic yet</Pill>
-      <p className="mt-3 text-lg font-semibold">{`This plan finishes ${plural(f.daysLate, 'day')} after your deadline.`}</p>
-      <p className="mt-1 text-mute">{`It needs ${duration(f.neededMinutes)} of learning. At ${duration(goal.dailyMinutes)} a day, you finish on ${shortDay(f.finish)}. Choose what gives:`}</p>
+      <p className="mt-3 text-lg font-semibold">{honest(goal)}</p>
+      <p className="mt-1 text-mute">Choose what gives:</p>
       <div className="mt-4 flex flex-wrap gap-3">
         <Button busy={busy} onClick={() => onChange({ deadline: f.finish })}>{`Move the deadline to ${shortDay(f.finish)}`}</Button>
         {f.dailyMinutesToFit && <Button kind="secondary" busy={busy} onClick={() => onChange({ dailyMinutes: f.dailyMinutesToFit! })}>{`Study ${duration(f.dailyMinutesToFit)} a day`}</Button>}
+        {f.topicsThatFit > 0 && <Button kind="secondary" busy={busy} onClick={() => onKeep(f.topicsThatFit)}>{`Keep the deadline, learn the first ${plural(f.topicsThatFit, 'topic')}`}</Button>}
       </div>
-      <p className="mt-3 text-sm text-mute">{f.dailyMinutesToFit ? 'Or remove topics below.' : 'Even 8 hours a day is not enough. Move the deadline, or remove topics below.'}</p>
+      <p className="mt-3 text-sm text-mute">{f.dailyMinutesToFit ? 'Or change the topics below.' : 'Even 8 hours a day is not enough. Move the deadline, or remove topics below.'}</p>
     </Panel>
   );
 }
@@ -137,7 +152,7 @@ export function GoalPage() {
   return (
     <>
       <PageHeader title={goal.title}>{draft ? 'Check the topics and the time. Nothing is scheduled until you approve.' : `Version ${goal.planVersion} of your plan. ${goal.planReason ?? ''}.`}</PageHeader>
-      {draft ? <Fit goal={goal} busy={busy} onChange={(v) => update.mutate({ id: goal.id, ...v })} /> : <WhatIf key={goal.planVersion} goal={goal} />}
+      {draft ? <Fit goal={goal} busy={busy} onKeep={(n) => save(firstTopics(goal, n))} onChange={(v) => update.mutate({ id: goal.id, ...v })} /> : <WhatIf key={goal.planVersion} goal={goal} />}
       {error && <ErrorNote error={error} />}
       <Panel aria-labelledby="topics">
         <h2 id="topics" className="text-xl font-semibold">{plural(goal.topics.length, 'topic')}, in study order</h2>
@@ -152,7 +167,7 @@ export function GoalPage() {
               {draft ? (
                 <div className="flex items-center gap-2">
                   <select aria-label={`Time for ${t.title}`} className="h-11 rounded-xl border border-line bg-well px-3" value={t.minutes} disabled={busy} onChange={(e) => save(remap(goal.topics, all).map((x, k) => (k === i ? { ...x, minutes: Number(e.target.value) } : x)))}>
-                    {Array.from({ length: 20 }, (_, k) => 30 * (k + 1)).concat(t.minutes > 600 ? [t.minutes] : []).map((m) => <option key={m} value={m}>{duration(m)}</option>)}
+                    {[...new Set([...TOPIC_TIMES, t.minutes])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{duration(m)}</option>)}
                   </select>
                   <button type="button" aria-label={`Remove ${t.title}`} disabled={busy || goal.topics.length < 2} className="grid size-11 place-items-center rounded-xl border border-line bg-well disabled:opacity-60" onClick={() => save(remap(goal.topics, all.filter((k) => k !== i)))}>
                     <Icon name="close" size={18} />

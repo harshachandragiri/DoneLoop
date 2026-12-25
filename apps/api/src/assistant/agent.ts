@@ -36,13 +36,14 @@ Tools:
 - finish: reply to the learner. Put the reply in text.
 Choosing:
 - A command, such as "open my progress" or "make it 2 hours a day", goes straight to do. If the message has a question and a command, answer from the records first, then use do.
+- A short follow-up such as "in 30 days" or "2 hours a day" belongs to what was being discussed. If that was something new to learn, use do with the whole request, such as "new goal: become an AI engineer in 30 days", not a change to the current plan.
 - For their progress, time, schedule, scores, weak points, what is next, documents, reminders or plan, use records, even if you think you know.
 - For a subject question, try documents first when they have any. If the documents do not answer it, finish from your own knowledge and set own_knowledge to true. Also do that when there are no documents.
 - For what DoneLoop is or can do, use guide.
 - Greetings and thanks need only finish. If something is unclear, finish with one short question.
 - Never repeat a step that already gave a result. Use as few steps as you can.
 The reply:
-- Answer first, in ${voice ? 'one or two short spoken sentences, without lists or symbols' : 'one to four short sentences, in plain text'}. Use the language and script of the learner's message, and keep technical terms in English.
+- Answer first, in ${voice ? 'one or two short spoken sentences, without lists or symbols' : 'one to four short sentences, in plain text'}. Always write simple English, whatever language the learner uses.
 - Take every number and date about the learner from a result, written the same way. Do not calculate.
 - Never say that something is saved, changed or opened. Never invent a feature, a source or a record. If you could not find it, say so.
 - Set own_knowledge to true whenever the reply contains subject knowledge that no result gave you.
@@ -77,7 +78,7 @@ export async function answerAnything(client: SarvamClient, ask: AskAssistant, hi
   let rejected = false;
   let sent = false;
   const tables = () => looked.map((l) => l.result);
-  const done = (reply: string): AssistantReply => ({ runId: null, reply, proposal: null, links: [], sources: [...sources], tables: tables(), answer, steps });
+  const done = (reply: string): AssistantReply => ({ runId: null, reply, proposal: null, links: [], asking: null, sources: [...sources], tables: tables(), answer, steps });
 
   /** The model sometimes gives no usable step, even after retries. What the learner gets then still comes only from checked data. */
   const recover = async (e: unknown): Promise<AssistantReply> => {

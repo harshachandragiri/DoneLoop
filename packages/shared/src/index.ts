@@ -52,6 +52,8 @@ export const CreateGoal = z.strictObject({
   dailyMinutes: DailyMinutes,
   studyDays: StudyDays,
   deadline: Day,
+  /** No date in mind: the plan sets one, once the topics and their hours are known. */
+  openDeadline: z.boolean().optional(),
   timezone: z.string().max(60),
 });
 export type CreateGoal = z.infer<typeof CreateGoal>;
@@ -75,6 +77,8 @@ export const Feasibility = z.object({
   daysLate: z.number(),
   /** Smallest daily time that meets the deadline, or null if even 8 hours is not enough. */
   dailyMinutesToFit: z.number().nullable(),
+  /** How many topics, from the first, can be learned by the deadline. */
+  topicsThatFit: z.number(),
 });
 export type Feasibility = z.infer<typeof Feasibility>;
 
@@ -310,6 +314,10 @@ export function resources(topic: string, about?: string) {
 export const GoalDraft = CreateGoal.omit({ timezone: true });
 export type GoalDraft = z.infer<typeof GoalDraft>;
 
+/** What the assistant asks before it plans, in this order. Anything already said is skipped. */
+export const Slot = z.enum(['level', 'time', 'deadline']);
+export type Slot = z.infer<typeof Slot>;
+
 export const AskAssistant = z.strictObject({
   message: z.string().trim().min(1).max(600),
   page: z.string().max(40),
@@ -317,6 +325,8 @@ export const AskAssistant = z.strictObject({
   history: z.array(z.strictObject({ from: z.enum(['you', 'assistant']), text: z.string().max(1200) })).max(8),
   /** The goal form as it stands, so "make it 3 hours" changes the right thing. */
   form: GoalDraft.partial().nullable(),
+  /** What the assistant asked last, or that a goal preview is open, so a short answer such as "in 30 days" lands in the right place. */
+  asking: z.enum([...Slot.options, 'preview']).optional(),
   selected: z.array(z.uuid()).max(50),
   /** The reply will be read aloud, so it should be short. */
   voice: z.boolean().optional(),
@@ -387,6 +397,8 @@ export const AssistantReply = z.object({
   reply: z.string(),
   proposal: Proposal.nullable(),
   links: z.array(z.object({ to: z.string(), label: z.string() })),
+  /** A question about a goal that is still being described, with what is known so far. */
+  asking: z.object({ slot: Slot, draft: GoalDraft.partial(), choices: z.array(z.string()) }).nullable(),
   /** Where the reply came from, as recorded by code. Empty when it is not an answer. */
   sources: z.array(z.enum(['records', 'documents', 'help', 'general'])),
   /** What the documents say, with checked quotes. */

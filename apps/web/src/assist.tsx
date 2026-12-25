@@ -1,9 +1,9 @@
-import type { AssistantReply, Goal, GoalDraft, Proposal } from '@doneloop/shared';
+import type { AssistantReply, Goal, GoalDraft, Proposal, TopicInput } from '@doneloop/shared';
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { api } from './api.ts';
-import { duration, localDay, plural, shortDay, timezone } from './format.ts';
+import { daysUntil, duration, localDay, plural, roughly, shortDay, timezone } from './format.ts';
 
 export interface Message {
   id: number;
@@ -16,6 +16,17 @@ export interface Message {
   /** What an answer rests on. */
   basis?: Pick<AssistantReply, 'sources' | 'answer' | 'tables' | 'steps' | 'runId'>;
   failed?: boolean;
+  /** Short answers to the question just asked. */
+  choices?: string[];
+  /** Other ways to go than the one in the preview. */
+  options?: Proposal[];
+}
+/** Keeps the first topics. The ones after them are removed, so no link can point at a missing topic. */
+export const firstTopics = (g: Goal, n: number): TopicInput[] => g.topics.slice(0, n).map(({ title, objective, minutes, requires }) => ({ title, objective, minutes, requires: requires.filter((r) => r < n) }));
+/** Why a plan does not fit, in plain words. */
+export function honest(g: Goal): string {
+  const { neededMinutes, finish, daysLate } = g.feasibility;
+  return `This goal needs about ${Math.round(neededMinutes / 60)} hours of study. At ${duration(g.dailyMinutes)} a day that takes ${roughly(daysUntil(finish))}, until ${shortDay(finish)}. ${daysLate > 7 ? `Finishing by ${shortDay(g.deadline)} is not realistic at this pace.` : `That is ${plural(daysLate, 'day')} after your deadline.`}`;
 }
 interface Assist {
   form: GoalDraft;
@@ -30,6 +41,8 @@ interface Assist {
   /** Resolves to what to say aloud. */
   send: (text: string, voice?: boolean) => Promise<string>;
   accept: (m: Message, alsoBuild?: boolean) => Promise<string>;
+  /** Takes another way instead of the one in the preview. */
+  choose: (m: Message, p: Proposal) => Promise<string>;
   dismiss: (m: Message) => void;
   undo: (m: Message) => Promise<void>;
   clear: () => void;
@@ -81,6 +94,8 @@ export function AssistProvider({ children }: { children: ReactNode }) {
   const [stage, setStage] = useState(false);
   const [full, setFull] = useState(false);
   const [voice, setVoice] = useState(false);
+  /** A goal the assistant is still asking about. */
+  const [pending, setPending] = useState<AssistantReply['asking']>(null);
   const next = useRef(1);
   const setGoal = (g: Goal) => qc.setQueryData(['goal'], g);
 
@@ -111,7 +126,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
         return undefined;
       case 'goal': {
         const before = form;
-        setForm(p.form);
+        setForm({ openDeadline: false, ...p.form });
         setFilled((n) => n + 1);
         void go(goal ? '/plan?new=1' : '/');
         return async () => put(before);
@@ -154,16 +169,25 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     }
   }
   /** Says what came out, and offers the next step: scheduling it, or a daily time that fits. */
-  const present = (g: Goal): string => {
-    const { fits, finish, daysLate, dailyMinutesToFit: more } = g.feasibility;
+  const present = (g: Goal, open = false): string => {
+    const { fits, finish, dailyMinutesToFit: more, topicsThatFit: some, neededMinutes } = g.feasibility;
     const topics = plural(g.topics.length, 'topic');
     const rows = [{ label: 'Topics', from: null, to: g.topics.map((t) => t.title).join(', '), assumed: false }, { label: 'Learning finishes', from: null, to: shortDay(finish), assumed: false }];
-    const text = fits ? `Your plan is ready. It has ${topics} and finishes ${shortDay(finish)}.` : `Your plan has ${topics}, but it finishes ${plural(daysLate, 'day')} after your deadline.${more ? ` ${duration(more)} a day would fit.` : ' Give it a later deadline, or remove topics.'}`;
-    const proposal: Proposal | undefined = fits
-      ? { kind: 'approve', goalId: g.id, title: 'Approve and schedule', rows, note: null }
-      : more ? { kind: 'plan', goalId: g.id, change: { dailyMinutes: more }, title: `Study ${duration(more)} a day`, rows: [{ label: 'Daily time', from: duration(g.dailyMinutes), to: duration(more), assumed: true }], note: null } : undefined;
-    add({ from: 'assistant', text, ...(proposal && { proposal, state: 'open' as const }) });
-    return `${text}${fits ? ' Shall I schedule it?' : more ? ' Shall I change it?' : ''}`;
+    if (fits) {
+      const text = open
+        ? `Your plan is ready. It has ${topics} and needs about ${Math.round(neededMinutes / 60)} hours of study. At ${duration(g.dailyMinutes)} a day that takes ${roughly(daysUntil(finish))}, so I set the deadline to ${shortDay(g.deadline)}, with some days to spare.`
+        : `Your plan is ready. It has ${topics} and finishes ${shortDay(finish)}.`;
+      add({ from: 'assistant', text, proposal: { kind: 'approve', goalId: g.id, title: 'Approve and schedule', rows, note: null }, state: 'open' });
+      return `${text} Shall I schedule it?`;
+    }
+    const options: Proposal[] = [
+      ...(more ? [{ kind: 'plan' as const, goalId: g.id, change: { dailyMinutes: more }, title: `Study ${duration(more)} a day`, rows: [{ label: 'Daily time', from: duration(g.dailyMinutes), to: duration(more), assumed: true }], note: null }] : []),
+      ...(some ? [{ kind: 'topics' as const, goalId: g.id, topics: firstTopics(g, some), title: `Keep the deadline, learn the first ${plural(some, 'topic')}`, rows: [{ label: 'Topics', from: topics, to: plural(some, 'topic'), assumed: true }], note: null }] : []),
+    ];
+    const text = `${honest(g)} I suggest moving the deadline.`;
+    add({ from: 'assistant', text, options, state: 'open', proposal: { kind: 'plan', goalId: g.id, change: { deadline: finish }, title: `Move the deadline to ${shortDay(finish)}`, rows: [{ label: 'Deadline', from: shortDay(g.deadline), to: shortDay(finish), assumed: true }, { label: 'Daily time', from: null, to: duration(g.dailyMinutes), assumed: false }, { label: 'Topics', from: null, to: `All ${g.topics.length}`, assumed: false }], note: null } });
+    const other = [more && `study ${duration(more)} a day`, some && `keep the deadline and learn only the first ${plural(some, 'topic')}`].filter(Boolean).join(', or ');
+    return `${text} Shall I move it?${other ? ` You can also ${other}.` : ''}`;
   };
   const accept = async (m: Message, alsoBuild = false) => {
     if (!m.proposal || m.state !== 'open') return '';
@@ -175,7 +199,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
         patch(m.id, { state: 'done' });
         // The conversation goes on beside the plan where there is room for both.
         if (!voice && matchMedia('(min-width: 80rem)').matches) setChat(true);
-        return present(g);
+        return present(g, m.proposal.form.openDeadline);
       } catch (e) {
         patch(m.id, { state: 'open' });
         add({ from: 'assistant', text: message(e), failed: true });
@@ -192,7 +216,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
         add({ from: 'assistant', text });
         return text;
       }
-      const g = m.proposal.kind === 'plan' ? qc.getQueryData<Goal | null>(['goal']) : null;
+      const g = m.proposal.kind === 'plan' || m.proposal.kind === 'topics' ? qc.getQueryData<Goal | null>(['goal']) : null;
       if (g?.status === 'draft') return present(g);
       return m.proposal.kind === 'open' ? `${m.proposal.title.replace(/^Open/, 'Opening')}.` : 'Done.';
     } catch (e) {
@@ -200,6 +224,10 @@ export function AssistProvider({ children }: { children: ReactNode }) {
       add({ from: 'assistant', text: message(e), failed: true });
       return message(e);
     }
+  };
+  const choose = (m: Message, proposal: Proposal) => {
+    patch(m.id, { proposal, options: undefined });
+    return accept({ ...m, proposal });
   };
   const dismiss = (m: Message) => patch(m.id, { state: 'dismissed' });
   const undo = async (m: Message) => {
@@ -215,6 +243,13 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     const open = messages.findLast((m) => m.state === 'open');
     add({ from: 'you', text });
     if (open && agrees(text, open.proposal?.kind === 'open')) return accept(open, open.proposal?.kind === 'goal');
+    const keep = open?.options?.find((p) => p.kind === 'topics');
+    if (open && keep && /\b(keep|same) .*(deadline|date)\b|\bfirst \d+ topics?\b|\b(fewer|less) topics\b/i.test(text)) return choose(open, keep);
+    if (pending && !open && /^(cancel|stop|never ?mind|forget it)[\s.!]*$/i.test(text)) {
+      setPending(null);
+      add({ from: 'assistant', text: 'Okay, no new goal for now.' });
+      return 'Okay, no new goal for now.';
+    }
     if (open && refuses(text)) {
       dismiss(open);
       add({ from: 'assistant', text: 'Left as it was.' });
@@ -230,12 +265,17 @@ export function AssistProvider({ children }: { children: ReactNode }) {
         from: m.from,
         text: `${m.text}${m.proposal ? ` [Preview, ${m.state}: ${m.proposal.rows.map((r) => `${r.label}: ${r.to}`).join('; ')}]` : ''}`.slice(0, 1200),
       }));
-      const draft = open?.proposal?.kind === 'goal' ? open.proposal.form : touched ? form : null;
-      const r = await api.assistant({ message: text, page: pathname.slice(0, 40), timezone: timezone(), history, form: draft, selected, voice: aloud });
+      const preview = open?.proposal?.kind === 'goal' ? open.proposal.form : null;
+      const draft = preview ?? pending?.draft ?? (touched ? form : null);
+      const asking = preview ? 'preview' as const : pending?.slot;
+      const r = await api.assistant({ message: text, page: pathname.slice(0, 40), timezone: timezone(), history, form: draft, ...(asking && { asking }), selected, voice: aloud });
       if (r.answer) void qc.invalidateQueries({ queryKey: ['answers'] });
-      // A newer preview replaces the older one, so "yes" always means the last one.
-      if (r.proposal) setMessages((all) => all.map((m) => (m.state === 'open' ? { ...m, state: 'dismissed' } : m)));
-      add({ from: 'assistant', text: r.reply, links: r.links, basis: { sources: r.sources, answer: r.answer, tables: r.tables, steps: r.steps, runId: r.runId }, ...(r.proposal && { proposal: r.proposal, state: 'open' as const }) });
+      // A side question keeps the goal that is being described. Anything new replaces it.
+      if (r.asking || r.proposal) setPending(r.asking);
+      // A newer preview or question replaces the older preview, so "yes" always means the last one.
+      if (r.proposal || r.asking) setMessages((all) => all.map((m) => (m.state === 'open' ? { ...m, state: 'dismissed' } : m)));
+      add({ from: 'assistant', text: r.reply, links: r.links, ...(r.asking && { choices: r.asking.choices }), basis: { sources: r.sources, answer: r.answer, tables: r.tables, steps: r.steps, runId: r.runId }, ...(r.proposal && { proposal: r.proposal, state: 'open' as const }) });
+      if (r.asking) return `${r.reply} For example: ${r.asking.choices.join(', ')}.`;
       if (!r.proposal || r.proposal.kind === 'open') return r.reply;
       return `${r.proposal.title}. ${r.proposal.rows.slice(0, 4).map((x) => `${x.label}: ${x.to}`).join('. ')}. ${r.proposal.note ?? ''} Shall I do it?`;
     } catch (e) {
@@ -247,5 +287,5 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  return <Context value={{ form, setForm, filled, build, selected, setSelected, messages, busy, send, accept, dismiss, undo, clear: () => setMessages([]), chat, setChat, full, setFull, stage, setStage, voice, setVoice }}>{children}</Context>;
+  return <Context value={{ form, setForm, filled, build, selected, setSelected, messages, busy, send, accept, choose, dismiss, undo, clear: () => { setMessages([]); setPending(null); }, chat, setChat, full, setFull, stage, setStage, voice, setVoice }}>{children}</Context>;
 }

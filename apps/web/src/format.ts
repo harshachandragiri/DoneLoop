@@ -7,6 +7,13 @@ export function duration(minutes: number): string {
   const m = minutes % 60;
   return [h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ') || '0 min';
 }
+/** A length of time the way people say it: "about 4 months". */
+export function roughly(days: number): string {
+  if (days < 14) return plural(days, 'day');
+  if (days < 60) return `about ${Math.round(days / 7)} weeks`;
+  return `about ${Math.round(days / 30.4)} months`;
+}
+export const daysUntil = (day: string) => Math.round((Date.parse(day) - Date.parse(localDay())) / 86_400_000);
 export const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 /** Local calendar date, not UTC, so late evenings in India do not show tomorrow or yesterday. */

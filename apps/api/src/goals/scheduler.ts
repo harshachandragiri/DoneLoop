@@ -93,7 +93,10 @@ export function feasibility(input: PlanInput, deadline: string, already = input.
       break;
     }
   }
+  let topicsThatFit = input.topics.length;
+  if (finish > deadline) while (topicsThatFit > 0 && finishDay(plan({ ...input, topics: input.topics.slice(0, topicsThatFit).map((t) => ({ ...t, requires: t.requires.filter((r) => r < topicsThatFit) })), revisions: [] })) > deadline) topicsThatFit--;
   return {
+    topicsThatFit,
     fits: finish <= deadline,
     neededMinutes: input.topics.reduce((n, t) => n + t.minutes, 0),
     finish,

@@ -11,7 +11,7 @@ import { Mic } from './Voice.tsx';
 const WHERE: Record<string, [string, string]> = { goal: ['/', 'Go to the form'], plan: ['/plan', 'See the plan'], topics: ['/plan', 'See the topics'], replan: ['/schedule', 'See the schedule'], sessions: ['/schedule', 'See the schedule'], approve: ['/schedule', 'See the schedule'], move: ['/documents', 'See the documents'] };
 
 export function Preview({ m }: { m: Message }) {
-  const { accept, dismiss, undo } = useAssist();
+  const { accept, choose, dismiss, undo } = useAssist();
   const p = m.proposal!;
   const live = m.state === 'open' || m.state === 'saving';
   // A goal that was filled in can be undone. One that was built became a plan.
@@ -41,6 +41,12 @@ export function Preview({ m }: { m: Message }) {
             {p.kind === 'goal' && <Button kind="secondary" disabled={m.state === 'saving'} onClick={() => void accept(m)}>Edit the details first</Button>}
             <Button kind="secondary" disabled={m.state === 'saving'} onClick={() => dismiss(m)}>No</Button>
           </div>
+          {m.options && m.options.length > 0 && (
+            <div className="mt-3 flex flex-col items-start gap-2 border-t border-line pt-3">
+              <p className="text-sm text-mute">Or choose another way</p>
+              {m.options.map((o) => <Button key={o.title} kind="secondary" disabled={m.state === 'saving'} onClick={() => void choose(m, o)}>{o.title}</Button>)}
+            </div>
+          )}
           {p.kind !== 'open' && <p className="mt-2 text-sm text-mute">Nothing changes until you say yes.</p>}
         </>
       )}
@@ -52,6 +58,13 @@ export function Preview({ m }: { m: Message }) {
       )}
     </section>
   );
+}
+
+/** Short answers to a question. They are gone once it is answered. */
+export function Choices({ m }: { m: Message }) {
+  const { send, busy, messages } = useAssist();
+  if (!m.choices?.length || busy || messages.at(-1)?.id !== m.id) return null;
+  return <div className="flex flex-wrap gap-2">{m.choices.map((c) => <button key={c} type="button" className="chip min-h-11 rounded-xl border border-line px-3.5 py-2 text-[15px] font-semibold" onClick={() => void send(c)}>{c}</button>)}</div>;
 }
 
 const FROM = { records: 'From your records', documents: 'From your documents', help: 'From the DoneLoop guide', general: 'General knowledge, can be wrong' } as const;
@@ -144,7 +157,7 @@ export function Assistant({ autoFocus = false, stage = false, start = '' }: { au
             <button type="button" aria-label="Talk to make your plan" className="grid size-20 place-items-center rounded-full bg-accent text-on-accent transition-transform hover:scale-105" onClick={() => setVoice(true)}><Icon name="mic" size={34} /></button>
             <div>
               <h2 className="text-2xl leading-tight font-bold sm:text-3xl">What do you want to learn?</h2>
-              <p className="mx-auto mt-2 max-w-[52ch] text-mute">Tap the microphone and talk, or type below. Say the skill, your deadline and your time each day, in any Indian language, English or a mix.</p>
+              <p className="mx-auto mt-2 max-w-[52ch] text-mute">Tap the microphone and talk, or type below. Say the skill, your deadline and your time each day, in any Indian language, English or a mix. Replies are in English.</p>
             </div>
             <div className="flex flex-wrap justify-center gap-2">
               {!start && ideas.map((i, n) => <button key={i} type="button" className={`chip min-h-11 rounded-xl border border-line px-3.5 py-2 text-[15px] font-medium ${n === 2 ? 'hidden sm:block' : ''}`} onClick={() => void send(i)}>{i}</button>)}
@@ -169,6 +182,7 @@ export function Assistant({ autoFocus = false, stage = false, start = '' }: { au
             <div key={m.id} className="flex flex-col items-start gap-2.5">
               <Reply m={m} />
               {m.proposal && <Preview m={m} />}
+              <Choices m={m} />
               {!m.proposal && m.links && m.links.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {m.links.map((l) => <Link key={l.to} to={l.to} className="chip inline-flex min-h-11 items-center rounded-xl border border-line px-3.5 font-semibold text-accent">{`Open ${l.label}`}</Link>)}

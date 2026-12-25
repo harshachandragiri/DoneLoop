@@ -226,5 +226,7 @@ Per user unless stated. Initial values, configurable.
 - `GET /me/current` returns `{me}`, or null when the browser has no session. `POST /auth/register`, `/auth/login` and `/auth/logout`. Registering turns the current guest into an account. A wrong password and an unknown email get the same answer.
 - `GET /tests`, `POST /tests` with `{topicIds, perTopic}` and `POST /tests/{id}/answers`. Practice only. Correct answers appear only in a finished test.
 - `POST /assistant` also returns `sources`, `tables`, `answer` and `steps`, so the page can show what a reply rests on. The preview kinds now include `open` and `replan`.
+- While a goal is being described, `POST /assistant` returns `asking` (`slot`, `draft`, `choices`). Send the draft back as `form` and the slot as `asking` with the next message, or `preview` while a goal preview is open. Exact choices and plain lengths of time are read without a model.
+- `POST /goals` accepts `openDeadline: true`: the deadline is then set to a week after the learning finishes, two years ahead at most. `feasibility.topicsThatFit` says how many of the first topics fit the deadline.
 - `GET /runs`, `GET /runs/live`, `GET /runs/{id}` return the learner's own runs with steps and AI calls. `POST /runs/fault` with `{fault}` (`outage`, `nonsense` or `search`) breaks one call in their next run, and `DELETE /runs/fault` takes it back.
 - `POST /sample` takes `who` (`asha` or `ravi`), opens that sample learner, and `DELETE /sample` returns to the learner's own work.

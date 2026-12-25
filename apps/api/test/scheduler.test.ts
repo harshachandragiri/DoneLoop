@@ -47,6 +47,13 @@ describe('plan', () => {
 });
 
 describe('feasibility', () => {
+  it('says how many of the first topics fit', () => {
+    const three: PlanInput = { topics: [{ minutes: 120, requires: [] }, { minutes: 120, requires: [0] }, { minutes: 1200, requires: [1] }], dailyMinutes: 60, studyDays: [0, 1, 2, 3, 4, 5, 6], start: '2026-12-25' };
+    const f = feasibility(three, '2027-01-03');
+    expect(f).toMatchObject({ fits: false, topicsThatFit: 2 });
+    expect(feasibility({ ...three, topics: three.topics.slice(0, 2) }, '2027-01-03').fits).toBe(true);
+    expect(feasibility(three, '2027-12-31')).toMatchObject({ fits: true, topicsThatFit: 3 });
+  });
   const input: PlanInput = { topics: [{ minutes: 600, requires: [] }], dailyMinutes: 60, studyDays: [0, 1, 2, 3, 4, 5, 6], start: '2026-12-25' };
   it('says how late a plan is and the smallest daily time that fits', () => {
     const f = feasibility(input, '2026-12-29');
