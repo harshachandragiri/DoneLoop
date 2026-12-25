@@ -45,7 +45,7 @@ function Topics({ goal }: { goal: Goal }) {
         <Panel aria-labelledby="pick">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="pick" className="text-xl font-semibold">{`${topics.filter((t) => t.passed).length} of ${topics.length} topics proven`}</h2>
-            <Link to="/check/test" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4.5 font-semibold text-on-accent">Practice test</Link>
+            <Link to="/practice-test" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4.5 font-semibold text-on-accent">Practice test</Link>
           </div>
           <ol className="mt-2">
             {topics.map((t) => {
@@ -58,7 +58,7 @@ function Topics({ goal }: { goal: Goal }) {
                     <p className="text-sm text-mute">{t.planned ? `${duration(t.done)} of ${duration(t.planned)} studied` : 'No study time left in the plan'}</p>
                   </div>
                   {s && <Pill tone={s.tone}>{s.label}</Pill>}
-                  <Link to={`/check?topic=${t.id}`} aria-label={`${t.passed ? 'See' : 'Check'} ${t.title}`} className="ml-auto inline-flex min-h-11 items-center rounded-xl border border-line bg-well px-4 font-semibold">{t.passed ? 'See' : 'Check'}</Link>
+                  <Link to={`/prove?topic=${t.id}`} aria-label={`${t.passed ? 'See' : 'Check'} ${t.title}`} className="ml-auto inline-flex min-h-11 items-center rounded-xl border border-line bg-well px-4 font-semibold">{t.passed ? 'See' : 'Check'}</Link>
                 </li>
               );
             })}
@@ -216,7 +216,7 @@ function Prepare({ goal, topic, gaps, onStart, starting, label }: { goal: Goal; 
       ) : (
         <ul className="mt-2 list-disc pl-5">
           <li className="py-1">{topic.objective}</li>
-          {before.map((t) => <li key={t.id} className="py-1">Builds on <Link className="font-semibold text-accent" to={`/check?topic=${t.id}`}>{t.title}</Link>, which is not proven yet</li>)}
+          {before.map((t) => <li key={t.id} className="py-1">Builds on <Link className="font-semibold text-accent" to={`/prove?topic=${t.id}`}>{t.title}</Link>, which is not proven yet</li>)}
         </ul>
       )}
 
@@ -368,7 +368,7 @@ function CheckTopic({ goal, topic }: { goal: Goal; topic: Topic }) {
   return (
     <>
       <div>
-        <Link to="/check" className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent"><Icon name="left" size={18} />All topics</Link>
+        <Link to="/prove" className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent"><Icon name="left" size={18} />All topics</Link>
         <PageHeader title={topic.title}>{topic.objective}</PageHeader>
       </div>
       {start.error && <ErrorNote error={start.error} onRetry={go} />}
@@ -406,7 +406,7 @@ export function CheckPage() {
         <Panel>
           <h2 className="text-xl font-semibold">Nothing to prove yet</h2>
           <p className="mt-1 text-mute">Once you approve a plan, you can check each topic here.</p>
-          <Link to={g ? '/goal' : '/'} className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-accent px-4.5 font-semibold text-on-accent">{g ? 'Review the plan' : 'Set a goal'}</Link>
+          <Link to={g ? '/plan' : '/'} className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-accent px-4.5 font-semibold text-on-accent">{g ? 'Review the plan' : 'Set a goal'}</Link>
         </Panel>
       </>
     );
@@ -426,7 +426,7 @@ export function ReadyToProve({ goal }: { goal: Goal }) {
           <li key={t.id} className="flex flex-wrap items-center gap-3 border-t border-line py-2.5 first:border-0">
             <Num n={t.number} />
             <span className="min-w-0 flex-1"><span className="block font-semibold">{t.title}</span><span className="text-sm text-mute">{t.best === null ? 'Not checked yet' : `Last best ${t.best}%, you need ${goal.passMark}%`}</span></span>
-            <Link to={`/check?topic=${t.id}`} aria-label={`${t.best === null ? 'Start the check for' : 'Prepare'} ${t.title}`} className="inline-flex min-h-11 items-center rounded-xl bg-accent px-4 font-semibold text-on-accent">{t.best === null ? 'Start the check' : 'Prepare'}</Link>
+            <Link to={`/prove?topic=${t.id}`} aria-label={`${t.best === null ? 'Start the check for' : 'Prepare'} ${t.title}`} className="inline-flex min-h-11 items-center rounded-xl bg-accent px-4 font-semibold text-on-accent">{t.best === null ? 'Start the check' : 'Prepare'}</Link>
           </li>
         ))}
       </ul>

@@ -2,15 +2,15 @@
 export const HELP = `
 What DoneLoop is: a study planner that checks understanding. You set a goal, it makes a plan, and a topic counts as done only when you prove it.
 Goals: on Home, say what you want to learn, what you know, your time per day, study days and deadline. The AI suggests topics and you review them. Nothing is scheduled until you approve. If the plan does not fit your deadline, DoneLoop says so and offers choices. You have one goal at a time, and starting another replaces it.
-Schedule (My Schedule page): tick study blocks as you finish them. Study blocks are up to 90 minutes. Each topic gets two 15 minute revisions, 3 and 10 days after you finish it.
-Changing the plan (Your goal page): move the sliders for daily time, deadline and study days to see the result, then accept. Finished sessions stay. Missed work can be spread over the days left. Topics cannot be added or removed after approval.
+Schedule page: tick study blocks as you finish them. Study blocks are up to 90 minutes. Each topic gets two 15 minute revisions, 3 and 10 days after you finish it.
+Changing the plan (Plan page): move the sliders for daily time, deadline and study days to see the result, then accept. Finished sessions stay. Missed work can be spread over the days left. Topics cannot be added or removed after approval.
 Proving a topic (Prove it page): a check is up to five questions, where you also say how sure you are, then explaining the topic to an AI student by voice or typing. The student asks one question back. The quiz and the explanation count half each. Right answers count 1, lucky guesses half, wrong answers nothing. Only ideas count, never grammar, accent or language.
 Second opinion: a second AI model reads your explanation and says how sure it is that you explained each idea, as a percentage. If it doubts an idea, a full mark becomes a part mark. It never raises a mark.
 Reading in your language: answers from your documents and quiz questions have a "Read in" menu with Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Odia and English. The original stays the source.
 Pass mark: you choose it, from 50% to 100%, on the Prove it page. It starts at 70%. A new mark counts from the next check.
 If you do not pass: you see what to prepare first, and can get an AI explanation in eleven languages, open search links, add practice time to the plan, or try again with new questions.
 Proving early: you may check a topic before studying it. If you pass, you can free its study time.
-Practice tests (Prove it page, Practice test): choose one to five topics and 3 or 5 questions for each. You see results by topic. A practice test never marks a topic as done.
+Practice tests (Practice test page, opened from Prove it): choose one to five topics and 3 or 5 questions for each. You see results by topic. A practice test never marks a topic as done.
 Tubes on Home: marbles are study you finished, green liquid is your best check, and a tick means proven.
 Progress page: hours against the plan, daily and weekly charts, study days in a row, studied against proven for each topic, how sure you were against how right, and all checks. A missed study day breaks the row, and a planned day off does not.
 Downloads (Progress page): progress report as PDF, study log for Excel, calendar file, check results, questions and answers, and all data.

@@ -30,7 +30,7 @@ function Rack({ goal }: { goal: Goal }) {
           <p className="text-sm text-mute">{t.id === current.id ? 'Studying now' : `Topic ${t.number}`}</p>
           <h2 className="mt-1 text-xl leading-tight font-semibold">{t.title}</h2>
           <p className="mt-1.5 text-[15px] text-mute">{`${duration(t.done)} of ${duration(t.planned)} studied. ${standing(t)?.label ?? 'Not checked yet'}.`}</p>
-          <Link to={`/check?topic=${t.id}`} className={MORE}>{t.passed ? 'See the review' : 'Prove this topic'}</Link>
+          <Link to={`/prove?topic=${t.id}`} className={MORE}>{t.passed ? 'See the review' : 'Prove this topic'}</Link>
         </div>
         <div className="flex items-end gap-4">
           <span className="text-[56px] leading-[0.85] font-bold tracking-[-0.03em] sm:text-[72px]">{goal.completion}%</span>
@@ -65,7 +65,7 @@ export function Overview() {
         <PageHeader title="Your plan is ready to review">{goal.title}</PageHeader>
         <Panel>
           <p className="text-mute">Nothing is scheduled until you approve it.</p>
-          <Link to="/goal" className={`${LINK} mt-4`}>Review the plan</Link>
+          <Link to="/plan" className={`${LINK} mt-4`}>Review the plan</Link>
         </Panel>
       </>
     );

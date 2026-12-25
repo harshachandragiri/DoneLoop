@@ -252,7 +252,7 @@ describe('changing a running plan', () => {
     expect(r.proposal).toMatchObject({ kind: 'replan', change: { version: 1, dailyMinutes: 180 } });
     expect((await a<{ goal: Goal }>('GET', '/goal')).body.goal.dailyMinutes).toBe(120);
     const quiz = (await a<AssistantReply>('POST', '/assistant', { message: 'quiz me on topic 2', page: '/', timezone: 'UTC', history: [], form: null, selected: [] })).body;
-    expect(quiz.links[0]!.to).toBe(`/check?topic=${g.topics[1]!.id}`);
+    expect(quiz.links[0]!.to).toBe(`/prove?topic=${g.topics[1]!.id}`);
   });
 });
 

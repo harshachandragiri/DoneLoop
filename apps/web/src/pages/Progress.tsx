@@ -25,7 +25,7 @@ export function Progress() {
         <Panel>
           <h2 className="text-xl font-semibold">Nothing to measure yet</h2>
           <p className="mt-1 text-mute">Daily and weekly progress appears here once you approve a plan.</p>
-          <Link to={goal ? '/goal' : '/'} className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-accent px-4.5 font-semibold text-on-accent">{goal ? 'Review the plan' : 'Set a goal'}</Link>
+          <Link to={goal ? '/plan' : '/'} className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-accent px-4.5 font-semibold text-on-accent">{goal ? 'Review the plan' : 'Set a goal'}</Link>
         </Panel>
       </>
     );

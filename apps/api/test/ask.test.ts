@@ -126,7 +126,7 @@ describe('queries over records', () => {
 });
 
 describe('the reasoning loop', () => {
-  it.each([['Open my progress', '/progress'], ['show me my schedule please', '/schedule'], ['मेरा प्रोग्रेस दिखाओ', '/progress'], ['mera schedule kholo', '/schedule'], ['Open Prove it.', '/check'], ['Documents ఓపెన్ చెయ్.', '/documents'], ['నా progress చూపించు', '/progress']])('asks before opening for "%s"', (text, to) => {
+  it.each([['Open my progress', '/progress'], ['show me my schedule please', '/schedule'], ['मेरा प्रोग्रेस दिखाओ', '/progress'], ['mera schedule kholo', '/schedule'], ['Open Prove it.', '/prove'], ['open the control tower', '/control-tower'], ['control tower open karo', '/control-tower'], ['open practice test', '/practice-test'], ['open my plan', '/plan'], ['Documents ఓపెన్ చెయ్.', '/documents'], ['నా progress చూపించు', '/progress']])('asks before opening for "%s"', (text, to) => {
     expect(direct(text)).toMatchObject({ proposal: { kind: 'open', to } });
     expect(direct(text)!.reply).toMatch(/^Do you mean/);
   });
@@ -169,7 +169,7 @@ describe('the reasoning loop', () => {
     sim.steps = [{ tool: 'records', queries: [query({ table: 'weak_points', title: 'Weak points', measure: 'list' })] }, { tool: 'do', text: 'test me on topics 1 and 5' }];
     sim.intent = { action: 'check_topic', topics: [{ number: 1, hours: 0, remove: false }, { number: 5, hours: 0, remove: false }] };
     const r = await ask(a, 'Test me on what I am worst at');
-    expect(r.proposal).toMatchObject({ kind: 'open', to: `/check/test?topics=${goal.topics[0]!.id},${goal.topics[4]!.id}` });
+    expect(r.proposal).toMatchObject({ kind: 'open', to: `/practice-test?topics=${goal.topics[0]!.id},${goal.topics[4]!.id}` });
     expect(r.tables[0]!.title).toBe('Weak points');
   });
   it('answers about the app from the guide, and about a subject from general knowledge when documents cannot', async () => {

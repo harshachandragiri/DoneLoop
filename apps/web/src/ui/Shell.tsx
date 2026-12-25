@@ -14,18 +14,17 @@ import { Terrain } from './Terrain.tsx';
 interface Item {
   to: string;
   label: string;
-  short: string;
   icon: IconName;
 }
-const SAMPLE: Item = { to: '/sample', label: 'Sample learner', short: 'Sample', icon: 'person' };
+const SAMPLE: Item = { to: '/sample', label: 'Sample learner', icon: 'person' };
 export const NAV: Item[] = [
-  { to: '/', label: 'Overview', short: 'Home', icon: 'home' },
-  { to: '/schedule', label: 'My Schedule', short: 'Plan', icon: 'calendar' },
-  { to: '/check', label: 'Prove it', short: 'Prove', icon: 'check' },
-  { to: '/progress', label: 'Progress', short: 'Progress', icon: 'chart' },
-  { to: '/documents', label: 'Documents', short: 'Docs', icon: 'doc' },
-  { to: '/control-tower', label: 'Control Tower', short: 'Tower', icon: 'tower' },
-  { to: '/settings', label: 'Settings', short: 'Settings', icon: 'sliders' },
+  { to: '/', label: 'Home', icon: 'home' },
+  { to: '/schedule', label: 'Schedule', icon: 'calendar' },
+  { to: '/prove', label: 'Prove it', icon: 'check' },
+  { to: '/progress', label: 'Progress', icon: 'chart' },
+  { to: '/documents', label: 'Documents', icon: 'doc' },
+  { to: '/control-tower', label: 'Control Tower', icon: 'tower' },
+  { to: '/settings', label: 'Settings', icon: 'sliders' },
 ];
 
 function ThemeButton() {
@@ -149,7 +148,7 @@ export function Shell() {
     menu.current?.close();
     if (!matchMedia(WIDE).matches) setChat(false);
     window.scrollTo(0, 0);
-    document.title = `${NAV.find((n) => n.to === pathname)?.label ?? (pathname === '/check/test' ? 'Practice test' : pathname === '/goal' ? 'Your goal' : pathname === '/stop' ? 'Stop reminders' : pathname === '/sample' ? 'Sample learner' : 'Page not found')} | DoneLoop`;
+    document.title = `${NAV.find((n) => n.to === pathname)?.label ?? (pathname === '/practice-test' ? 'Practice test' : pathname === '/plan' ? 'Plan' : pathname === '/stop' ? 'Stop reminders' : pathname === '/sample' ? 'Sample learner' : 'Page not found')} | DoneLoop`;
   }, [pathname, setChat]);
 
   return (
@@ -160,11 +159,11 @@ export function Shell() {
       </a>
       <div className="flex flex-col gap-5 p-4 pb-40 lg:flex-row lg:items-start lg:gap-0 lg:p-0">
         <nav aria-label="Main" className="side sticky top-0 hidden h-dvh w-[92px] shrink-0 flex-col items-stretch gap-1 overflow-y-auto p-2 lg:flex print:hidden!">
-          <NavLink to="/" aria-label="DoneLoop, overview" className="mx-auto mt-1 mb-2 grid size-12 place-items-center"><Icon name="vessel" size={30} /></NavLink>
+          <NavLink to="/" aria-label="DoneLoop, home" className="mx-auto mt-1 mb-2 grid size-12 place-items-center"><Icon name="vessel" size={30} /></NavLink>
           {nav.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => `rail flex min-h-15 flex-col items-center justify-center gap-1 rounded-2xl text-center text-[13px] leading-tight font-semibold ${isActive ? 'rail-on' : ''}`}>
               <Icon name={n.icon} size={21} />
-              {n.short}
+              {n.label}
             </NavLink>
           ))}
           <button type="button" aria-pressed={voice} className={`rail mt-auto flex min-h-15 flex-col items-center justify-center gap-1 rounded-2xl text-[13px] leading-tight font-semibold ${voice ? 'rail-on' : ''}`} onClick={() => setVoice(!voice)}>
@@ -204,7 +203,7 @@ export function Shell() {
             className={({ isActive }) => `flex min-h-13 flex-col items-center justify-center gap-1 rounded-xl text-[13px] leading-none font-semibold ${isActive ? 'bg-tint text-ink' : 'text-mute'}`}
           >
             <Icon name={n.icon} />
-            {n.short}
+            {n.label}
           </NavLink>
         ))}
         <button type="button" className="flex min-h-13 flex-col items-center justify-center gap-1 rounded-xl text-[13px] leading-none font-semibold text-mute" onClick={() => menu.current?.showModal()}>

@@ -8,7 +8,7 @@ import { AnswerBody } from './Answer.tsx';
 import { Button, Icon, Pill } from './kit.tsx';
 import { Mic } from './Voice.tsx';
 
-const WHERE: Record<string, [string, string]> = { goal: ['/', 'Go to the form'], plan: ['/goal', 'See the plan'], topics: ['/goal', 'See the topics'], replan: ['/schedule', 'See the schedule'], sessions: ['/schedule', 'See the schedule'], approve: ['/schedule', 'See the schedule'], move: ['/documents', 'See the documents'] };
+const WHERE: Record<string, [string, string]> = { goal: ['/', 'Go to the form'], plan: ['/plan', 'See the plan'], topics: ['/plan', 'See the topics'], replan: ['/schedule', 'See the schedule'], sessions: ['/schedule', 'See the schedule'], approve: ['/schedule', 'See the schedule'], move: ['/documents', 'See the documents'] };
 
 export function Preview({ m }: { m: Message }) {
   const { accept, dismiss, undo } = useAssist();

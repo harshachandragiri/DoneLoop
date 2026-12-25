@@ -51,11 +51,11 @@ export function Schedule() {
   if (!goal?.sessions.length)
     return (
       <>
-        <PageHeader title="My Schedule" />
+        <PageHeader title="Schedule" />
         <Panel>
           <h2 className="text-xl font-semibold">{goal ? 'Your plan is waiting for approval' : 'No plan yet'}</h2>
           <p className="mt-1 text-mute">Your study days appear here once you approve a plan.</p>
-          <Link to={goal ? '/goal' : '/'} className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-accent px-4.5 font-semibold text-on-accent">{goal ? 'Review the plan' : 'Set a goal'}</Link>
+          <Link to={goal ? '/plan' : '/'} className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-accent px-4.5 font-semibold text-on-accent">{goal ? 'Review the plan' : 'Set a goal'}</Link>
         </Panel>
       </>
     );
@@ -65,10 +65,10 @@ export function Schedule() {
   const list = studies(goal);
   return (
     <>
-      <PageHeader title="My Schedule">{`${duration(goal.dailyMinutes)} a day at most. New learning finishes ${shortDay(goal.feasibility.finish)}. Your deadline is ${shortDay(goal.deadline)}.`}</PageHeader>
+      <PageHeader title="Schedule">{`${duration(goal.dailyMinutes)} a day at most. New learning finishes ${shortDay(goal.feasibility.finish)}. Your deadline is ${shortDay(goal.deadline)}.`}</PageHeader>
       {mark.error && <ErrorNote error={mark.error} />}
       <ReadyToProve goal={goal} />
-      <p className="-mt-1"><Link to="/goal" className="inline-flex min-h-11 items-center font-semibold text-accent">Missed a day, or need a different pace? Change the plan</Link></p>
+      <p className="-mt-1"><Link to="/plan" className="inline-flex min-h-11 items-center font-semibold text-accent">Missed a day, or need a different pace? Change the plan</Link></p>
       <Board all={list} today={goal.today} days={all ? days : days.filter((d) => d >= monday(days[Math.max(0, firstOpen)]!) && d < step(monday(days[Math.max(0, firstOpen)]!), 7 * WEEKS_SHOWN))} busy={mark.isPending} onMark={(ids, done) => mark.mutate({ ids, done })} />
       <div className="grid items-start gap-4 md:grid-cols-2 lg:hidden">
         {shown.map((d) => {

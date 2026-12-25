@@ -14,7 +14,7 @@ export function compose(goal: Goal | null, weekly: boolean): string[] | null {
   const due = sessions.filter((s) => s.day === today && !s.done);
   if (due.length) lines.push(`Today, ${time(sum(due))}: ${[...new Set(due.map((s) => (s.kind === 'revise' ? `revise ${name(s.topicId)}` : name(s.topicId))))].join(', ')}.`);
   const missed = sessions.filter((s) => s.day < today && !s.done && s.kind === 'learn' && !topics.find((t) => t.id === s.topicId)!.passed);
-  if (missed.length) lines.push(`Missed so far: ${time(sum(missed))}. You can spread it over the days left on the Your goal page.`);
+  if (missed.length) lines.push(`Missed so far: ${time(sum(missed))}. You can spread it over the days left on the Plan page.`);
   const ready = topics.filter((t) => {
     const mine = sessions.filter((s) => s.topicId === t.id && s.kind === 'learn');
     return !t.passed && mine.length > 0 && mine.every((s) => s.done);

@@ -41,6 +41,8 @@
 - Four proposed features, FR-25 to FR-28.
 
 ### Fixed
+- Each page now has one name, used in the menu, the title, the address and the assistant: Home, Schedule, Plan (`/plan`), Prove it (`/prove`) and Practice test (`/practice-test`). Old addresses still work.
+- Chat and voice can open the Control Tower and Practice test.
 - Structured replies that got stuck writing blank lines now recover (B-1).
 - "Not found" gets a second look with reasoning before it is shown (B-2).
 - Closing the source viewer no longer blanks the page (B-3).

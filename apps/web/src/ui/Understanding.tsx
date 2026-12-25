@@ -23,7 +23,7 @@ export function Understanding({ goal, topics }: { goal: Goal; topics: Progress['
           return (
             <li key={t.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-t border-line py-3 first:border-0 md:grid-cols-[auto_minmax(0,1.1fr)_minmax(0,1.6fr)_170px]">
               <Num n={t.number} />
-              <Link to={`/check?topic=${t.id}`} className="font-semibold hover:text-accent">{t.title}</Link>
+              <Link to={`/prove?topic=${t.id}`} className="font-semibold hover:text-accent">{t.title}</Link>
               <span aria-hidden="true" className="relative col-span-3 row-start-2 flex flex-col gap-0.5 md:col-span-1 md:row-start-auto">
                 <span className="h-2.5 rounded-r-[4px] bg-(--planned)"><span className="block h-full rounded-r-[4px] bg-(--done)" style={{ width: `${share}%` }} /></span>
                 <span className="h-2.5 rounded-r-[4px] bg-(--planned)"><span className="block h-full rounded-r-[4px] bg-(--proven)" style={{ width: `${t.best ?? 0}%` }} /></span>
@@ -69,7 +69,7 @@ export function CheckLog({ goal, checks }: { goal: Goal; checks: Check[] }) {
   return (
     <Panel aria-labelledby="checks">
       <h2 id="checks" className="text-xl font-semibold">Checks</h2>
-      {!done.length && <p className="mt-1 text-mute">No checks yet. <Link to="/check" className="font-semibold text-accent">Prove a topic</Link></p>}
+      {!done.length && <p className="mt-1 text-mute">No checks yet. <Link to="/prove" className="font-semibold text-accent">Prove a topic</Link></p>}
       <ul className="mt-2">
         {done.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line py-3 first:border-0">

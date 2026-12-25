@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { addDays, daysBetween, feasibility, remaining } from '../goals/scheduler.ts';
 
 const ACTIONS = ['none', 'open_page', 'fill_goal', 'change_plan', 'change_topics', 'check_topic', 'mark_sessions', 'approve_plan', 'move_documents'] as const;
-export const PAGES = { overview: ['/', 'Overview'], goal: ['/goal', 'Your goal'], schedule: ['/schedule', 'My Schedule'], progress: ['/progress', 'Progress'], check: ['/check', 'Prove it'], documents: ['/documents', 'Documents'], settings: ['/settings', 'Settings'] } as const;
+export const PAGES = { overview: ['/', 'Home'], goal: ['/plan', 'Plan'], schedule: ['/schedule', 'Schedule'], progress: ['/progress', 'Progress'], check: ['/prove', 'Prove it'], practice: ['/practice-test', 'Practice test'], documents: ['/documents', 'Documents'], control_tower: ['/control-tower', 'Control Tower'], settings: ['/settings', 'Settings'] } as const;
 
 /** What the model may say. It has no way to save anything. */
 export const Intent = z.object({
@@ -21,7 +21,7 @@ export const Intent = z.object({
   done: z.boolean(),
   documents: z.array(z.int()).max(50),
   folder: z.string().nullable(),
-  page: z.enum(['overview', 'goal', 'schedule', 'progress', 'check', 'documents', 'settings']).nullable(),
+  page: z.enum(['overview', 'goal', 'schedule', 'progress', 'check', 'practice', 'documents', 'control_tower', 'settings']).nullable(),
 });
 export type Intent = z.infer<typeof Intent>;
 
@@ -108,12 +108,12 @@ const opens = (to: string, label: string): AssistantReply => ({ ...NOTHING, repl
 
 const WORDS: [RegExp, keyof typeof PAGES][] = [
   [/progress|प्रोग्रेस|ప్రోగ్రెస్/, 'progress'], [/schedule|calendar|शेड्यूल|షెడ్యూల్/, 'schedule'], [/documents?|docs|files|डॉक्यूमेंट|డాక్యుమెంట్స్|డాక్యుమెంట్/, 'documents'], [/settings?|सेटिंग/, 'settings'],
-  [/overview|home|होम/, 'overview'], [/prove|quiz(zes)?|tests?|checks?/, 'check'], [/goal|plan/, 'goal'],
+  [/overview|home|होम/, 'overview'], [/practice(?: tests?)?/, 'practice'], [/(?:control )?tower/, 'control_tower'], [/prove|quiz(zes)?|tests?|checks?/, 'check'], [/goal|plan/, 'goal'],
 ];
 /** A plain "open my progress" needs no model. It is instant and free. */
 export function direct(message: string): AssistantReply | null {
   const m = message.toLowerCase().replace(/[.!?।,]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const page = (/^(?:please )?(?:open|show(?: me)?|go to|take me to|see) (?:my |the |me )*([\p{L}\p{M}]+(?: it)?)(?: page| section| screen)?(?: please)?$/u.exec(m) ?? /^(?:mera |meri |mere |मेरा |मेरी |मेरे )?([\p{L}\p{M}]+)(?: page)? (?:kholo|khol do|dikhao|dikha do|खोलो|खोल दो|दिखाओ|दिखा दो|open karo|ओपन करो)$/u.exec(m) ?? /^(?:please |నా |na |my |en |என் |ನನ್ನ )?([\p{L}\p{M}]+)(?: page)? (?:open|ఓపెన్|ஓபன்|ಓಪನ್|ओपन|ওপেন|chupinchu|చూపించు|చూపించండి|காட்டு|ತೋರಿಸು)(?: [\p{L}\p{M}]+)?$/u.exec(m))?.[1];
+  const page = (/^(?:please )?(?:open|show(?: me)?|go to|take me to|see) (?:my |the |me )*([\p{L}\p{M}]+(?: it| tower| tests?)?)(?: page| section| screen)?(?: please)?$/u.exec(m) ?? /^(?:mera |meri |mere |मेरा |मेरी |मेरे )?([\p{L}\p{M}]+(?: it| tower| tests?)?)(?: page)? (?:kholo|khol do|dikhao|dikha do|खोलो|खोल दो|दिखाओ|दिखा दो|open karo|ओपन करो)$/u.exec(m) ?? /^(?:please |నా |na |my |en |என் |ನನ್ನ )?([\p{L}\p{M}]+(?: it| tower| tests?)?)(?: page)? (?:open|ఓపెన్|ஓபன்|ಓಪನ್|ओपन|ওপেন|chupinchu|చూపించు|చూపించండి|காட்டு|ತೋರಿಸು)(?: [\p{L}\p{M}]+)?$/u.exec(m))?.[1];
   const hit = page && WORDS.find(([r]) => new RegExp(`^(?:${r.source})(?: it)?$`, 'u').test(page));
   return hit ? opens(PAGES[hit[1]][0], PAGES[hit[1]][1]) : null;
 }
@@ -156,10 +156,10 @@ export function propose(i: Intent, { today, goal, documents }: State, ask: AskAs
   if (i.action === 'check_topic') {
     if (goal?.status !== 'active') return say('Topics can be checked once you approve a plan.', goal ? 'goal' : 'overview');
     const several = [...new Set(i.topics.map((x) => goal.topics[x.number - 1]).filter((x) => x !== undefined))].slice(0, 5);
-    if (several.length > 1) return opens(`/check/test?topics=${several.map((x) => x.id).join(',')}`, `a practice test on ${several.map((x) => x.title).join(', ')}`);
+    if (several.length > 1) return opens(`/practice-test?topics=${several.map((x) => x.id).join(',')}`, `a practice test on ${several.map((x) => x.title).join(', ')}`);
     const t = several[0];
     if (!t) return say('Which topic? You can pick one here.', 'check');
-    return out({ reply: t.passed ? `You have already proven ${t.title}. You can look at the review or try again.` : `Here is ${t.title}. You can start the check, or prepare first.`, links: [{ to: `/check?topic=${t.id}`, label: t.title }] });
+    return out({ reply: t.passed ? `You have already proven ${t.title}. You can look at the review or try again.` : `Here is ${t.title}. You can start the check, or prepare first.`, links: [{ to: `/prove?topic=${t.id}`, label: t.title }] });
   }
 
   if (i.action === 'change_plan' || i.action === 'change_topics' || i.action === 'approve_plan') {
@@ -194,7 +194,7 @@ export function propose(i: Intent, { today, goal, documents }: State, ask: AskAs
         f.row,
       ].filter((r): r is PreviewRow => Boolean(r));
       if (running) {
-        if (!f.fits) return out({ reply: `${f.note} Change the time, the days or the deadline too. You can try numbers on the Your goal page.`, links: [link('goal')] });
+        if (!f.fits) return out({ reply: `${f.note} Change the time, the days or the deadline too. You can try numbers on the Plan page.`, links: [link('goal')] });
         if (missed) rows.unshift(row('Missed work', `${time(missed)}, spread over the days left`));
         return out({ links: [link('schedule')], proposal: { kind: 'replan', goalId: goal.id, change: { version: goal.planVersion!, ...change }, title: 'Change your running plan', rows, note: `${f.note} Finished sessions stay as they are.` } });
       }

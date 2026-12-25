@@ -77,7 +77,7 @@ function Result({ test, goal }: { test: TopicTest; goal: Goal }) {
                 <span className="min-w-0 flex-[1_1_200px] font-semibold">{name(goal, id)}</span>
                 <span aria-hidden="true" className="flex w-36 gap-1">{mine.map((q, i) => <span key={i} className={`h-2.5 flex-1 rounded-full ${right(q) ? 'bg-(--proven)' : 'bg-warn'}`} />)}</span>
                 <span className="w-14 text-mute">{`${n} of ${mine.length}`}</span>
-                <Link to={`/check?topic=${id}`} aria-label={`${n === mine.length ? 'Prove' : 'Prepare'} ${name(goal, id)}`} className="inline-flex min-h-11 items-center rounded-xl border border-line bg-well px-4 font-semibold">{n === mine.length ? 'Prove it' : 'Prepare'}</Link>
+                <Link to={`/prove?topic=${id}`} aria-label={`${n === mine.length ? 'Prove' : 'Prepare'} ${name(goal, id)}`} className="inline-flex min-h-11 items-center rounded-xl border border-line bg-well px-4 font-semibold">{n === mine.length ? 'Prove it' : 'Prepare'}</Link>
               </li>
             );
           })}
@@ -117,12 +117,12 @@ export function TestPage() {
   const failed = goal.error ?? list.error;
   if (failed) return <ErrorNote error={failed} onRetry={() => { void goal.refetch(); void list.refetch(); }} />;
   const g = goal.data;
-  const back = <Link to="/check" className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent"><Icon name="left" size={18} />Prove it</Link>;
+  const back = <Link to="/prove" className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent"><Icon name="left" size={18} />Prove it</Link>;
   if (g?.status !== 'active')
     return (
       <>
         <PageHeader title="Practice test" />
-        <Panel><p>Once you approve a plan, you can test yourself on its topics here.</p><Link to={g ? '/goal' : '/'} className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-accent px-4.5 font-semibold text-on-accent">{g ? 'Review the plan' : 'Set a goal'}</Link></Panel>
+        <Panel><p>Once you approve a plan, you can test yourself on its topics here.</p><Link to={g ? '/plan' : '/'} className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-accent px-4.5 font-semibold text-on-accent">{g ? 'Review the plan' : 'Set a goal'}</Link></Panel>
       </>
     );
   const shown = list.data!.find((t) => t.id === params.get('id'));

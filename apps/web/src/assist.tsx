@@ -82,7 +82,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
       setGoal(g);
       put(EMPTY());
       setTouched(false);
-      void go('/goal');
+      void go('/plan');
     },
   });
   const add = (m: Omit<Message, 'id'>) => setMessages((all) => [...all, { ...m, id: next.current++ }]);
@@ -105,12 +105,12 @@ export function AssistProvider({ children }: { children: ReactNode }) {
         const before = form;
         setForm(p.form);
         setFilled((n) => n + 1);
-        void go(goal ? '/goal?new=1' : '/');
+        void go(goal ? '/plan?new=1' : '/');
         return async () => put(before);
       }
       case 'plan': {
         setGoal(await api.updateGoal(p.goalId, p.change));
-        void go('/goal');
+        void go('/plan');
         return goal ? async () => setGoal(await api.updateGoal(p.goalId, { dailyMinutes: goal.dailyMinutes, studyDays: goal.studyDays, deadline: goal.deadline })) : undefined;
       }
       case 'replan':
@@ -119,7 +119,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
         return undefined;
       case 'topics': {
         setGoal(await api.saveTopics(p.goalId, p.topics));
-        void go('/goal');
+        void go('/plan');
         return goal ? async () => setGoal(await api.saveTopics(p.goalId, goal.topics.map(({ title, objective, minutes, requires }) => ({ title, objective, minutes, requires })))) : undefined;
       }
       case 'sessions': {
