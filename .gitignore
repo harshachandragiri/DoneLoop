@@ -1,0 +1,26 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# dependencies and builds
+node_modules/
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+# python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+# local data
+.data/
+*.log
+# editors
+.idea/
+.DS_Store

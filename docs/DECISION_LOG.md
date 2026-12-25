@@ -1,0 +1,37 @@
+# Decision Log
+
+Status is `Proposed` until the owner approves the Stage 0 pack.
+
+| ID | Decision | Reason | Alternatives rejected |
+|---|---|---|---|
+| D-001 | Modular monolith with a separate worker and one Python service | Simple to run; isolates heavy work | Microservices |
+| D-002 | pnpm workspaces with Turborepo | Strict dependencies, cached builds | npm workspaces, Nx |
+| D-003 | **Drizzle ORM 0.45** | Declares vector columns and HNSW indexes in the schema and generates their SQL. Prisma 8 now has typed vectors, but its documentation still sends HNSW indexes to manual SQL, and earlier versions reported these as drift | Prisma 8 |
+| D-004 | **TypeScript 6.0.3** | The NestJS CLI depends on `~6.0.2`, and typescript-eslint requires below 6.1 | TypeScript 7.1 |
+| D-005 | **SeaweedFS** for local storage | Active, Apache-2.0, S3-compatible with signed URLs | MinIO, archived |
+| D-006 | Custom workflow engine on Postgres, with BullMQ for delivery | The blueprint asks for a reusable harness, approvals, replay and per-step history | Temporal (heavy to run), BullMQ Flows alone (Redis as source of truth) |
+| D-007 | Sarvam `embeddinggemma-2`, 768 dimensions | Same provider and key, low cost, no model to host. Quality still to be measured | Self-hosted BGE-M3, kept as the backup option |
+| D-008 | Opaque server sessions in a cookie | Immediate revocation; works with WebSocket | JWT |
+| D-009 | Convert DOCX and PPTX to PDF first | Stable page numbers; PPTX is not confirmed in Sarvam Parse | Sending the originals |
+| D-010 | Langfuse Cloud in development, metadata only | Self-hosting adds several heavy services | Self-hosting |
+| D-011 | Write tests for scheduler, mastery, engine and isolation in their own stage | Later stages depend on them | All tests in Stage 12 |
+| D-012 | Do not execute learner code in the MVP | Safe execution needs a separate sandbox; rubric review is labelled honestly | Running code in a worker container |
+| D-013 | Sequential harness core in Stage 2; PDF syllabus moved to Stage 5 | Removes two dependency problems | Moving all of Stage 4 earlier |
+| D-014 | `gemma4` for image questions | `sarvam-105b` accepts text only. Provisional until compared | Extracted text only |
+| D-015 | Five topic states instead of three | "Not started" and "mastered" also need states | Three states |
+
+## Conflicts found in the blueprint
+
+| Conflict | Resolution |
+|---|---|
+| AI features in Stages 2 and 3 come before the harness | D-013 |
+| PDF syllabus comes before ingestion | D-013 |
+| Tests in the final stage, but stages must be verified | D-011 |
+| Control Tower shows inputs and outputs, but must not expose learner data | Owner sees own content; operators and logs get metadata only |
+| PPTX listed as supported; provider does not confirm it | D-009 |
+| Image understanding expected; main model is text only | D-014 |
+| Coding challenges listed without an execution environment | D-012 |
+| "Significant change" not defined | Thresholds in PRODUCT_REQUIREMENTS section 6 |
+| Three learner states do not cover every topic | D-015 |
+| Missed sessions and revision need days to demonstrate | Injected clock, labelled as simulated |
+| Email provider not named | SMTP adapter; provider chosen before Stage 11 |

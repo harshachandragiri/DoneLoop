@@ -1,0 +1,27 @@
+# Task Tracker
+
+Statuses: Not Started, In Progress, Blocked, Completed, Needs Review.
+
+| ID | Stage | Description | Status | Depends on | Files changed | Acceptance criteria | Notes | Known issues | Manually verified |
+|---|---|---|---|---|---|---|---|---|---|
+| T-001 | 0 | Inspect repository and machine | Completed | – | PROJECT_STATUS.md, docs/ENVIRONMENT_AND_DEPLOYMENT.md | Existing state recorded | Folder was empty | Docker missing | Yes |
+| T-002 | 0 | Research integrations and versions | Completed | T-001 | docs/SARVAM_INTEGRATION.md, docs/DECISION_LOG.md | Official sources read; gaps listed | Documentation only | No live calls made | Yes |
+| T-003 | 0 | Write documentation pack and trackers | Needs Review | T-002 | docs/, trackers | Consistent; owner approves | 16 documents | – | Link and coverage check |
+| T-101 | 1 | Workspace, TypeScript, lint and build setup | Not Started | T-003 | – | Clean install, type check, lint and build pass | – | – | No |
+| T-102 | 1 | Compose file for local services | Not Started | T-101 | – | All services healthy on documented ports | – | – | No |
+| T-103 | 1 | API, worker and AI service skeletons with health checks | Not Started | T-102 | – | Readiness reflects real dependencies | – | – | No |
+| T-104 | 1 | Design tokens and themes | Not Started | T-101 | – | Contrast passes in both themes | – | – | No |
+| T-105 | 1 | Component library | Not Started | T-104 | – | Keyboard use and all states checked | – | – | No |
+| T-106 | 1 | Application shell, navigation and routes | Not Started | T-105 | – | Works at 360, 768 and 1440 px | – | – | No |
+| T-107 | 1 | Stage 1 verification and tracker update | Not Started | T-106 | – | Exit criteria met | – | – | No |
+| T-200 | 2 | Auth, model gateway, sequential core, onboarding (split into tasks when the stage is planned) | Not Started | T-107 | – | Roadmap exit criteria | – | – | No |
+| T-300 | 3 | Goals, syllabus, scheduler, approval (split into tasks when the stage is planned) | Not Started | T-200 | – | Roadmap exit criteria | – | – | No |
+| T-400 | 4 | Agent harness (split into tasks when the stage is planned) | Not Started | T-300 | – | Roadmap exit criteria | – | – | No |
+| T-500 | 5 | Document Manager, ingestion, cited answers (split into tasks when the stage is planned) | Not Started | T-400 | – | Roadmap exit criteria | – | – | No |
+| T-600 | 6 | Learning Studio and Doubt Centre (split into tasks when the stage is planned) | Not Started | T-500 | – | Roadmap exit criteria | – | – | No |
+| T-700 | 7 | Workspace, assessments, mastery (split into tasks when the stage is planned) | Not Started | T-600 | – | Roadmap exit criteria | – | – | No |
+| T-800 | 8 | Voice interviews (split into tasks when the stage is planned) | Not Started | T-700 | – | Roadmap exit criteria | – | – | No |
+| T-900 | 9 | Adaptation (split into tasks when the stage is planned) | Not Started | T-800 | – | Roadmap exit criteria | – | – | No |
+| T-1000 | 10 | Control Tower (split into tasks when the stage is planned) | Not Started | T-900 | – | Roadmap exit criteria | – | – | No |
+| T-1100 | 11 | Notifications, settings, reports (split into tasks when the stage is planned) | Not Started | T-1000 | – | Roadmap exit criteria | – | – | No |
+| T-1200 | 12 | Integration, testing, deployment (split into tasks when the stage is planned) | Not Started | T-1100 | – | Roadmap exit criteria | – | – | No |

@@ -1,0 +1,213 @@
+# API Specification
+
+Base path `/api/v1`. JSON over HTTPS. Shared Zod schemas in `packages/shared` are the source of truth. OpenAPI is generated from them at `/api/docs` in development.
+
+## 1. Conventions
+
+- **Auth:** opaque session cookie `dl_session` (`HttpOnly`, `Secure`, `SameSite=Lax`). State-changing requests also need an allowed `Origin`.
+- **Ownership:** another user's resource returns `404`, not `403`, so its existence is not revealed.
+- **Correlation:** `X-Correlation-Id` is accepted if it is a valid UUID, otherwise generated, and always returned.
+- **Idempotency:** `Idempotency-Key` is required on endpoints marked **I**. Reuse with a different body returns `409`.
+- **Concurrency:** edits to versioned resources send `version`. A mismatch returns `409 VERSION_CONFLICT`.
+- **Pagination:** `?limit=20&cursor=…` returns `{ "items": [], "nextCursor": null }`. Maximum limit is 100.
+- **Async work:** returns `202` with `{ "runId": "…" }`. Progress comes from `GET /runs/:id` or WebSocket.
+- **Dates:** ISO 8601 UTC; calendar dates as `YYYY-MM-DD`.
+
+**Errors** use one shape:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "Daily study time must be at least 15 minutes.",
+    "fields": { "dailyMinutes": ["Must be 15 or more"] },
+    "retryable": false,
+    "correlationId": "0190c1f2-…"
+  }
+}
+```
+
+| HTTP | Codes |
+|---|---|
+| 400 | `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REQUIRED` |
+| 401 | `UNAUTHENTICATED` |
+| 403 | `FORBIDDEN`, `ORIGIN_REJECTED` |
+| 404 | `NOT_FOUND` |
+| 409 | `VERSION_CONFLICT`, `INVALID_STATE`, `STALE_APPROVAL`, `DUPLICATE_DOCUMENT`, `IDEMPOTENCY_CONFLICT` |
+| 413, 415 | `FILE_TOO_LARGE`, `UNSUPPORTED_FILE_TYPE` |
+| 422 | `INFEASIBLE_SCHEDULE`, `DEPENDENCY_CYCLE` |
+| 429 | `RATE_LIMITED`, `BUDGET_EXCEEDED` |
+| 503 | `PROVIDER_UNAVAILABLE` |
+
+## 2. Endpoints
+
+### Auth and settings (Stage 2)
+
+| Method and path | Request → response |
+|---|---|
+| `POST /auth/register` | `{email, password, displayName, timezone}` → `202`; same reply whether or not the email exists |
+| `POST /auth/login` | `{email, password}` → `{user}` and cookie |
+| `POST /auth/logout` | → `204` |
+| `POST /auth/verify-email` | `{token}` → `204` |
+| `POST /auth/password/forgot`, `/reset` | `{email}` → `202`; `{token, password}` → `204`, revokes all sessions |
+| `GET /me` | → `{user, profile, preferences}` |
+| `PATCH /me/profile`, `PATCH /me/preferences` | Partial object → updated object |
+| `PUT /me/availability` | `{windows: [{weekday, startTime, endTime, maxMinutes}]}` → windows |
+| `DELETE /me` | `{password}` → `202` |
+
+### Onboarding (Stage 2)
+
+| Method and path | Request → response |
+|---|---|
+| `POST /onboarding` **I** | `{goalText}` → `{onboardingId, conversationId}` |
+| `GET /onboarding/:id` | → `{status, draftProfile, missingFields, messages, feasibility}` |
+| `POST /onboarding/:id/messages` **I** | `{content}` → `202 {runId}` |
+| `PATCH /onboarding/:id/draft` | Partial profile → draft with recalculated feasibility |
+| `POST /onboarding/:id/approve` **I** | `{draftVersion}` → `{goalId, runId}` |
+
+```json
+{
+  "feasibility": {
+    "verdict": "unrealistic",
+    "requiredMinutes": 11400,
+    "availableMinutes": 5400,
+    "projectedFinish": "2027-03-04",
+    "options": [
+      { "kind": "extend_deadline", "deadline": "2027-03-04" },
+      { "kind": "increase_daily_minutes", "dailyMinutes": 380 },
+      { "kind": "reduce_scope", "targetLevel": "foundations" }
+    ]
+  }
+}
+```
+
+### Goals, syllabus, schedule (Stage 3)
+
+| Method and path | Request → response |
+|---|---|
+| `GET /goals`, `GET /goals/:id` | → goal with `completion`, `mastery`, `assessedShare` |
+| `PATCH /goals/:id` | `{title?, deadline?, status?, version}` → goal |
+| `GET /goals/:id/syllabus` | → `{syllabus, topics, dependencies, milestones}` |
+| `POST /goals/:id/syllabus/generate` **I** | `{instructions?}` → `202 {runId}` |
+| `PUT /syllabi/:id` | Whole draft and `version` → draft; approved syllabi are copied to a new draft |
+| `POST /syllabi/:id/approve` **I** | `{version}` → `{runId}` |
+| `POST /goals/:id/schedules/propose` **I** | `{reason}` → `202 {runId}` |
+| `GET /schedules/:id` | → `{schedule, sessions, diffFromActive}` |
+| `POST /schedules/:id/approve`, `/reject` **I** | `{comment?}` → schedule |
+| `GET /sessions?from=&to=&goalId=` | → sessions |
+| `POST /sessions/:id/start`, `/complete` | `{activeMinutes?, outcome?}` → session |
+
+### Workflows and Control Tower (Stage 4; UI in Stage 10)
+
+| Method and path | Request → response |
+|---|---|
+| `GET /runs?workflowKey=&status=` | → run list |
+| `GET /runs/:id` | → `{run, graph, steps, attempts, modelCalls, toolCalls, approvals}`, redacted |
+| `GET /runs/:id/events?afterSeq=` | → events, for catching up after a reconnect |
+| `POST /runs/:id/cancel`, `/resume` **I** | → run |
+| `POST /runs/:id/replay` **I** | `{fromStepKey?}` → `202 {runId}`, dry run |
+| `GET /approvals?status=pending` | → approvals |
+| `POST /approvals/:id/decision` **I** | `{decision, comment?, subjectVersion}` → approval |
+| `GET /metrics/runs?from=&to=` | → success, failure, retries, recoveries, tokens, cost, latency percentiles |
+| `POST /faults` (operator) | `{workflowKey, stepKey, fault, times}` → `{faultId}`, single use |
+
+### Documents (Stage 5)
+
+| Method and path | Request → response |
+|---|---|
+| `GET /folders/tree`, `POST /folders`, `PATCH /folders/:id`, `DELETE /folders/:id` | Folder CRUD; moves that create a loop are rejected |
+| `POST /documents/uploads` **I** | `{fileName, sizeBytes, mimeType, sha256, folderId?}` → `{uploadId, url, fields, expiresAt}` or `409 DUPLICATE_DOCUMENT` |
+| `POST /documents/uploads/:id/complete` **I** | → `202 {documentId, runId}` |
+| `GET /documents?folderId=&tag=&q=&status=&trashed=` | → documents |
+| `GET /documents/:id` | → `{document, version, status, error}` |
+| `GET /documents/:id/content` | → short-lived signed URL |
+| `PATCH /documents/:id` | `{name?, folderId?, tagIds?}` → document; never re-ingests |
+| `DELETE /documents/:id`, `POST /documents/:id/restore` | → `204`; document |
+| `POST /documents/:id/reprocess`, `/cancel` **I** | → `202 {runId}` |
+| `POST /documents/bulk` | `{ids, action, folderId?}` → result per id |
+| `CRUD /collections`, `CRUD /tags` | |
+| `POST /knowledge/search` | `{query, scope, limit}` → `[{chunkId, documentId, page, excerpt, score}]` |
+| `POST /knowledge/ask` **I** | `{question, scope, conversationId?}` → `202 {runId, messageId}` |
+
+```json
+{
+  "grounding": "grounded",
+  "content": "A checkpoint is the saved output of a completed step [1].",
+  "citations": [
+    { "marker": 1, "documentId": "…", "documentName": "Agents.pdf", "page": 14, "quote": "…saved output of each completed step…" }
+  ]
+}
+```
+
+### Learning (Stages 6–9)
+
+| Method and path | Request → response |
+|---|---|
+| `GET /studio/today` | → sessions, resources, exercises, checks |
+| `POST /topics/:id/explain` **I** | `{style?}` → `202 {runId}` |
+| `CRUD /topics/:id/resources` | |
+| `POST /doubts` **I** | `{modality, content?, attachmentIds?, code?, topicId?}` → `202 {doubtId, runId}` |
+| `POST /doubts/:id/messages`, `/check` **I** | `{content}` → `202 {runId}` |
+| `POST /speech/transcriptions` | Audio multipart → `{text, language}`, for voice questions |
+| `CRUD /notes`; `POST /notes/generate` **I** | |
+| `GET /flashcards/due`; `POST /flashcards/:id/reviews` | `{grade}` → next due date |
+| `GET /history/search?q=` | → matches across notes, doubts and sessions |
+| `POST /assessments` **I** | `{goalId, source, types, count, difficulty}` → `202 {assessmentId, runId}` |
+| `POST /assessments/:id/attempts` **I** | → `{attemptId, questions}` without keys or rubrics |
+| `PUT /attempts/:id/answers/:questionId` | `{response}` → `204` |
+| `POST /attempts/:id/submit` **I** | → `202 {runId}` |
+| `GET /attempts/:id/result` | → scores, explanations, evidence, gaps |
+| `POST /interviews` **I** | `{goalId, topicIds, difficulty, durationMinutes, storeAudio}` → `{interviewId}` |
+| `POST /interviews/:id/end`; `GET /interviews/:id/report` | |
+| `GET /goals/:id/mastery` | → per topic: state, score, confidence, evidence links |
+| `GET /goals/:id/plan-changes` | → history with reasons |
+
+### Platform (Stage 11)
+
+| Method and path | Request → response |
+|---|---|
+| `GET /notifications`, `POST /notifications/:id/read`, `POST /notifications/read-all` | |
+| `POST /reports` **I** | `{type, goalId?, periodStart?, periodEnd?}` → `202 {reportId, runId}` |
+| `GET /reports`, `GET /reports/:id/download` | → list; signed URL |
+| `GET /health/live`, `/health/ready` | Not under `/api/v1`; no auth |
+
+## 3. WebSocket
+
+Socket.IO at `/ws`, authenticated by the session cookie with an `Origin` check. The server decides room membership after checking ownership.
+
+| Namespace | Client → server | Server → client |
+|---|---|---|
+| `/events` | `run.subscribe {runId, afterSeq}` | `run.event {runId, seq, type, at, payload}`, `notification.new`, `document.status` |
+| `/interview` | `session.join`, `audio.chunk` (binary), `audio.end`, `text.answer`, `playback.stopped`, `session.pause` | `state`, `transcript.partial`, `transcript.final`, `interviewer.text`, `interviewer.audio` (binary), `degraded`, `error` |
+
+Events are ordered by `seq` per run. A client that sees a gap fetches the missing events over REST.
+
+Event types: `run.queued|started|waiting_approval|succeeded|failed|cancelled`, `step.started|succeeded|failed|skipped|retry_scheduled|fallback_used`, `model.completed`, `tool.completed`, `approval.requested|decided`, `answer.delta`.
+
+`answer.delta` is sent to the subscriber but not stored. A streamed answer shows as "Checking sources" until its citations are verified.
+
+## 4. Internal AI service
+
+FastAPI, reachable only on the private network, with a service token in `Authorization`.
+
+| Method and path | Request → response |
+|---|---|
+| `POST /v1/inspect` | `{objectUrl, mimeType}` → `{pageCount, encrypted, hasTextLayer, ranges}` |
+| `POST /v1/extract` | `{objectUrl, mimeType, pageRange, options}` → `{pages: [{pageNo, text, blocks, method}]}`, at most 20 pages per call |
+| `POST /v1/chunk` | `{pages, options}` → `{chunks}` |
+| `GET /health/live`, `/health/ready` | |
+
+The service has no database access and receives no user identity. It fetches files only from the configured storage host, which prevents it being used to reach other addresses.
+
+## 5. Rate limits
+
+Per user unless stated. Initial values, configurable.
+
+| Scope | Limit |
+|---|---|
+| Login, register, forgot password | 5 per minute per IP and per account |
+| General API | 120 per minute |
+| Model-backed endpoints | 20 per minute |
+| Uploads | 20 per hour, 3 concurrent ingestions |
+| Interviews | 1 active |
+| Daily model spend | `USER_DAILY_BUDGET`; reaching it returns `BUDGET_EXCEEDED` |
