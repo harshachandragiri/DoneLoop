@@ -202,6 +202,13 @@ describe('the reasoning loop', () => {
     expect((await ask(a, 'What?')).reply).toContain('could not work that out');
     expect(sim.thoughts).toHaveLength(5);
   });
+  it('shows what a sample learner understands, with a weak idea and where to begin', async () => {
+    const a = await sample();
+    const { items } = (await a<{ items: { name: string; state: string; misconception: string | null; startsAt: string | null }[] }>('GET', '/learner/concepts')).body;
+    expect(items.length).toBeGreaterThan(8);
+    expect(new Set(items.map((c) => c.state))).toEqual(new Set(['strong', 'weak']));
+    expect(items.find((c) => c.name === 'Missing is not zero')).toMatchObject({ state: 'weak', misconception: expect.any(String) });
+  });
   it("never shows another learner's figures", async () => {
     const [asha, ravi] = await Promise.all([sample(), sample('ravi')]);
     const plan = query({ table: 'plan', title: 'Plan', measure: 'list', show: ['days_in_a_row', 'studied', 'behind'] });

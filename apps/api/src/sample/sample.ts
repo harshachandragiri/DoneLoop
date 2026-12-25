@@ -5,11 +5,14 @@ import { and, eq, inArray, lt } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { z } from 'zod';
+import { CONCEPTS, TESTS } from './concepts.ts';
 import { PRACTICE } from './practice.ts';
 import { DB, type Db } from '../db/db.ts';
-import { answers, checks, chunks, contacts, deliveries, documentPages, documents, goals, modelCalls, reminders, schedules, studySessions, tests, topics, users, type KeyedQuestion } from '../db/schema.ts';
+import { answers, checks, chunks, concepts, contacts, deliveries, documentPages, documents, evidence, goals, modelCalls, reminders, schedules, studySessions, tests, topics, users, type KeyedQuestion } from '../db/schema.ts';
 import { chunk } from '../documents/text.ts';
 import { AppError, parse } from '../errors.ts';
+import { fromTalk } from '../checks/checks.ts';
+import { fromQuiz } from '../learner/learner.ts';
 import { gaps, quizScore, talkScore, total } from '../checks/score.ts';
 import { isTimezone, todayIn } from '../goals/goals.ts';
 import { addDays, plan, remaining, type PlannedSession } from '../goals/scheduler.ts';
@@ -171,6 +174,13 @@ export class SampleService {
         const [s] = await tx.insert(schedules).values({ userId, goalId, ...v }).returning({ id: schedules.id });
         await tx.insert(studySessions).values(sessions.map((x, ordinal) => ({ userId, scheduleId: s!.id, topicId: topic(x.topic), ordinal, kind: x.kind, day: x.day, minutes: x.minutes, done: Boolean(x.doneOn), doneOn: x.doneOn })));
       }
+      const known = CONCEPTS.map((c) => ({ ...c, ids: c.list.map(() => crypto.randomUUID() as string) }));
+      const concept = ([t, place]: [number, number]) => known.find((c) => c.topic === t)!.ids[place]!;
+      await tx.insert(concepts).values(known.flatMap((c) => c.list.map(({ name, idea, rests }, position) => ({ id: c.ids[position]!, userId, topicId: topic(c.topic), position, name, idea, requires: rests.map(concept) }))));
+      const tagged = (questions: KeyedQuestion[]) => questions.map((q) => (TESTS[q.about] ? { ...q, conceptId: concept(TESTS[q.about]!) } : q));
+      const seen: (typeof evidence.$inferInsert)[] = [];
+      const learned = (attemptId: string, day: string, createdAt: Date, rows: { conceptId: string | undefined; source: 'quiz' | 'teach' | 'practice' | 'recall'; result: 'shown' | 'partly' | 'missing' | 'wrong'; quote?: string | null; misconception?: string | null }[]) =>
+        seen.push(...rows.flatMap(({ conceptId, ...r }) => (conceptId ? [{ userId, attemptId, day, createdAt, conceptId, ...r }] : [])));
       const documentIds: string[] = [];
       let next = 0;
       for (const [i, d] of DOCUMENTS.entries()) {
@@ -189,15 +199,22 @@ export class SampleService {
       const proven = CHECKS.flatMap((c) => {
         const studied = h.finished[c.topic];
         const day = studied ? addDays(studied, c.daysAfter) : null;
-        return day && day <= today && c.questions.every((q) => !q.from || papers.includes(q.from[0])) ? [{ userId, topicId: topic(c.topic), status: 'finished' as const, passMark: PASS_MARK, ...attempt(c, cite), finishedOn: day, createdAt: at(day) }] : [];
+        if (!day || day > today || !c.questions.every((q) => !q.from || papers.includes(q.from[0]))) return [];
+        const made = attempt(c, cite);
+        const row = { id: crypto.randomUUID() as string, userId, topicId: topic(c.topic), status: 'finished' as const, passMark: PASS_MARK, ...made, questions: tagged(made.questions), conceptIds: known.find((k) => k.topic === c.topic)!.ids, finishedOn: day, createdAt: at(day) };
+        learned(row.id, day, row.createdAt, [...fromQuiz(row.questions, row.answers, 'quiz'), ...fromTalk({ conceptIds: row.conceptIds, twist: null }, row.results)]);
+        return [row];
       });
       if (proven.length) await tx.insert(checks).values(proven);
       if (who !== 'ravi') {
         const made = PRACTICE.map(({ topic: n, ...q }, i) => ({ q: { ...attempt({ ...CHECKS[0]!, topic: i, questions: [q] }, cite) }, topicId: topic(n) }));
-        const questions = made.map(({ q, topicId }) => ({ ...q.questions[0]!, topicId }));
+        const questions = made.map(({ q, topicId }) => ({ ...tagged(q.questions)[0]!, topicId }));
         const given = made.map(({ q }) => q.answers[0]!);
-        await tx.insert(tests).values({ userId, goalId, status: 'finished', topicIds: [...new Set(questions.map((q) => q.topicId))], leftOut: [], questions, answers: given, score: quizScore(questions, given), finishedOn: addDays(today, -4), createdAt: ago(4) });
+        const id = crypto.randomUUID() as string;
+        await tx.insert(tests).values({ id, userId, goalId, status: 'finished', topicIds: [...new Set(questions.map((q) => q.topicId))], leftOut: [], questions, answers: given, score: quizScore(questions, given), finishedOn: addDays(today, -4), createdAt: ago(4) });
+        learned(id, addDays(today, -4), ago(4), fromQuiz(questions, given, 'practice'));
       }
+      if (seen.length) await tx.insert(evidence).values(seen);
       await tx.insert(reminders).values({ userId, time: '19:00', timezone, weekly: true, stopToken: `sample-${userId}` });
       // An account can really be reminded, and this address belongs to nobody, so it gets no contact.
       if (account) return userId;
