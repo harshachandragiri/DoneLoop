@@ -14,7 +14,7 @@ Last updated: 2026-12-25
 
 **Added after that at the owner's request:** accounts, practice tests over several topics, an assistant that answers anything through a ReAct loop, hands-free voice mode, and a second sample learner.
 
-**Checked:** 97 automated tests; 18 assistant requests against live Sarvam; the full journey in Chrome against live Sarvam with a 2-page PDF; phone widths; both themes on the schedule.
+**Checked:** 98 automated tests; 18 assistant requests against live Sarvam; the full journey in Chrome against live Sarvam with a 2-page PDF; phone widths; both themes on the schedule.
 
 **Not verified:** a real person's voice and microphone (voice mode was run in Chrome with simulated speech), password reset (not built), reminders to a real inbox or phone (tested against local stand-ins only), quiz quality beyond two live topics, scanned or handwritten documents, long PDFs against live Sarvam, answers in Indian languages other than Hindi, hosted Postgres.
 

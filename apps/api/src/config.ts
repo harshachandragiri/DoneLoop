@@ -19,6 +19,8 @@ const Env = z.object({
   SARVAM_STT_MODEL: z.preprocess(blank, z.string().default('saaras:v4')),
   SARVAM_TTS_MODEL: z.preprocess(blank, z.string().default('bulbul:v4-flash')),
   SARVAM_TTS_SPEAKER: z.preprocess(blank, z.string().optional()),
+  /** When set, the sample learners also exist as accounts that sign in with this password. */
+  DEMO_PASSWORD: z.preprocess(blank, z.string().min(10).optional()),
   /** Reminders. A channel stays off until its values are set. */
   SMTP_URL: z.preprocess(blank, z.string().optional()),
   MAIL_FROM: z.preprocess(blank, z.string().optional()),

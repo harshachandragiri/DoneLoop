@@ -16,6 +16,7 @@ import { addDays, plan, remaining, type PlannedSession } from '../goals/schedule
 import { RunService } from '../runs/runs.ts';
 import { EMBEDDING_DIMENSIONS } from '../sarvam/client.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
+import { hashPassword } from '../session/auth.ts';
 import { SessionService, toMe } from '../session/session.ts';
 import { ANSWERS, CHECKS, DOCUMENTS, GOAL, TOPICS } from './content.ts';
 
@@ -30,6 +31,7 @@ interface Story {
 const STORIES: Record<DemoId, Story> = {
   asha: { days: 25, changed: 9, skipped: [4, 5, 13, 18, 23], caughtUp: { 13: 14, 18: 20 } },
   ravi: { days: 9, changed: null, skipped: [3, 4, 5, 7, 8], caughtUp: {} },
+  meera: { days: 17, changed: 4, skipped: [], caughtUp: {} },
 };
 const PASS_MARK = 70;
 const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
@@ -122,7 +124,27 @@ export class SampleService {
     return this.vectors;
   }
 
-  async create(visitor: string, timezone: string, who: DemoId = 'asha'): Promise<string> {
+  /** Makes a real account for each sample learner that does not have one yet. Existing ones keep their work and password. */
+  async accounts(password: string): Promise<string[]> {
+    const made: string[] = [];
+    for (const who of Object.keys(DEMOS) as DemoId[]) {
+      const email = `${who}@example.com`;
+      const [u] = await this.db.insert(users).values({ displayName: DEMOS[who].name, email, passwordHash: await hashPassword(password), createdAt: new Date(Date.now() - (STORIES[who].days + 1) * 864e5) }).onConflictDoNothing().returning({ id: users.id });
+      if (!u) continue;
+      try {
+        await this.create(u.id, 'Asia/Kolkata', who, true);
+      } catch (e) {
+        // An account without its data would never be filled in later.
+        await this.db.delete(users).where(eq(users.id, u.id));
+        throw e;
+      }
+      made.push(email);
+    }
+    return made;
+  }
+
+  /** Builds a throwaway sample learner, or fills the visitor's own new account with the same history. */
+  async create(visitor: string, timezone: string, who: DemoId = 'asha', account = false): Promise<string> {
     const { days: DAYS, changed: CHANGED } = STORIES[who];
     const today = todayIn(timezone);
     const ago = (n: number, hour = 14) => new Date(Math.min(Date.now(), Date.parse(`${addDays(today, -n)}T${String(hour).padStart(2, '0')}:00:00Z`)));
@@ -131,7 +153,7 @@ export class SampleService {
     const papers = DOCUMENTS.flatMap((d, i) => (d.daysAgo < DAYS || i === 0 ? [i] : []));
     const [vectors, files] = await Promise.all([this.embeddings(visitor), Promise.all(DOCUMENTS.map(pdf))]);
     return this.db.transaction(async (tx) => {
-      const [u] = await tx.insert(users).values({ displayName: DEMOS[who].name, sample: true, createdAt: ago(DAYS, 4) }).returning({ id: users.id });
+      const [u] = account ? [{ id: visitor }] : await tx.insert(users).values({ displayName: DEMOS[who].name, sample: true, createdAt: ago(DAYS, 4) }).returning({ id: users.id });
       const userId = u!.id;
       const [g] = await tx.insert(goals).values({ userId, ...GOAL, dailyMinutes: CHANGED === null ? 60 : 90, studyDays: h.studyDays, deadline: addDays(today, CHANGED === null ? 48 : 30), timezone, passMark: PASS_MARK, status: 'active', createdAt: ago(DAYS, 4) }).returning({ id: goals.id });
       const goalId = g!.id;
@@ -167,13 +189,15 @@ export class SampleService {
         return day && day <= today && c.questions.every((q) => !q.from || papers.includes(q.from[0])) ? [{ userId, topicId: topic(c.topic), status: 'finished' as const, passMark: PASS_MARK, ...attempt(c, cite), finishedOn: day, createdAt: at(day) }] : [];
       });
       if (proven.length) await tx.insert(checks).values(proven);
-      if (who === 'asha') {
+      if (who !== 'ravi') {
         const made = PRACTICE.map(({ topic: n, ...q }, i) => ({ q: { ...attempt({ ...CHECKS[0]!, topic: i, questions: [q] }, cite) }, topicId: topic(n) }));
         const questions = made.map(({ q, topicId }) => ({ ...q.questions[0]!, topicId }));
         const given = made.map(({ q }) => q.answers[0]!);
         await tx.insert(tests).values({ userId, goalId, status: 'finished', topicIds: [...new Set(questions.map((q) => q.topicId))], leftOut: [], questions, answers: given, score: quizScore(questions, given), finishedOn: addDays(today, -4), createdAt: ago(4) });
       }
       await tx.insert(reminders).values({ userId, time: '19:00', timezone, weekly: true, stopToken: `sample-${userId}` });
+      // An account can really be reminded, and this address belongs to nobody, so it gets no contact.
+      if (account) return userId;
       await tx.insert(contacts).values({ userId, channel: 'email', address: `${who}@example.com`, verified: true, on: true });
       await tx.insert(deliveries).values([1, 2, 3, 4, 5].map((n) => ({ userId, channel: 'email' as const, day: addDays(today, -n), status: n === 4 ? ('failed' as const) : ('sent' as const), error: n === 4 ? 'The mail server did not accept the message.' : null, createdAt: ago(n, 13) })));
       return userId;
@@ -205,7 +229,7 @@ export class SampleController {
   async open(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const user = await this.sessions.require(req);
     if (user.sample) throw new AppError(409, 'INVALID_STATE', 'You are already looking at the sample learner.');
-    const { timezone, who } = parse(z.object({ timezone: SaveReminders.shape.timezone, who: z.enum(['asha', 'ravi']).default('asha') }), req.body);
+    const { timezone, who } = parse(z.object({ timezone: SaveReminders.shape.timezone, who: z.enum(['asha', 'ravi', 'meera']).default('asha') }), req.body);
     if (!isTimezone(timezone)) throw new AppError(400, 'VALIDATION_FAILED', 'timezone: unknown time zone');
     await this.sample.tidy();
     await this.sessions.visit(req, res, await this.sample.create(user.id, timezone, who));

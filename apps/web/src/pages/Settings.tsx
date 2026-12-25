@@ -105,7 +105,7 @@ function Look() {
     <Panel aria-labelledby="sample">
       <h2 id="sample" className="text-xl font-semibold">Sample learners</h2>
       <p className="mt-1 mb-4 text-mute">Open a made-up learner with study, checks, documents and reminders. Your own work stays as it is, and you can come back at any time.</p>
-      <div className="flex flex-wrap gap-3"><OpenSample label="Asha, three weeks in" /><OpenSample who="ravi" label="Ravi, falling behind" /></div>
+      <div className="flex flex-wrap gap-3"><OpenSample label="Asha, three weeks in" /><OpenSample who="ravi" label="Ravi, falling behind" /><OpenSample who="meera" label="Meera, on track" /></div>
     </Panel>
   );
 }

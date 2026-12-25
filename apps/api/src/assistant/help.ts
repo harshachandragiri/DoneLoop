@@ -17,7 +17,7 @@ Chat: say what you want in English, an Indian language or a mix. It shows a prev
 Voice: press the microphone to speak instead of typing, or start voice mode from the chat to talk hands-free. Before opening a page or changing anything, it asks, and you answer yes or no. Recordings are not stored.
 Reminders (Settings page): one message a day by email or WhatsApp at your chosen time, only when there is something to do. You confirm the address with a code first. They work only if this server has been connected to an email or WhatsApp account.
 Accounts: you can use DoneLoop as a guest, and your work stays in that browser. Creating an account keeps your work and lets you sign in from other devices. There is no password reset yet.
-Demo learners: Asha and Ravi are made up, to look around with. Your own work is not touched.
+Demo learners: Asha, Ravi and Meera are made up, to look around with. Your own work is not touched.
 Privacy: your work is visible only to you. Text you send to the AI goes to Sarvam AI.
 Limits: there is a daily limit on AI use for each person, and it resets over 24 hours.
 Theme: the sun or moon button switches between light and dark.

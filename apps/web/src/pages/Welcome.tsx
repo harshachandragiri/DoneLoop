@@ -65,7 +65,7 @@ export function Welcome() {
         </div>
         <section aria-labelledby="look" className="border-t border-line pt-6">
           <h2 id="look" className="text-lg font-semibold">Or look around first</h2>
-          <div className="mt-3 grid gap-3 md:grid-cols-3">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {(Object.entries(DEMOS) as [DemoId, (typeof DEMOS)[DemoId]][]).map(([id, d]) => (
               <button key={id} type="button" disabled={busy} onClick={() => look.mutate(id)} className="chip flex flex-col items-start rounded-2xl border border-line p-4 text-left disabled:opacity-60">
                 <span className="block font-semibold">{`Open ${d.name}'s account`}</span>

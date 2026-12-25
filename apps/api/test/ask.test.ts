@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import type { AssistantReply, Goal, Me, TopicTest } from '@doneloop/shared';
+import type { AssistantReply, Goal, Me, Reminders, TopicTest } from '@doneloop/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
@@ -9,6 +9,7 @@ import { direct } from '../src/assistant/understand.ts';
 import { loadConfig } from '../src/config.ts';
 import { DB, type Db } from '../src/db/db.ts';
 import { tests, users } from '../src/db/schema.ts';
+import { SampleService } from '../src/sample/sample.ts';
 import { simulator } from './simulator.ts';
 
 const sim = simulator();
@@ -59,30 +60,42 @@ describe('accounts', () => {
     expect(a.jar.size).toBe(0);
     const guest = (await a.call<Me>('GET', '/me')).body;
     const token = a.jar.get('dl_session');
-    const made = await a.call<Me>('POST', '/auth/register', { email: ' Meera@Example.com ', password, displayName: 'Meera' });
-    expect(made.body).toMatchObject({ id: guest.id, email: 'meera@example.com', displayName: 'Meera' });
+    const made = await a.call<Me>('POST', '/auth/register', { email: ' Nila@Example.com ', password, displayName: 'Nila' });
+    expect(made.body).toMatchObject({ id: guest.id, email: 'nila@example.com', displayName: 'Nila' });
     expect(a.jar.get('dl_session')).not.toBe(token);
     const [row] = await db.select().from(users).where(eq(users.id, guest.id));
     expect(row!.passwordHash).not.toContain(password);
     const b = browser();
-    const wrong = await b.call('POST', '/auth/login', { email: 'meera@example.com', password: 'something else' });
+    const wrong = await b.call('POST', '/auth/login', { email: 'nila@example.com', password: 'something else' });
     const unknown = await b.call('POST', '/auth/login', { email: 'nobody@example.com', password });
     expect([wrong.status, wrong.code, (wrong.body as { error: { message: string } }).error.message]).toEqual([unknown.status, unknown.code, (unknown.body as { error: { message: string } }).error.message]);
-    expect((await b.call<Me>('POST', '/auth/login', { email: 'meera@example.com', password })).body.id).toBe(guest.id);
+    expect((await b.call<Me>('POST', '/auth/login', { email: 'nila@example.com', password })).body.id).toBe(guest.id);
     await b.call('POST', '/auth/logout');
     expect((await b.call('GET', '/goal')).status).toBe(401);
     expect((await a.call('GET', '/goal')).status).toBe(200);
   });
   it('refuses a taken email and weak passwords, and slows down guessing', async () => {
     const a = browser().call;
-    expect((await a('POST', '/auth/register', { email: 'ravi@example.com', password, displayName: 'Ravi' })).status).toBe(200);
+    expect((await a('POST', '/auth/register', { email: 'omar@example.com', password, displayName: 'Omar' })).status).toBe(200);
     const b = browser().call;
-    expect((await b('POST', '/auth/register', { email: 'RAVI@example.com', password, displayName: 'R' })).code).toBe('EMAIL_TAKEN');
+    expect((await b('POST', '/auth/register', { email: 'OMAR@example.com', password, displayName: 'R' })).code).toBe('EMAIL_TAKEN');
     for (const weak of ['password123', 'aaaaaaaaaaaa', '1234567890', 'short', 'newperson-1']) expect((await b('POST', '/auth/register', { email: 'newperson@example.com', password: weak, displayName: 'R' })).status).toBe(400);
-    for (let i = 0; i < 8; i++) await b('POST', '/auth/login', { email: 'ravi@example.com', password: 'wrong' });
-    expect((await b('POST', '/auth/login', { email: 'ravi@example.com', password })).code).toBe('RATE_LIMITED');
+    for (let i = 0; i < 8; i++) await b('POST', '/auth/login', { email: 'omar@example.com', password: 'wrong' });
+    expect((await b('POST', '/auth/login', { email: 'omar@example.com', password })).code).toBe('RATE_LIMITED');
   }, 20_000);
 });
+
+it('makes sign-in accounts with data once, and never points reminders at them', async () => {
+  const service = app.get(SampleService);
+  expect(await service.accounts('a demo password')).toEqual(['asha@example.com', 'ravi@example.com', 'meera@example.com']);
+  expect(await service.accounts('another password')).toEqual([]);
+  const { call } = browser();
+  expect((await call<Me>('POST', '/auth/login', { email: 'meera@example.com', password: 'a demo password' })).body).toMatchObject({ displayName: 'Meera', sample: false });
+  const { goal } = (await call<{ goal: Goal }>('GET', '/goal')).body;
+  expect(goal.topics.filter((t) => t.passed)).toHaveLength(3);
+  expect(goal.sessions.filter((s) => s.day < goal.today && !s.done)).toEqual([]);
+  expect((await call<Reminders>('GET', '/reminders')).body.email).toMatchObject({ address: null, on: false });
+}, 20_000);
 
 describe('queries over records', () => {
   const rows = [

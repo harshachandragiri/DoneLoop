@@ -26,6 +26,7 @@ export type Login = z.input<typeof Login>;
 export const DEMOS = {
   asha: { name: 'Asha', about: 'Three and a half weeks in. Half the plan studied, three topics proven, one check failed.' },
   ravi: { name: 'Ravi', about: 'First week. Missed most days, and is falling behind.' },
+  meera: { name: 'Meera', about: 'Two and a half weeks in. Has not missed a day. Three topics proven, one check to retry.' },
 } as const;
 export type DemoId = keyof typeof DEMOS;
 
