@@ -8,6 +8,9 @@ import { AppError } from '../errors.ts';
 import { SessionService } from '../session/session.ts';
 import { SarvamClient, SarvamError, type CallRecord } from './client.ts';
 
+/** Replaceable so tests never spend credits. */
+export const FETCH = Symbol('FETCH');
+
 @Injectable()
 export class SarvamService {
   readonly client: SarvamClient;
@@ -17,8 +20,9 @@ export class SarvamService {
   constructor(
     @Inject(CONFIG) private readonly config: Config,
     @Inject(DB) private readonly db: Db,
+    @Inject(FETCH) fetcher: typeof fetch,
   ) {
-    this.client = new SarvamClient(config);
+    this.client = new SarvamClient(config, fetcher);
   }
 
   recorder(userId: string) {
@@ -44,7 +48,7 @@ export class SarvamService {
     let ok = true;
     let detail = 'Sarvam answered.';
     try {
-      await this.client.chat([{ role: 'user', content: 'Reply with the single word: ready' }], { maxTokens: 512, timeoutMs: 20_000, onCall: this.recorder(userId) });
+      await this.client.chat([{ role: 'user', content: 'Reply with the single word: ready' }], { maxTokens: 64, timeoutMs: 20_000, onCall: this.recorder(userId) });
     } catch (e) {
       if (!(e instanceof SarvamError)) throw e;
       ok = false;

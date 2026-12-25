@@ -22,8 +22,8 @@ You finished it, but can you prove it? Upload → cited answer → quiz with con
 
 | Day | Build | Status |
 |---|---|---|
-| 25 Dec | App foundation, glass design, Sarvam connection | Built. Live Sarvam call waits for the key |
-| 26 Dec | Goal, syllabus, schedule; PDF upload with cited answers | Not Started |
+| 25 Dec | App foundation, glass design, Sarvam connection | Built, live Sarvam calls work |
+| 26 Dec | Goal, syllabus, schedule; PDF upload with cited answers | Built and checked live on 25 December |
 | 27 Dec | Teach back by voice, with a typed backup | Not Started |
 | 28 Dec | Quiz with confidence, mastery vessels, plan change, what-if slider | Not Started |
 | 29 Dec | Control Tower with failure recovery, deployment, video, submission by evening | Not Started |

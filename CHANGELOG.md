@@ -3,11 +3,19 @@
 ## Unreleased
 
 ### Added
+- Day 2: goals, syllabus, feasibility, schedule, documents, cited answers and run records.
+- Spending limits: a total budget (`SARVAM_BUDGET_INR`, default 600) and ₹50 a day per visitor.
+- `pnpm dev:offline`: the real app with a simulated Sarvam that fails on purpose.
 - Day 1 application: API, database, guest sessions, Sarvam client, app shell, themes, Overview and Settings.
 - Hackathon plan with reduced scope (D-017 to D-019).
 - Stage 0 documentation pack: 16 documents in `docs/`, project trackers, `.env.example` and `.gitignore`.
 - Visual design: 11 screens in dark and light, desktop and phone, with matching tokens (D-016).
 - Four proposed features, FR-25 to FR-28.
+
+### Fixed
+- Structured replies that got stuck writing blank lines now recover (B-1).
+- "Not found" gets a second look with reasoning before it is shown (B-2).
+- Closing the source viewer no longer blanks the page (B-3).
 
 ### Changed from the blueprint, approved 2026-12-25
 - A sequential harness core is built in Stage 2, and PDF syllabus extraction moves to Stage 5 (D-013).

@@ -7,8 +7,11 @@ import { sql } from 'drizzle-orm';
 import type { NextFunction, Request, Response } from 'express';
 import { CONFIG, ROOT, type Config } from './config.ts';
 import { DB, openDb, type Db } from './db/db.ts';
+import { DocumentController, DocumentService } from './documents/documents.ts';
 import { correlationId, ErrorFilter } from './errors.ts';
-import { SarvamController, SarvamService } from './sarvam/sarvam.ts';
+import { GoalController, GoalService } from './goals/goals.ts';
+import { RunService } from './runs/runs.ts';
+import { FETCH, SarvamController, SarvamService } from './sarvam/sarvam.ts';
 import { MeController, SessionService } from './session/session.ts';
 
 @Controller('health')
@@ -25,16 +28,18 @@ class HealthController {
   }
 }
 
-export async function createApp(config: Config): Promise<INestApplication> {
+export async function createApp(config: Config, fetcher: typeof fetch = fetch): Promise<INestApplication> {
   const { db, close } = await openDb(config);
 
   @Module({
-    controllers: [HealthController, MeController, SarvamController],
-    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, SessionService, SarvamService],
+    controllers: [HealthController, MeController, SarvamController, GoalController, DocumentController],
+    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService],
   })
   class AppModule {
-    onApplicationShutdown() {
-      return close();
+    constructor(@Inject(DocumentService) private readonly documents: DocumentService) {}
+    async onApplicationShutdown() {
+      await this.documents.idle();
+      await close();
     }
   }
 
@@ -64,6 +69,8 @@ export async function createApp(config: Config): Promise<INestApplication> {
       else next();
     });
   }
+  await app.get(RunService).closeInterrupted();
+  await app.get(DocumentService).resume();
   app.enableShutdownHooks();
   return app;
 }

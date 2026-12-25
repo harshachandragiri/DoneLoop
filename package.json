@@ -6,6 +6,7 @@
   "engines": { "node": ">=22.12" },
   "scripts": {
     "dev": "pnpm --parallel --filter './apps/*' dev",
+    "dev:offline": "pnpm --parallel --filter './apps/*' dev:offline",
     "build": "pnpm --filter @doneloop/web build",
     "start": "pnpm --filter @doneloop/api start",
     "typecheck": "pnpm --parallel -r typecheck",

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { z, type ZodType } from 'zod';
 import type { Config } from '../config.ts';
 
@@ -15,7 +16,7 @@ export class SarvamError extends Error {
 }
 
 export interface CallRecord {
-  capability: 'chat' | 'embedding';
+  capability: 'chat' | 'embedding' | 'document';
   model: string;
   attempt: number;
   status: 'ok' | 'error';
@@ -23,10 +24,16 @@ export interface CallRecord {
   inputTokens?: number;
   outputTokens?: number;
   latencyMs: number;
+  costInr: number;
 }
 export interface CallOptions {
   onCall?: (record: CallRecord) => void | Promise<void>;
   timeoutMs?: number;
+}
+export interface ChatOptions extends CallOptions {
+  maxTokens?: number;
+  /** Lets the model reason first. Slower, and reasoning counts toward maxTokens. json() then skips the enforced format, which turns reasoning off, and only its first try reasons. */
+  think?: boolean;
 }
 export interface Message {
   role: 'system' | 'user' | 'assistant';
@@ -50,7 +57,31 @@ const EmbeddingReply = z.object({
   usage: z.object({ prompt_tokens: z.number() }).nullish(),
 });
 
+const JobReply = z.object({ job_id: z.string(), status: z.string() });
+const ParseReply = z.object({
+  documents: z.array(
+    z.object({
+      pages: z.array(z.object({ page_num: z.number(), status: z.string().nullish(), blocks: z.array(z.object({ text: z.string().nullish(), layout_tag: z.string().nullish(), reading_order: z.number().nullish() })).nullish() })).nullish(),
+    }),
+  ),
+});
+export interface ParsedPage {
+  page: number;
+  blocks: { kind: string; text: string }[];
+}
+
 const MAX_ATTEMPTS = 3;
+const JSON_TRIES = 3;
+const withRule = (messages: Message[], rule: string): Message[] =>
+  messages[0]?.role === 'system' ? [{ role: 'system', content: `${messages[0].content}\n${rule}` }, ...messages.slice(1)] : [{ role: 'system', content: rule }, ...messages];
+
+/** Rupees, from the published prices plus 18% GST, checked 2026-12-25. An estimate: the Sarvam dashboard has the real figure. */
+const GST = 1.18;
+export const PAGE_COST = 0.5 * GST;
+function costOf(capability: CallRecord['capability'], input = 0, output = 0, pages = 0): number {
+  if (capability === 'document') return pages * PAGE_COST;
+  return ((capability === 'chat' ? input * 10 + output * 25 : input * 2) / 1e6) * GST;
+}
 export const EMBEDDING_DIMENSIONS = 768;
 
 export class SarvamClient {
@@ -64,27 +95,45 @@ export class SarvamClient {
     return Boolean(this.config.SARVAM_API_KEY);
   }
 
-  async chat(messages: Message[], opts: CallOptions & { maxTokens?: number } = {}): Promise<string> {
+  async chat(messages: Message[], opts: ChatOptions = {}): Promise<string> {
     return this.complete(messages, undefined, opts);
   }
 
-  /** Returns schema-valid data. One repair attempt is made, showing the model what was wrong. */
-  async json<T>(name: string, schema: ZodType<T>, messages: Message[], opts: CallOptions & { maxTokens?: number } = {}): Promise<T> {
-    const format = { type: 'json_schema', json_schema: { name, strict: true, schema: z.toJSONSchema(schema) } };
-    let convo = messages;
-    let problem = '';
-    for (let i = 0; i < 2; i++) {
-      const text = await this.complete(convo, format, opts);
+  /**
+   * Returns schema-valid data, or fails after three tries.
+   * The enforced JSON format sometimes gets stuck writing blank lines until its tokens run out. Asking again the same
+   * way can get stuck again, so later tries describe the schema in words instead. The result is checked either way.
+   */
+  async json<T>(name: string, schema: ZodType<T>, messages: Message[], opts: ChatOptions = {}): Promise<T> {
+    const shape = z.toJSONSchema(schema);
+    const enforced = { type: 'json_schema', json_schema: { name, strict: true, schema: shape } };
+    const compact = 'Reply with compact JSON on one line, without line breaks or indentation.';
+    let correction: Message[] = [];
+    let last = new SarvamError('model', 'The model gave no answer');
+    for (let i = 0; i < JSON_TRIES; i++) {
+      const strict = i === 0 && !opts.think;
+      const rule = strict ? compact : `${compact} Reply with nothing else. It must match the "${name}" JSON Schema:\n${JSON.stringify(shape)}`;
+      let text: string;
       try {
-        const r = schema.safeParse(JSON.parse(text));
+        text = await this.complete([...withRule(messages, rule), ...correction], strict ? enforced : undefined, { ...opts, think: opts.think && i === 0 });
+      } catch (e) {
+        if (!(e instanceof SarvamError) || e.errorClass !== 'model') throw e;
+        last = e;
+        correction = [];
+        continue;
+      }
+      let problem = 'The reply was not valid JSON';
+      try {
+        const r = schema.safeParse(JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)));
         if (r.success) return r.data;
         problem = r.error.issues.slice(0, 5).map((x) => `${x.path.join('.')}: ${x.message}`).join('; ');
       } catch {
-        problem = 'The reply was not valid JSON';
+        // Keep the default problem.
       }
-      convo = [...messages, { role: 'assistant', content: text }, { role: 'user', content: `That reply was rejected. ${problem}. Reply again with corrected JSON only.` }];
+      last = new SarvamError('validation', `Model output did not match ${name}: ${problem}`);
+      correction = [{ role: 'assistant', content: text }, { role: 'user', content: `That reply was rejected. ${problem}. Reply again with corrected JSON only.` }];
     }
-    throw new SarvamError('validation', `Model output did not match ${name}: ${problem}`);
+    throw last;
   }
 
   async embed(kind: 'query' | 'passage', texts: string[], opts: CallOptions = {}): Promise<number[][]> {
@@ -99,41 +148,93 @@ export class SarvamClient {
     return vectors;
   }
 
-  private async complete(messages: Message[], format: object | undefined, opts: CallOptions & { maxTokens?: number }): Promise<string> {
-    const model = this.config.SARVAM_CHAT_MODEL;
-    const max_tokens = Math.min(opts.maxTokens ?? this.config.SARVAM_MAX_OUTPUT_TOKENS, this.config.SARVAM_MAX_OUTPUT_TOKENS);
-    const reply = await this.post('chat', model, '/v2/chat/completions', { model, messages, max_tokens, reasoning_effort: 'low', ...(format && { response_format: format }) }, ChatReply, opts);
-    const choice = reply.choices[0]!;
-    if (choice.finish_reason === 'length') throw new SarvamError('model', 'The model ran out of output tokens');
-    if (!choice.message.content) throw new SarvamError('model', 'The model returned an empty reply');
-    return choice.message.content;
+  /** Submits one document of up to 20 pages, waits for it, and returns its text page by page. */
+  async parseDocument(file: { content: Buffer; mime: string; pages: number }, language: string, opts: CallOptions = {}): Promise<ParsedPage[]> {
+    const model = 'sarvam-vision-v1';
+    const pdf = file.mime === 'application/pdf';
+    const ext = pdf ? 'pdf' : file.mime === 'image/png' ? 'png' : 'jpg';
+    // One key for every attempt, so a retry cannot create and charge for a second job.
+    const key = randomUUID();
+    const job = await this.attempt('document', model, JobReply, opts, () => {
+      const form = new FormData();
+      // The real file name stays with us. It can contain personal details.
+      form.append('file', new Blob([new Uint8Array(file.content)], { type: file.mime }), `document.${ext}`);
+      form.append('language', language);
+      form.append('output_format', 'md');
+      if (pdf) form.append('digital_text', 'true');
+      return ['/doc-ai/v1/job/parse', { method: 'POST', headers: { 'idempotency-key': key }, body: form }];
+    }, { pages: file.pages });
+    const quiet = { timeoutMs: 20_000 };
+    const deadline = Date.now() + 180_000;
+    let status = job.status;
+    while (!['completed', 'partially_completed', 'failed', 'rejected'].includes(status)) {
+      if (Date.now() > deadline) throw new SarvamError('transient', 'Reading the document took too long');
+      await this.sleep(1000);
+      status = (await this.attempt('document', model, JobReply, quiet, () => [`/doc-ai/v1/job/${encodeURIComponent(job.job_id)}/status`, {}])).status;
+    }
+    if (status === 'failed' || status === 'rejected') throw new SarvamError('permanent', 'Sarvam could not read this document');
+    const reply = await this.attempt('document', model, ParseReply, quiet, () => [`/doc-ai/v1/job/${encodeURIComponent(job.job_id)}/results`, {}]);
+    return (reply.documents[0]?.pages ?? []).map((p) => ({
+      page: p.page_num,
+      blocks: [...(p.blocks ?? [])].sort((a, b) => (a.reading_order ?? 0) - (b.reading_order ?? 0)).map((b) => ({ kind: b.layout_tag ?? 'paragraph', text: b.text ?? '' })),
+    }));
   }
 
-  private async post<T>(capability: CallRecord['capability'], model: string, path: string, body: object, schema: ZodType<T>, opts: CallOptions): Promise<T> {
+  private async complete(messages: Message[], format: object | undefined, opts: ChatOptions): Promise<string> {
+    const model = this.config.SARVAM_CHAT_MODEL;
+    const body = { model, messages, max_tokens: opts.maxTokens ?? 2000, reasoning_effort: opts.think ? 'low' : 'none', ...(format && { response_format: format }) };
+    // Judged before the call is recorded, so a useless reply shows as a failure and not as a success.
+    const reply = await this.post('chat', model, '/v2/chat/completions', body, ChatReply, opts, (r) => {
+      const choice = r.choices[0]!;
+      if (choice.finish_reason === 'length') return new SarvamError('model', 'The model ran out of output tokens');
+      return choice.message.content?.trim() ? undefined : new SarvamError('model', 'The model returned an empty reply');
+    });
+    return reply.choices[0]!.message.content!;
+  }
+
+  private post<T>(capability: CallRecord['capability'], model: string, path: string, body: object, schema: ZodType<T>, opts: CallOptions, judge?: (reply: T) => SarvamError | undefined): Promise<T> {
+    return this.attempt(capability, model, schema, opts, () => [path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }], { judge });
+  }
+
+  private async attempt<T>(capability: CallRecord['capability'], model: string, schema: ZodType<T>, opts: CallOptions, request: () => [string, RequestInit], { judge, pages }: { judge?: (reply: T) => SarvamError | undefined; pages?: number } = {}): Promise<T> {
     if (!this.config.SARVAM_API_KEY) throw new SarvamError('permission', 'SARVAM_API_KEY is not set');
+    const limit = opts.timeoutMs ?? 40_000;
+    const begun = performance.now();
     for (let attempt = 1; ; attempt++) {
       const started = performance.now();
       const record = (r: Partial<CallRecord> & Pick<CallRecord, 'status'>) =>
-        opts.onCall?.({ capability, model, attempt, latencyMs: Math.round(performance.now() - started), ...r });
+        opts.onCall?.({ capability, model, attempt, latencyMs: Math.round(performance.now() - started), costInr: 0, ...r });
+      let reply: T;
       try {
-        const reply = await this.once(path, body, schema, opts.timeoutMs ?? 60_000);
-        const usage = (reply as { usage?: { prompt_tokens?: number; completion_tokens?: number } | null }).usage;
-        await record({ status: 'ok', inputTokens: usage?.prompt_tokens, outputTokens: usage?.completion_tokens });
-        return reply;
+        const [path, init] = request();
+        reply = await this.once(path, init, schema, limit);
       } catch (e) {
         const err = e instanceof SarvamError ? e : new SarvamError('transient', 'Could not reach Sarvam');
         await record({ status: 'error', errorClass: err.errorClass });
-        if (err.errorClass !== 'transient' || attempt >= MAX_ATTEMPTS) throw err;
+        // A learner is waiting: once the time limit is used up, stop instead of starting over.
+        if (err.errorClass !== 'transient' || attempt >= MAX_ATTEMPTS || performance.now() - begun >= limit) throw err;
         await this.sleep(Math.min(err.retryAfterMs ?? Math.random() * 1000 * 2 ** attempt, 20_000));
+        continue;
       }
+      // Outside the try: a failure to save the record must not repeat a paid call.
+      const usage = (reply as { usage?: { prompt_tokens?: number; completion_tokens?: number } | null }).usage;
+      const bad = judge?.(reply);
+      await record({
+        status: bad ? 'error' : 'ok',
+        errorClass: bad?.errorClass,
+        inputTokens: usage?.prompt_tokens,
+        outputTokens: usage?.completion_tokens,
+        costInr: costOf(capability, usage?.prompt_tokens, usage?.completion_tokens, pages),
+      });
+      if (bad) throw bad;
+      return reply;
     }
   }
 
-  private async once<T>(path: string, body: object, schema: ZodType<T>, timeoutMs: number): Promise<T> {
+  private async once<T>(path: string, init: RequestInit, schema: ZodType<T>, timeoutMs: number): Promise<T> {
     const res = await this.fetcher(this.config.SARVAM_BASE_URL + path, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'api-subscription-key': this.config.SARVAM_API_KEY! },
-      body: JSON.stringify(body),
+      ...init,
+      headers: { ...init.headers, 'api-subscription-key': this.config.SARVAM_API_KEY! },
       signal: AbortSignal.timeout(timeoutMs),
     });
     const data: unknown = await res.json().catch(() => null);

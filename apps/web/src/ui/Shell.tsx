@@ -69,7 +69,7 @@ export function Shell() {
   useEffect(() => {
     menu.current?.close();
     window.scrollTo(0, 0);
-    document.title = `${NAV.find((n) => n.to === pathname)?.label ?? 'Page not found'} | DoneLoop`;
+    document.title = `${NAV.find((n) => n.to === pathname)?.label ?? (pathname === '/goal' ? 'Your goal' : 'Page not found')} | DoneLoop`;
   }, [pathname]);
 
   return (

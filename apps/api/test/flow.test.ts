@@ -1,0 +1,192 @@
+import type { INestApplication } from '@nestjs/common';
+import type { Answer, DocumentInfo, Goal } from '@doneloop/shared';
+import { sql } from 'drizzle-orm';
+import { PDFDocument } from 'pdf-lib';
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+import { loadConfig } from '../src/config.ts';
+import { DB, type Db } from '../src/db/db.ts';
+import { SENTENCE, simulator } from './simulator.ts';
+
+const config = { ...loadConfig(), SARVAM_API_KEY: 'test-key' };
+const sim = simulator();
+
+let app: INestApplication;
+let base: string;
+beforeAll(async () => {
+  app = await createApp(config, sim.fetch);
+  await app.listen(0, '127.0.0.1');
+  base = `${await app.getUrl()}/api/v1`;
+});
+afterAll(() => app.close());
+beforeEach(() => {
+  Object.assign(sim, { embeddingsDown: false, thinkingFails: false, chatDown: false, hasty: false, stuck: 0 });
+  sim.answer = { evidence: [], answerable: true, sentences: [{ text: 'It protects sentences.', source: 1, quote: SENTENCE }] };
+});
+
+async function learner() {
+  const cookie = (await fetch(`${base}/me`)).headers.get('set-cookie')!.split(';')[0]!;
+  return async <T>(method: string, path: string, body?: unknown): Promise<{ status: number; body: T }> => {
+    const form = body instanceof FormData;
+    const res = await fetch(base + path, { method, headers: { cookie, origin: config.WEB_ORIGIN, ...(body && !form ? { 'content-type': 'application/json' } : {}) }, body: form ? body : body ? JSON.stringify(body) : undefined });
+    return { status: res.status, body: (await res.json()) as T };
+  };
+}
+type Call = Awaited<ReturnType<typeof learner>>;
+const inDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const newGoal = (deadline: string) => ({ title: 'Learn retrieval well', background: '', dailyMinutes: 60, studyDays: [0, 1, 2, 3, 4, 5, 6], deadline, timezone: 'Asia/Kolkata' });
+
+async function pdf() {
+  const d = await PDFDocument.create();
+  d.addPage();
+  return new Uint8Array(await d.save());
+}
+async function upload(call: Call, bytes: Uint8Array<ArrayBuffer>, name = 'नोट्स.pdf') {
+  const f = new FormData();
+  f.append('language', 'en-IN');
+  f.append('file', new Blob([bytes]), name);
+  return call<DocumentInfo>('POST', '/documents', f);
+}
+async function ready(call: Call) {
+  const up = await upload(call, await pdf());
+  expect(up.status).toBe(202);
+  await expect.poll(async () => (await call<{ items: DocumentInfo[] }>('GET', '/documents')).body.items[0]?.status, { timeout: 8000 }).toBe('ready');
+  return up.body.id;
+}
+
+it('challenges an unrealistic goal, then schedules it once it fits', async () => {
+  const a = await learner();
+  const { body: g } = await a<Goal>('POST', '/goals', newGoal(inDays(5)));
+  expect(g).toMatchObject({ status: 'draft', completion: 0, feasibility: { fits: false, neededMinutes: 960 } });
+  expect((await a('POST', `/goals/${g.id}/approve`)).status).toBe(422);
+
+  const fixed = await a<Goal>('PATCH', `/goals/${g.id}`, { deadline: g.feasibility.finish });
+  expect(fixed.body.feasibility.fits).toBe(true);
+  const { body: active } = await a<Goal>('POST', `/goals/${g.id}/approve`);
+  expect(active.status).toBe('active');
+  expect(active.sessions.filter((s) => s.kind === 'learn').reduce((n, s) => n + s.minutes, 0)).toBe(960);
+  expect((await a('POST', `/goals/${g.id}/approve`)).status).toBe(409);
+  expect((await a('PATCH', `/goals/${g.id}`, { dailyMinutes: 120 })).status).toBe(409);
+
+  const first = active.sessions[0]!;
+  expect((await a<Goal>('PATCH', `/sessions/${first.id}`, { done: true })).body.completion).toBe(Math.round((100 * first.minutes) / 960));
+
+  const b = await learner();
+  expect((await b<{ goal: null }>('GET', '/goal')).body.goal).toBeNull();
+  expect((await b('PATCH', `/sessions/${first.id}`, { done: false })).status).toBe(404);
+  expect((await b('POST', `/goals/${g.id}/approve`)).status).toBe(404);
+  expect((await b('PUT', `/goals/${g.id}/topics`, { topics: [{ title: 'Mine', objective: 'Now', minutes: 60, requires: [] }] })).status).toBe(404);
+});
+
+it('still builds a plan when thinking runs out of room', async () => {
+  sim.thinkingFails = true;
+  expect((await (await learner())<Goal>('POST', '/goals', newGoal(inDays(60)))).body.topics).toHaveLength(8);
+});
+
+it('rejects prerequisite loops and past deadlines', async () => {
+  const a = await learner();
+  expect((await a('POST', '/goals', newGoal(inDays(-2)))).status).toBe(400);
+  const { body: g } = await a<Goal>('POST', '/goals', newGoal(inDays(60)));
+  const t = (requires: number[]) => ({ title: 'Topic', objective: 'Do it', minutes: 60, requires });
+  expect((await a('PUT', `/goals/${g.id}/topics`, { topics: [t([1]), t([0])] })).status).toBe(422);
+  expect((await a('PUT', `/goals/${g.id}/topics`, { topics: [t([7])] })).status).toBe(400);
+  expect((await a<Goal>('PUT', `/goals/${g.id}/topics`, { topics: [t([]), t([0])] })).body.topics).toHaveLength(2);
+});
+
+it('reads a document and cites it, privately', async () => {
+  const [a, b] = await Promise.all([learner(), learner()]);
+  const id = await ready(a);
+  expect((await a<{ items: DocumentInfo[] }>('GET', '/documents')).body.items[0]).toMatchObject({ name: 'नोट्स.pdf', pageCount: 1 });
+
+  const { body } = await a<Answer>('POST', '/documents/answers', { question: 'What does overlap do?', documentIds: [] });
+  expect(body).toMatchObject({ grounding: 'grounded', parts: [{ citation: { documentId: id, page: 1, quote: SENTENCE } }] });
+  expect((await a<{ blocks: { text: string }[] }>('GET', `/documents/${id}/pages/1`)).body.blocks[1]!.text).toBe(SENTENCE);
+
+  expect((await b('GET', `/documents/${id}/pages/1`)).status).toBe(404);
+  expect((await b('DELETE', `/documents/${id}`)).status).toBe(404);
+  expect((await b('POST', '/documents/answers', { question: 'What does overlap do?', documentIds: [id] })).status).toBe(409);
+  expect((await b<{ items: [] }>('GET', '/documents/answers')).body.items).toEqual([]);
+});
+
+it('says "not found" when a quote is invented or the sources do not answer', async () => {
+  const a = await learner();
+  await ready(a);
+  const ask = async () => (await a<Answer>('POST', '/documents/answers', { question: 'Which database is cheapest?', documentIds: [] })).body;
+  sim.answer = { evidence: [], answerable: true, sentences: [{ text: 'Brand X is cheapest.', source: 1, quote: 'Brand X costs the least of all' }] };
+  expect(await ask()).toMatchObject({ grounding: 'not_found', parts: [] });
+  sim.answer = { evidence: [], answerable: false, sentences: [] };
+  expect(await ask()).toMatchObject({ grounding: 'not_found', parts: [] });
+});
+
+it('falls back to word search when embeddings fail, and records the failure', async () => {
+  const a = await learner();
+  await ready(a);
+  sim.embeddingsDown = true;
+  expect((await a<Answer>('POST', '/documents/answers', { question: 'What does overlap do?', documentIds: [] })).body.grounding).toBe('grounded');
+  const r = (await app.get<Db>(DB).execute(sql`select s.name, s.status, s.error_class, r.status as run from run_steps s join runs r on r.id = s.run_id where s.status = 'failed' and s.name <> 'Think through the goal'`)) as unknown as { rows: unknown[] };
+  expect(r.rows).toEqual([{ name: 'Search by meaning', status: 'failed', error_class: 'permanent', run: 'succeeded' }]);
+});
+
+it('rejects bad files and repeats, and deletes everything with a document', async () => {
+  const a = await learner();
+  const text = new TextEncoder();
+  expect((await upload(a, text.encode('<script>'), 'x.pdf')).status).toBe(415);
+  expect((await upload(a, text.encode('%PDF-1.7 broken'))).status).toBe(422);
+  expect((await upload(a, new Uint8Array(16 * 1024 * 1024))).status).toBe(413);
+  const bytes = await pdf();
+  const { body } = await upload(a, bytes);
+  expect((await upload(a, bytes)).status).toBe(409);
+  await expect.poll(async () => (await a<{ items: DocumentInfo[] }>('GET', '/documents')).body.items[0]?.status, { timeout: 8000 }).toBe('ready');
+  expect((await a('DELETE', `/documents/${body.id}`)).status).toBe(200);
+  const left = (await app.get<Db>(DB).execute(sql`select (select count(*) from chunks where document_id = ${body.id})::int + (select count(*) from document_pages where document_id = ${body.id})::int as n`)) as unknown as { rows: { n: number }[] };
+  expect(left.rows[0]!.n).toBe(0);
+});
+
+it('recovers when the model gets stuck writing blank lines, and records what happened', async () => {
+  const a = await learner();
+  await ready(a);
+  for (const stuck of [1, 2]) {
+    sim.stuck = stuck;
+    expect((await a<Answer>('POST', '/documents/answers', { question: 'What does overlap do?', documentIds: [] })).body.grounding).toBe('grounded');
+    expect(sim.stuck).toBe(0);
+  }
+  sim.stuck = 3;
+  expect((await a<{ error: { retryable: boolean } }>('POST', '/documents/answers', { question: 'What does overlap do?', documentIds: [] })).body.error.retryable).toBe(true);
+  const r = (await app.get<Db>(DB).execute(sql`select count(*)::int as n, min(cost_inr) as cost from model_calls where error_class = 'model' and run_id in (select run_id from run_steps where name = 'Write and check the answer')`)) as unknown as { rows: { n: number; cost: number }[] };
+  expect(r.rows[0]!.n).toBe(6);
+  expect(r.rows[0]!.cost).toBeCloseTo(0.0708, 4);
+});
+
+it('stops spending at the budget, even for a new visitor, and keeps the rest working', async () => {
+  const a = await learner();
+  await ready(a);
+  config.SARVAM_BUDGET_INR = 0.01;
+  try {
+    const b = await learner();
+    expect((await b('POST', '/goals', newGoal(inDays(60)))).status).toBe(503);
+    expect((await upload(b, await pdf())).status).toBe(503);
+    expect((await a('GET', '/documents')).status).toBe(200);
+  } finally {
+    config.SARVAM_BUDGET_INR = 600;
+  }
+});
+
+it('refuses a document that would pass one visitor\'s daily limit', async () => {
+  const d = await PDFDocument.create();
+  for (let i = 0; i < 80; i++) d.addPage();
+  const a = await learner();
+  await app.get<Db>(DB).execute(sql`insert into model_calls (user_id, capability, model, attempt, status, latency_ms, cost_inr) select id, 'chat', 'x', 1, 'ok', 1, 10 from users order by created_at desc limit 1`);
+  expect((await upload(a, new Uint8Array(await d.save()))).status).toBe(429);
+  expect((await upload(a, await pdf())).status).toBe(202);
+});
+
+it('takes a second look before saying an answer is not there', async () => {
+  const a = await learner();
+  await ready(a);
+  sim.hasty = true;
+  const ask = () => a<Answer>('POST', '/documents/answers', { question: 'What does overlap do?', documentIds: [] });
+  expect((await ask()).body.grounding).toBe('grounded');
+  // A second look still cannot invent support.
+  sim.answer = { evidence: [], answerable: true, sentences: [{ text: 'Made up.', source: 1, quote: 'words that are nowhere in the source' }] };
+  expect((await ask()).body.grounding).toBe('not_found');
+});

@@ -5,7 +5,10 @@ import { BrowserRouter, Route, Routes } from 'react-router';
 import { api, ApiError } from './api.ts';
 import './index.css';
 import { Overview } from './pages/Overview.tsx';
+import { Documents } from './pages/Documents.tsx';
+import { GoalPage } from './pages/Goal.tsx';
 import { NotFound, Planned } from './pages/Planned.tsx';
+import { Schedule } from './pages/Schedule.tsx';
 import { Settings } from './pages/Settings.tsx';
 import { Shell } from './ui/Shell.tsx';
 
@@ -18,8 +21,9 @@ function App() {
     <Routes>
       <Route element={<Shell />}>
         <Route index element={<Overview />} />
-        <Route path="schedule" element={<Planned title="My Schedule" will="Your approved study plan, and what changes when you study more or less each day." />} />
-        <Route path="documents" element={<Planned title="Documents" will="Upload a PDF and get answers that show the page they came from." />} />
+        <Route path="schedule" element={<Schedule />} />
+        <Route path="documents" element={<Documents />} />
+        <Route path="goal" element={<GoalPage />} />
         <Route path="teach-back" element={<Planned title="Teach back" will="Explain a topic aloud to an AI student, in Hindi, English or a mix." />} />
         <Route path="quiz" element={<Planned title="Quiz" will="Say how sure you are, then see how that compares with your answer." />} />
         <Route path="control-tower" element={<Planned title="Control Tower" will="Every AI run, step by step, including retries and failures." />} />

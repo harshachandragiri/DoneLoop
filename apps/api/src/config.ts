@@ -12,11 +12,12 @@ const Env = z.object({
   DATABASE_URL: z.preprocess(blank, z.string().optional()),
   SARVAM_API_KEY: z.preprocess(blank, z.string().optional()),
   SARVAM_BASE_URL: z.preprocess(blank, z.url().default('https://api.sarvam.ai')),
+  /** Rupees. AI features stop when the calls recorded in this database reach it. */
+  SARVAM_BUDGET_INR: z.preprocess(blank, z.coerce.number().positive().default(600)),
   SARVAM_CHAT_MODEL: z.preprocess(blank, z.string().default('sarvam-105b')),
   SARVAM_EMBEDDING_MODEL: z.preprocess(blank, z.string().default('embeddinggemma-2')),
   SARVAM_STT_MODEL: z.preprocess(blank, z.string().default('saaras:v4')),
   SARVAM_TTS_MODEL: z.preprocess(blank, z.string().default('bulbul:v4-flash')),
-  SARVAM_MAX_OUTPUT_TOKENS: z.preprocess(blank, z.coerce.number().int().positive().default(4096)),
 });
 export type Config = z.infer<typeof Env>;
 export const CONFIG = Symbol('CONFIG');

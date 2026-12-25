@@ -15,7 +15,7 @@ cp .env.example .env    # then set SARVAM_API_KEY
 pnpm dev
 ```
 
-Open http://localhost:55173. Run `pnpm test` and `pnpm typecheck` to check the code.
+Open http://localhost:55173. Run `pnpm test` and `pnpm typecheck` to check the code. `pnpm dev:offline` runs the app with a simulated Sarvam, so it needs no key and spends no credits.
 
 ## Start here
 

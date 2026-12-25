@@ -109,3 +109,9 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Browser checkboxes ignore the glass colours, so this draws its own. */
+.tick { appearance: none; display: grid; place-items: center; border: 1.5px solid var(--accent); border-radius: 7px; cursor: pointer; }
+.tick:checked { background: var(--accent); }
+.tick:checked::after { content: ''; width: 6px; height: 11px; margin-top: -3px; border: solid var(--bg, #0a1020); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+@media (forced-colors: active) { .tick { appearance: auto; } }

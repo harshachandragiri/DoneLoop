@@ -3,6 +3,7 @@ import { Catch, HttpException, type ArgumentsHost, type ExceptionFilter } from '
 import type { ErrorBody } from '@doneloop/shared';
 import type { Request, Response } from 'express';
 import type { ZodType } from 'zod';
+import { SarvamError } from './sarvam/client.ts';
 
 export class AppError extends Error {
   constructor(
@@ -38,6 +39,10 @@ export class ErrorFilter implements ExceptionFilter {
     if (err instanceof AppError) {
       status = err.status;
       body = { code: err.code, message: err.message, retryable: err.retryable, correlationId: id };
+    } else if (err instanceof SarvamError) {
+      const retryable = err.errorClass !== 'permission' && err.errorClass !== 'permanent';
+      status = 503;
+      body = { code: 'PROVIDER_UNAVAILABLE', message: retryable ? 'The AI service did not give a usable answer. Try again in a moment.' : `The AI service refused the request. ${err.message}.`, retryable, correlationId: id };
     } else if (err instanceof HttpException) {
       status = err.getStatus();
       body = { code: status === 404 ? 'NOT_FOUND' : 'REQUEST_REJECTED', message: err.message, retryable: false, correlationId: id };

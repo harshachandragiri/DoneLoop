@@ -2,11 +2,15 @@
 
 Last updated: 2026-12-25
 
-**Current work:** [hackathon plan](docs/HACKATHON_PLAN.md), Day 1 of 5. The stages below resume afterwards.
+**Current work:** [hackathon plan](docs/HACKATHON_PLAN.md), Day 2 of 5. The stages below resume afterwards.
 
 **Built on 25 December:** workspace, API, database with migrations, private guest sessions, Sarvam client with retries and output checking, app shell, dark and light themes, phone layout, Overview and Settings.
 
-**Not verified:** any live Sarvam call. No key has been added yet.
+**Also built on 25 December (planned for the 26th):** goal to syllabus, feasibility check with choices, approval, day-by-day schedule, document upload, cited answers in English and Hindi, honest "not found", spending limits, and a simulated Sarvam for free testing.
+
+**Checked:** 50 automated tests; the full journey in Chrome against live Sarvam with a 2-page PDF; phone widths; both themes on the schedule.
+
+**Not verified:** scanned or handwritten documents, long PDFs against live Sarvam, answers in Indian languages other than Hindi, hosted Postgres.
 
 | Stage | Status |
 |---|---|
@@ -28,7 +32,6 @@ Last updated: 2026-12-25
 
 | Blocker | Blocks | Owner |
 |---|---|---|
-| Sarvam key in `.env` | Live testing, and all of Day 2 | Project owner |
 | Public repository | Leaderboard points | Project owner |
 | Hosted Postgres and a hosting account | Deployment on 29 December | Project owner |
 | Sarvam training opt-out | Uploading private documents | Project owner |

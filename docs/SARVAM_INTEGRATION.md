@@ -39,6 +39,13 @@ Base URL is `https://api.sarvam.ai`. Older identifiers `sarvam-m` and `sarvam-30
 
 **Fallback:** `glm5.3-flash`, subject to testing its structured output. It is hosted by the same provider, so it covers a model failure but **not a Sarvam outage**. During an outage, AI features state that they are unavailable.
 
+**Measured on this account, 25 December 2026:**
+
+- `response_format: json_schema` switches reasoning off, whatever `reasoning_effort` says.
+- The enforced format sometimes writes blank lines until `max_tokens` (8 of 30 calls in one test). So the first try is enforced, and later tries put the schema in the prompt. Zod checks every reply.
+- With `reasoning_effort: low`, 4,096 tokens were often not enough and the reply was cut off. 12,000 are accepted and work.
+- Used for: the syllabus outline, and the second look before "not found". Everything else runs without reasoning.
+
 ## 4. Embeddings
 
 - 768 dimensions, unit length. Maximum about 8,192 tokens per text. One text over the limit fails the whole request, so length is checked first.
@@ -98,6 +105,8 @@ Illustrative costs: parsing a 100-page PDF ₹50. A 20-minute interview with 10 
 | 400, 404, 413, 422 | Permanent |
 
 No rate-limit headers are returned. A bad key gives 403 on most APIs but 401 on Document AI.
+
+**Spending control.** Each call's estimated cost, with 18% GST, is saved in `model_calls.cost_inr`. AI features stop at `SARVAM_BUDGET_INR` for the whole app and at ₹50 a day per visitor. Calls that time out are recorded as free, so the Sarvam dashboard has the true figure. Live tests use documents of 1 or 2 pages; everything else uses `pnpm dev:offline`.
 
 ## 8. Privacy: action needed before real data
 

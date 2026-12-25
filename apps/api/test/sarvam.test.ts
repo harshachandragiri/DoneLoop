@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { loadConfig } from '../src/config.ts';
+import { STUCK } from './simulator.ts';
 import { classify, SarvamClient, type CallRecord } from '../src/sarvam/client.ts';
 
 const config = { ...loadConfig(), SARVAM_API_KEY: 'test-key' };
@@ -67,10 +68,36 @@ describe('SarvamClient', () => {
     expect(String(sent[1]!.init.body)).toContain('rejected');
   });
 
-  it('fails after one repair instead of looping', async () => {
-    const { client, sent } = setup(chat('nope'), chat('nope'));
+  it('fails after three tries instead of looping', async () => {
+    const { client, sent } = setup(chat('nope'), chat('nope'), chat('nope'));
     await expect(client.json('number', z.object({ n: z.number() }), ask)).rejects.toMatchObject({ errorClass: 'validation' });
-    expect(sent).toHaveLength(2);
+    expect(sent).toHaveLength(3);
+  });
+
+  it('asks a different way after a stuck reply, without sending the blank lines back', async () => {
+    const { client, sent } = setup(chat(STUCK, 'length'), chat('```json\n{"n":4}\n```'));
+    expect(await client.json('number', z.object({ n: z.number() }), ask)).toEqual({ n: 4 });
+    const second = JSON.parse(String(sent[1]!.init.body)) as { response_format?: unknown; messages: unknown[] };
+    expect(second.response_format).toBeUndefined();
+    expect(second.messages).toHaveLength(2);
+    expect(JSON.stringify(second.messages)).toContain('"number\\\" JSON Schema');
+  });
+
+  it('reasons on the first try only, so running out of room cannot repeat', async () => {
+    const { client, sent } = setup(chat('', 'length'), chat('{"n":4}'));
+    expect(await client.json('number', z.object({ n: z.number() }), ask, { think: true })).toEqual({ n: 4 });
+    const bodies = sent.map((s) => JSON.parse(String(s.init.body)) as { reasoning_effort: string; response_format?: unknown });
+    expect(bodies.map((b) => [b.reasoning_effort, b.response_format])).toEqual([['low', undefined], ['none', undefined]]);
+  });
+
+  it('does not start over once the time limit has passed', async () => {
+    const client = new SarvamClient(config, (async () => {
+      await new Promise((r) => setTimeout(r, 30));
+      throw new DOMException('late', 'TimeoutError');
+    }) as unknown as typeof fetch, async () => {});
+    const calls: CallRecord[] = [];
+    await expect(client.chat(ask, { timeoutMs: 20, onCall: (r) => void calls.push(r) })).rejects.toMatchObject({ errorClass: 'transient' });
+    expect(calls).toHaveLength(1);
   });
 
   it('treats cut-off output as a failure', async () => {

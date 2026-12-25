@@ -1,5 +1,5 @@
-import { ErrorBody, Me, SarvamStatus, type UpdateMe } from '@doneloop/shared';
-import type { ZodType } from 'zod';
+import { Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
+import { z, type ZodType } from 'zod';
 
 export class ApiError extends Error {
   constructor(
@@ -17,8 +17,8 @@ async function call<T>(schema: ZodType<T>, method: string, path: string, body?: 
   try {
     res = await fetch(`/api/v1${path}`, {
       method,
-      headers: body === undefined ? {} : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined || body instanceof FormData ? {} : { 'content-type': 'application/json' },
+      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError('Cannot reach DoneLoop. Check your connection and try again.', 'OFFLINE', true);
@@ -32,7 +32,26 @@ async function call<T>(schema: ZodType<T>, method: string, path: string, body?: 
   return schema.parse(data);
 }
 
+const Empty = z.object({});
 export const api = {
+  goal: async () => (await call(MaybeGoal, 'GET', '/goal')).goal,
+  createGoal: (body: CreateGoal) => call(Goal, 'POST', '/goals', body),
+  updateGoal: (id: string, body: UpdateGoal) => call(Goal, 'PATCH', `/goals/${id}`, body),
+  saveTopics: (id: string, topics: TopicInput[]) => call(Goal, 'PUT', `/goals/${id}/topics`, { topics }),
+  approveGoal: (id: string) => call(Goal, 'POST', `/goals/${id}/approve`),
+  setDone: (id: string, done: boolean) => call(Goal, 'PATCH', `/sessions/${id}`, { done }),
+  documents: async () => (await call(DocumentList, 'GET', '/documents')).items,
+  upload: (file: File, language: string) => {
+    const form = new FormData();
+    form.append('language', language);
+    form.append('file', file);
+    return call(DocumentInfo, 'POST', '/documents', form);
+  },
+  retryDocument: (id: string) => call(Empty, 'POST', `/documents/${id}/retry`),
+  deleteDocument: (id: string) => call(Empty, 'DELETE', `/documents/${id}`),
+  page: (id: string, page: number) => call(DocumentPage, 'GET', `/documents/${id}/pages/${page}`),
+  answers: async () => (await call(AnswerList, 'GET', '/documents/answers')).items,
+  ask: (body: Ask) => call(Answer, 'POST', '/documents/answers', body),
   me: () => call(Me, 'GET', '/me'),
   updateMe: (body: UpdateMe) => call(Me, 'PATCH', '/me', body),
   sarvam: () => call(SarvamStatus, 'GET', '/integrations/sarvam'),

@@ -8,6 +8,20 @@
       "when": 1798183354045,
       "tag": "0000_warm_vargas",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798184938337,
+      "tag": "0001_blue_zombie",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798185636300,
+      "tag": "0002_silky_morgan_stark",
+      "breakpoints": true
     }
   ]
 }
