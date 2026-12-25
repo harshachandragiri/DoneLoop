@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
-import { duration, shortDay, WEEKDAYS } from '../format.ts';
+import { duration, plural, shortDay, WEEKDAYS } from '../format.ts';
 import { monday, progress, step, studies, weekday } from '../study.ts';
 import { Bars, Legend } from '../ui/Charts.tsx';
 import { Greeting, NextUp, today as summary } from '../ui/HomeTop.tsx';
@@ -23,11 +23,11 @@ const MORE = 'inline-flex min-h-11 items-center font-semibold text-accent';
 function Rack({ goal }: { goal: Goal }) {
   const p = progress(goal);
   // Starts on the topic being studied now.
-  const current = p.topics.find((t) => t.done < t.planned) ?? p.topics.at(-1)!;
+  const current = p.topics.find((t) => !t.passed && t.done < t.planned) ?? p.topics.find((t) => !t.passed) ?? p.topics.at(-1)!;
   const [picked, setPicked] = useState<string | null>(null);
   const t = p.topics.find((x) => x.id === picked) ?? current;
   return (
-    <Panel aria-label="Progress" className="grid items-end gap-x-10 gap-y-7 lg:grid-cols-[minmax(230px,1fr)_minmax(0,3fr)]">
+    <Panel aria-label="Progress" className="grid grid-cols-[minmax(0,1fr)] items-end gap-x-10 gap-y-7 lg:grid-cols-[minmax(230px,1fr)_minmax(0,3fr)]">
       <div className="flex h-full flex-col justify-between gap-6">
         <div aria-live="polite" className="min-h-32">
           <p className="text-sm text-mute">{t.id === current.id ? 'Studying now' : `Topic ${t.number}`}</p>
@@ -37,7 +37,7 @@ function Rack({ goal }: { goal: Goal }) {
         </div>
         <div className="flex items-end gap-4">
           <span className="text-[56px] leading-[0.85] font-bold tracking-[-0.03em] sm:text-[72px]">{goal.completion}%</span>
-          <span className="text-mute">{`studied, and ${p.topics.filter((x) => x.passed).length} of ${p.topics.length} topics proven`}</span>
+          <span className="text-mute">{`studied, and ${p.topics.filter((x) => x.passed).length} of ${plural(p.topics.length, 'topic')} proven`}</span>
         </div>
       </div>
       <div className="min-w-0">

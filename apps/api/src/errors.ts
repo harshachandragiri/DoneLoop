@@ -16,10 +16,11 @@ export class AppError extends Error {
   }
 }
 
-/** PostgreSQL cannot store this character, and nobody can type it. */
-const hasNull = (v: unknown): boolean => (typeof v === 'string' ? v.includes('\0') : Boolean(v) && typeof v === 'object' && Object.values(v as object).some(hasNull));
+const DEEPEST = 20;
+/** PostgreSQL cannot store a null character or half an emoji. Nothing we accept is nested deeply, so that is refused before it can exhaust the stack. */
+const unusable = (v: unknown, depth = 0): boolean => (typeof v === 'string' ? v.includes('\0') || !v.isWellFormed() : v !== null && typeof v === 'object' && (depth > DEEPEST || Object.values(v).some((x) => unusable(x, depth + 1))));
 export function parse<T>(schema: ZodType<T>, value: unknown): T {
-  if (hasNull(value)) throw new AppError(400, 'VALIDATION_FAILED', 'That text has a character that cannot be saved. Type it again.');
+  if (unusable(value)) throw new AppError(400, 'VALIDATION_FAILED', 'That text has a character that cannot be saved. Type it again.');
   const r = schema.safeParse(value);
   if (r.success) return r.data;
   const issue = r.error.issues[0];

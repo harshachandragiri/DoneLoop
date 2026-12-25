@@ -51,7 +51,7 @@ export function Bars({ points, name, label, tip, now }: { points: Point[]; name:
             <span className="absolute bottom-0 w-[min(62%,34px)] rounded-t-[4px] bg-(--done)" style={{ height: `${(100 * p.done) / top}%` }} />
             {p.done > p.planned && p.planned > 0 && <span className="absolute w-[min(62%,34px)] border-t-2 border-solid" style={{ bottom: `${(100 * p.planned) / top}%`, borderColor: 'var(--solid)' }} />}
             <span aria-hidden="true" className={`absolute top-full mt-1.5 text-[13px] whitespace-nowrap ${p.day === now ? 'font-bold text-ink' : 'text-mute'} ${points.length > 8 && i % Math.ceil(points.length / 7) ? 'hidden' : ''}`}>{label(p.day)}</span>
-            <span aria-hidden="true" className={`tip ${i > points.length / 2 ? 'right-0' : 'left-0'}`}><strong className="block">{tip(p.day)}</strong>{duration(p.done)} done<br />{duration(p.planned)} planned</span>
+            <span aria-hidden="true" className={`tip ${i < points.length / 3 ? 'left-0' : i < (points.length * 2) / 3 ? 'left-1/2 -translate-x-1/2' : 'right-0'}`}><strong className="block">{tip(p.day)}</strong>{duration(p.done)} done<br />{duration(p.planned)} planned</span>
           </li>
         ))}
       </ul>
@@ -78,6 +78,10 @@ export function Path({ points, today }: { points: Point[]; today: string }) {
   const line = (list: Point[], k: 'planned' | 'done') => list.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p[k]).toFixed(1)}`).join('');
   const last = points.at(-1)!;
   const p = at === null ? null : points[at];
+  const here = { x: x(now), y: y(points[now]!.done) };
+  // Under the line when there is room above the dates, and to the left near the right edge.
+  const under = points[now]!.done < points[now]!.planned && here.y + 20 < H - PAD.bottom;
+  const flip = here.x + 130 > width;
   const move = (n: number) => setAt((v) => Math.min(points.length - 1, Math.max(0, (v ?? now) + n)));
   return (
     <div ref={box} className="relative">
@@ -107,7 +111,7 @@ export function Path({ points, today }: { points: Point[]; today: string }) {
         <text x={x(points.length - 1) + 8} y={y(last.planned) + 4} fontSize="14" fill="var(--mute)">Planned</text>
         <path d={line(points.slice(0, now + 1), 'done')} fill="none" stroke="var(--done)" strokeWidth="3" strokeLinejoin="round" />
         <circle cx={x(now)} cy={y(points[now]!.done)} r="5.5" fill="var(--done)" stroke="var(--solid)" strokeWidth="2" />
-        <text x={x(now) + 11} y={y(points[now]!.done) + (points[now]!.done < points[now]!.planned ? 20 : -7)} fontSize="14" fontWeight="600" fill="var(--ink)">{`Done, ${duration(points[now]!.done)}`}</text>
+        <text x={here.x + (flip ? -11 : 11)} y={here.y + (under ? 20 : -7)} textAnchor={flip ? 'end' : 'start'} fontSize="14" fontWeight="600" fill="var(--ink)" stroke="var(--solid)" strokeWidth="4" paintOrder="stroke">{`Done, ${duration(points[now]!.done)}`}</text>
         {at !== null && <line x1={x(at)} x2={x(at)} y1={PAD.top} y2={H - PAD.bottom} stroke="var(--mute)" />}
       </svg>
       {p && (

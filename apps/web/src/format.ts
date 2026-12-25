@@ -1,7 +1,9 @@
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const fmt = (day: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', ...o }).format(new Date(`${day}T00:00:00Z`));
-export const shortDay = (day: string) => fmt(day, { weekday: 'short', day: 'numeric', month: 'short' });
-export const longDay = (day: string) => fmt(day, { weekday: 'long', day: 'numeric', month: 'long' });
+/** A date most of a year away could be read as this year's, so it gets its year. */
+const year = (day: string) => (Math.abs(daysUntil(day)) > 300 ? ({ year: 'numeric' } as const) : {});
+export const shortDay = (day: string) => fmt(day, { weekday: 'short', day: 'numeric', month: 'short', ...year(day) }).replace(/, (\d{4})$/, ' $1');
+export const longDay = (day: string) => fmt(day, { weekday: 'long', day: 'numeric', month: 'long', ...year(day) });
 export function duration(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;

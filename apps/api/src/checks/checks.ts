@@ -139,7 +139,7 @@ export class CheckService {
           });
           return { says, twist: null };
         });
-        turns.push({ from: 'student', text: reply.says.trim().slice(0, 400), spoken: false });
+        turns.push({ from: 'student', text: reply.says.trim().slice(0, 400).toWellFormed(), spoken: false });
         return save({ twist: reply.twist });
       }
       if (!c.scene) {

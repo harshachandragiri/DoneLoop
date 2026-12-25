@@ -55,7 +55,7 @@ export function ConceptMap({ goal }: { goal: Goal }) {
                   links: all.flatMap((c) => c.requires.filter((r) => spot.has(r)).map((r) => ({ source: r, target: c.id, tooltip: { show: false } }))),
                   edgeSymbol: ['none', 'arrow'], edgeSymbolSize: 8,
                   lineStyle: { color: colour('--plan-line'), width: 1.5, curveness: 0.18, opacity: 0.8 },
-                  label: { show: true, position: 'bottom', color: colour('--ink'), fontSize: 13, width: COLUMN - 34, overflow: 'break', lineHeight: 16, backgroundColor: colour('--solid'), padding: [2, 4], borderRadius: 4 },
+                  label: { show: true, position: 'bottom', color: colour('--ink'), fontSize: 13, width: COLUMN - 34, overflow: 'break', lineHeight: 16, textBorderColor: colour('--solid'), textBorderWidth: 4 },
                   emphasis: { focus: 'adjacency' },
                 }],
               })} />
@@ -68,7 +68,7 @@ export function ConceptMap({ goal }: { goal: Goal }) {
         <ul>
           {topics.map((t) => (
             <li key={t.id} className="border-t border-line py-3">
-              <Link to={`/prove/${slugOf(goal, t.id)}`} className="font-semibold text-accent">{t.title}</Link>
+              <Link to={`/prove/${slugOf(goal, t.id)}`} className="inline-block min-h-6 font-semibold text-accent">{t.title}</Link>
               <ul>{t.mine.map((c) => <li key={c.id} className="flex flex-wrap items-center gap-2 py-1.5">{c.name}<Pill tone={c.state === 'strong' ? 'ok' : 'warn'}>{c.state === 'strong' ? 'Strong' : 'Weak'}</Pill>{rests(c).length > 0 && <span className="text-sm text-mute">{`Rests on ${rests(c).join(', ')}`}</span>}</li>)}</ul>
             </li>
           ))}

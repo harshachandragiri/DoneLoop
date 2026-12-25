@@ -80,6 +80,16 @@ describe('request rules', () => {
     }
   });
 
+  it('answers strange input with a clear error, never a crash', async () => {
+    const { cookie } = await learner();
+    let nested: unknown = 'x';
+    for (let i = 0; i < 2000; i++) nested = [nested];
+    expect((await rename({ cookie, origin }, { displayName: nested })).status).toBe(400);
+    expect((await rename({ cookie, origin }, { displayName: 'half \ud83d emoji' })).status).toBe(400);
+    expect((await rename({ cookie, origin }, { displayName: 'null \u0000 character' })).status).toBe(400);
+    expect((await fetch(`${base}/api/v1/goals/%00`, { headers: { cookie } })).status).toBe(400);
+  });
+
   it('reports a missing Sarvam key without pretending to work', async () => {
     const { cookie } = await learner();
     const res = await fetch(`${base}/api/v1/integrations/sarvam/check`, { method: 'POST', headers: { cookie, origin } });

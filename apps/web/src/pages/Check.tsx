@@ -6,7 +6,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { Concepts } from '../ui/Learning.tsx';
 import { api } from '../api.ts';
 import { useAssist } from '../assist.tsx';
-import { duration, shortDay } from '../format.ts';
+import { duration, plural, shortDay } from '../format.ts';
 import { speak } from '../speech.ts';
 import { progress, slugOf } from '../study.ts';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
@@ -55,7 +55,7 @@ function Topics({ goal }: { goal: Goal }) {
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
         <Panel aria-labelledby="pick">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="pick" className="text-xl font-semibold">{`${topics.filter((t) => t.passed).length} of ${topics.length} topics proven`}</h2>
+            <h2 id="pick" className="text-xl font-semibold">{`${topics.filter((t) => t.passed).length} of ${plural(topics.length, 'topic')} proven`}</h2>
             <Link to="/practice-test" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4.5 font-semibold text-on-accent">Practice test</Link>
           </div>
           <ol className="mt-2">
@@ -380,7 +380,7 @@ function Result({ check, goal, topic, next }: { check: Check; goal: Goal; topic:
       <Teaching review={r} />
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <Panel aria-labelledby="points">
-          <h2 id="points" className="text-xl font-semibold">{`Explaining: ${r.points.filter((p) => p.covered === 'yes').length} of ${r.points.length} ideas shown`}</h2>
+          <h2 id="points" className="text-xl font-semibold">{`Explaining: ${r.points.filter((p) => p.covered === 'yes').length} of ${plural(r.points.length, 'idea')} shown`}</h2>
           <ul className="mt-2">
             {r.points.map((p, i) => (
               <li key={i} className="border-t border-line py-3 first:border-0">

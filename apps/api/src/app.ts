@@ -76,6 +76,10 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
     res.setHeader('x-frame-options', 'DENY');
     res.setHeader('content-security-policy', CSP);
     res.setHeader('permissions-policy', 'microphone=(self), camera=(), geolocation=()');
+    if (/%00/.test(req.url)) {
+      res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: 'That address is not valid.', retryable: false, correlationId: id } });
+      return;
+    }
     const origin = req.header('origin');
     // State changes must come from our own page. Browsers always send Origin on these.
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && origin !== config.WEB_ORIGIN) {

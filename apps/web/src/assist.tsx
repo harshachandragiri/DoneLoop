@@ -26,7 +26,7 @@ export const firstTopics = (g: Goal, n: number): TopicInput[] => g.topics.slice(
 /** Why a plan does not fit, in plain words. */
 export function honest(g: Goal): string {
   const { neededMinutes, finish, daysLate } = g.feasibility;
-  return `This goal needs about ${Math.round(neededMinutes / 60)} hours of study. At ${duration(g.dailyMinutes)} a day that takes ${roughly(daysUntil(finish))}, until ${shortDay(finish)}. ${daysLate > 7 ? `Finishing by ${shortDay(g.deadline)} is not realistic at this pace.` : `That is ${plural(daysLate, 'day')} after your deadline.`}`;
+  return `This goal needs about ${plural(Math.round(neededMinutes / 60), 'hour')} of study. At ${duration(g.dailyMinutes)} a day that takes ${roughly(daysUntil(finish))}, until ${shortDay(finish)}. ${daysLate > 7 ? `Finishing by ${shortDay(g.deadline)} is not realistic at this pace.` : `That is ${plural(daysLate, 'day')} after your deadline.`}`;
 }
 interface Assist {
   form: GoalDraft;
@@ -220,7 +220,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     const rows = [{ label: 'Topics', from: null, to: g.topics.map((t) => t.title).join(', '), assumed: false }, { label: 'Learning finishes', from: null, to: shortDay(finish), assumed: false }];
     if (fits) {
       const text = open
-        ? `Your plan is ready. It has ${topics} and needs about ${Math.round(neededMinutes / 60)} hours of study. At ${duration(g.dailyMinutes)} a day that takes ${roughly(daysUntil(finish))}, so I set the deadline to ${shortDay(g.deadline)}, with some days to spare.`
+        ? `Your plan is ready. It has ${topics} and needs about ${plural(Math.round(neededMinutes / 60), 'hour')} of study. At ${duration(g.dailyMinutes)} a day that takes ${roughly(daysUntil(finish))}, so I set the deadline to ${shortDay(g.deadline)}, with some days to spare.`
         : `Your plan is ready. It has ${topics} and finishes ${shortDay(finish)}.`;
       add({ from: 'assistant', text, proposal: { kind: 'approve', goalId: g.id, title: 'Approve and schedule', rows, note: null }, state: 'open' });
       return `${text} Shall I schedule it?`;

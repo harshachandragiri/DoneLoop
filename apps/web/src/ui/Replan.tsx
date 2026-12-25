@@ -69,6 +69,8 @@ export function ReplanPreview({ goal, change, accept, onDone, onCancel }: { goal
   );
 }
 
+/** The server accepts a deadline up to two years away. */
+const LATEST = 730;
 const track = 'mt-2 block h-11 w-full cursor-pointer accent-(--accent)';
 export function WhatIf({ goal }: { goal: Goal }) {
   const now = { dailyMinutes: goal.dailyMinutes, studyDays: goal.studyDays, deadline: goal.deadline };
@@ -99,7 +101,7 @@ export function WhatIf({ goal }: { goal: Goal }) {
           </label>
           <label className="font-medium">
             <span className="flex justify-between gap-3">Deadline<strong>{shortDay(v.deadline)}</strong></span>
-            <input type="range" className={track} min={1} max={Math.max(120, daysApart(goal.today, now.deadline) + 60)} value={Math.max(1, ahead)} aria-valuetext={shortDay(v.deadline)} onChange={(e) => set({ deadline: new Date(Date.parse(`${goal.today}T00:00:00Z`) + Number(e.target.value) * 864e5).toISOString().slice(0, 10) })} />
+            <input type="range" className={track} min={1} max={Math.min(LATEST, Math.max(120, daysApart(goal.today, now.deadline) + 60))} value={Math.max(1, ahead)} aria-valuetext={shortDay(v.deadline)} onChange={(e) => set({ deadline: new Date(Date.parse(`${goal.today}T00:00:00Z`) + Number(e.target.value) * 864e5).toISOString().slice(0, 10) })} />
           </label>
           <fieldset className="m-0 border-0 p-0">
             <legend className="mb-1.5 font-medium">Study days</legend>

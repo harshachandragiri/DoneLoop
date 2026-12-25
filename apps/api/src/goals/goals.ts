@@ -139,7 +139,7 @@ export class GoalService {
   async approve(userId: string, id: string): Promise<Goal> {
     const g = await this.draft(userId, id);
     const current = (await this.current(userId))!;
-    if (!current.feasibility.fits) throw new AppError(422, 'INFEASIBLE_SCHEDULE', `This plan finishes ${current.feasibility.daysLate} days after your deadline. Change the time, the deadline or the topics first.`);
+    if (!current.feasibility.fits) throw new AppError(422, 'INFEASIBLE_SCHEDULE', `This plan finishes ${current.feasibility.daysLate} ${current.feasibility.daysLate === 1 ? 'day' : 'days'} after your deadline. Change the time, the deadline or the topics first.`);
     const planned = plan({ topics: current.topics, dailyMinutes: g.dailyMinutes, studyDays: g.studyDays, start: current.today });
     await this.db.transaction(async (tx) => {
       const [claimed] = await tx.update(goals).set({ status: 'active' }).where(and(eq(goals.userId, userId), eq(goals.id, id), eq(goals.status, 'draft'))).returning({ id: goals.id });

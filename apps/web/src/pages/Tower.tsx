@@ -207,7 +207,7 @@ export function Tower() {
           <ul className="mt-1 -mx-2">
             {shown.slice(0, more ? 40 : 7).map((r) => (
               <li key={r.id}>
-                <button type="button" aria-current={r.id === id} className={`flex w-full flex-col gap-1 rounded-xl px-3 py-2.5 text-left ${r.id === id ? 'bg-tint' : 'hover:bg-well'}`} onClick={() => { setParams({ run: r.id }); graph.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }}>
+                <button type="button" aria-current={r.id === id} className={`run-row flex w-full flex-col gap-1 rounded-xl px-3 py-2.5 text-left ${r.id === id ? 'bg-tint' : 'hover:bg-well'}`} onClick={() => { setParams({ run: r.id }); graph.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }}>
                   <span className="flex w-full items-start justify-between gap-2"><span className="line-clamp-2 min-w-0 font-semibold">{r.about ?? r.kind}</span><Status run={r} /></span>
                   <span className="text-sm text-mute">{`${r.about ? `${r.kind}, ` : ''}${when(r.startedAt)}, ${time(r.ms)}`}</span>
                 </button>

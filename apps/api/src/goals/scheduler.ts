@@ -27,7 +27,8 @@ const BLOCK = 30;
 const MAX_BLOCK = 90;
 const REVISE = 15;
 const REVISE_AFTER_DAYS = [3, 10];
-const MAX_DAYS = 365 * 5;
+/** Longer than the largest plan allowed: 30 topics of 20 hours, with one hour on one day a week, take 12 years. A plan that is saved must always open. */
+const MAX_DAYS = 365 * 16;
 
 export const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);

@@ -44,7 +44,9 @@ export class AuthService {
   /** Work made in this browser before accounts were needed comes with the new account. */
   async register(earlierId: string | null, input: z.output<typeof Register>, ip: string) {
     this.count(`new ${ip}`, 20);
-    if (COMMON.test(input.password) || input.password.toLowerCase().includes(input.email.split('@')[0]!)) throw new AppError(400, 'WEAK_PASSWORD', 'That password is easy to guess. Use a few unrelated words.');
+    const name = input.email.split('@')[0]!;
+    // A name of one to three letters is inside many good passwords by chance.
+    if (COMMON.test(input.password) || (name.length > 3 && input.password.toLowerCase().includes(name))) throw new AppError(400, 'WEAK_PASSWORD', 'That password is easy to guess. Use a few unrelated words.');
     const values = { email: input.email, displayName: input.displayName, passwordHash: await hashPassword(input.password) };
     const [taken] = await this.db.select({ id: users.id }).from(users).where(eq(users.email, input.email));
     if (taken) throw new AppError(409, 'EMAIL_TAKEN', 'That email already has an account. Sign in instead.');

@@ -69,7 +69,7 @@ export function LearningResults({ goal }: { goal: Goal }) {
         <ul className="mt-2">
           {r.topics.map((t) => (
             <li key={t.topicId} className="grid items-center gap-x-6 gap-y-1.5 border-t border-line py-3 first:border-0 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)]">
-              <Link to={`/prove/${slugOf(goal, t.topicId)}`} className="font-semibold hover:text-accent">{title(t.topicId)}</Link>
+              <Link to={`/prove/${slugOf(goal, t.topicId)}`} className="inline-block min-h-6 font-semibold hover:text-accent">{title(t.topicId)}</Link>
               <span className="text-[15px] text-mute">{t.checks === 0 ? 'Not checked yet' : t.checks === 1 ? `One check, ${t.latest}%` : <>{`First ${t.first}%, latest `}<strong className="text-ink">{`${t.latest}%`}</strong>{` after ${t.checks} checks`}</>}</span>
               <span className="text-[15px] text-mute">{t.recall.length ? t.recall.map((x, i) => <span key={i} className="block">{`Recall ${x.score}%${x.days ? `, ${plural(x.days, 'day')} after the check` : `, ${shortDay(x.on)}`}`}</span>) : 'No recall check yet'}</span>
             </li>

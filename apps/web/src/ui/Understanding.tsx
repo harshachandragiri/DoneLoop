@@ -1,6 +1,6 @@
 import { type Check, type Goal, SURE } from '@doneloop/shared';
 import { Link } from 'react-router';
-import { duration, shortDay } from '../format.ts';
+import { duration, plural, shortDay } from '../format.ts';
 import type { Progress } from '../study.ts';
 import { Panel, Pill } from './kit.tsx';
 import { Num } from './SessionRow.tsx';
@@ -14,7 +14,7 @@ export function Understanding({ goal, topics }: { goal: Goal; topics: Progress['
   return (
     <Panel aria-labelledby="understanding">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <h2 id="understanding" className="text-xl font-semibold">{`${studied} topics studied, ${proven} proven`}</h2>
+        <h2 id="understanding" className="text-xl font-semibold">{`${plural(studied, 'topic')} studied, ${proven} proven`}</h2>
         <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-mute"><Key colour="bg-(--done)">Studied</Key><Key colour="bg-(--proven)">Best check</Key><span className="flex items-center gap-2"><span className="h-3.5 w-0.5 bg-ink" />{`Pass mark ${goal.passMark}%`}</span></p>
       </div>
       <ol className="mt-3">
@@ -23,7 +23,7 @@ export function Understanding({ goal, topics }: { goal: Goal; topics: Progress['
           return (
             <li key={t.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-t border-line py-3 first:border-0 md:grid-cols-[auto_minmax(0,1.1fr)_minmax(0,1.6fr)_170px]">
               <Num n={t.number} />
-              <Link to={`/prove?topic=${t.id}`} className="font-semibold hover:text-accent">{t.title}</Link>
+              <Link to={`/prove?topic=${t.id}`} className="inline-block min-h-6 font-semibold hover:text-accent">{t.title}</Link>
               <span aria-hidden="true" className="relative col-span-3 row-start-2 flex flex-col gap-0.5 md:col-span-1 md:row-start-auto">
                 <span className="h-2.5 rounded-r-[4px] bg-(--planned)"><span className="block h-full rounded-r-[4px] bg-(--done)" style={{ width: `${share}%` }} /></span>
                 <span className="h-2.5 rounded-r-[4px] bg-(--planned)"><span className="block h-full rounded-r-[4px] bg-(--proven)" style={{ width: `${t.best ?? 0}%` }} /></span>
@@ -49,7 +49,7 @@ export function Confidence({ checks }: { checks: Check[] }) {
   const certain = rows[0]!;
   return (
     <Panel aria-labelledby="confidence">
-      <h2 id="confidence" className="text-xl font-semibold">{certain.of ? `When you feel certain, you are right ${certain.right} times out of ${certain.of}` : 'How sure you were, against how right'}</h2>
+      <h2 id="confidence" className="text-xl font-semibold">{certain.of ? `When you feel certain, you are right ${plural(certain.right, 'time')} out of ${certain.of}` : 'How sure you were, against how right'}</h2>
       <ul className="mt-3">
         {rows.map((r) => (
           <li key={r.n} className="grid grid-cols-[96px_minmax(0,1fr)_110px] items-center gap-4 border-t border-line py-3 first:border-0">
