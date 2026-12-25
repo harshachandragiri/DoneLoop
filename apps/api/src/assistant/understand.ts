@@ -2,7 +2,7 @@ import type { AskAssistant, AssistantReply, DocumentInfo, Goal, GoalDraft, Previ
 import { z } from 'zod';
 import { addDays, daysBetween, feasibility, remaining } from '../goals/scheduler.ts';
 
-const ACTIONS = ['none', 'open_page', 'fill_goal', 'change_plan', 'change_topics', 'check_topic', 'mark_sessions', 'approve_plan', 'move_documents', 'ask_documents'] as const;
+const ACTIONS = ['none', 'open_page', 'fill_goal', 'change_plan', 'change_topics', 'check_topic', 'mark_sessions', 'approve_plan', 'move_documents'] as const;
 export const PAGES = { overview: ['/', 'Overview'], goal: ['/goal', 'Your goal'], schedule: ['/schedule', 'My Schedule'], progress: ['/progress', 'Progress'], check: ['/check', 'Prove it'], documents: ['/documents', 'Documents'], settings: ['/settings', 'Settings'] } as const;
 
 /** What the model may say. It has no way to save anything. */
@@ -29,13 +29,12 @@ export const SYSTEM = `You are the assistant inside DoneLoop, a study planner. T
 Actions:
 - fill_goal: they want to learn or become something new, or they are changing a goal form that is not built yet. Set title (a short phrase that starts with a verb), background (what they say they already know), and daily_minutes, study_days and the deadline.
 - change_plan: change daily time, study days or the deadline of the current plan, draft or approved. Also use it, with nothing set, to spread missed work over the days left.
-- check_topic: they want a quiz, want to explain a topic aloud, want a topic explained or do not feel ready, or say they already know one. Put the topic numbers in topics, with hours 0 and remove false.
+- check_topic: they want a quiz, want to explain a topic aloud, want a topic explained or do not feel ready, or say they already know one. For a test on several topics, put all of them. Put the topic numbers in topics, with hours 0 and remove false.
 - change_topics: remove topics, change their hours, or add new_topics to the current draft plan. Use the topic numbers.
 - mark_sessions: mark study sessions as done, or not done. Use the session numbers.
 - approve_plan: they want to approve or start the draft plan.
 - move_documents: put documents in a folder. Use the document numbers. An empty folder name takes them out of folders.
-- ask_documents: a question about a subject, or about what their documents say.
-- open_page: they want to see a page.
+- open_page: they want to see a page, such as "open my progress". A question is not open_page.
 - none: anything else. Answer briefly in reply. If something needed is missing, ask for it.
 Rules:
 - Use null or an empty list for everything the learner did not say. Never guess a value. The app fills in defaults and marks them.
@@ -76,6 +75,18 @@ ${list(documents.map((d, i) => `${i + 1}. ${clean(d.name)}, ${d.folder ? `folder
 </state>`;
 }
 
+/** For the reasoning loop. It holds no figures, so the only way to know one is to look it up. */
+export function outline({ today, goal, documents }: State, ask: AskAssistant): string {
+  return `<state>
+Today: ${today}. Open page: ${clean(ask.page)}
+Goal form being filled in: ${ask.form ? 'yes' : 'no'}
+Current plan: ${goal ? `"${clean(goal.title)}", ${goal.status === 'draft' ? 'a draft that is not approved' : 'approved'}` : 'none'}
+Topics:
+${list((goal?.topics ?? []).map((t, i) => `${i + 1}. ${clean(t.title)}`))}
+Documents ready to search: ${documents.filter((d) => d.status === 'ready').length ? 'yes' : 'none'}
+</state>`;
+}
+
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const days = (d: number[]) => (d.length === 7 ? 'Every day' : [1, 2, 3, 4, 5, 6, 0].filter((x) => d.includes(x)).map((x) => DAYS[x]).join(', '));
 const time = (m: number) => [Math.floor(m / 60) && `${Math.floor(m / 60)} h`, m % 60 && `${m % 60} min`].filter(Boolean).join(' ') || '0 min';
@@ -91,10 +102,26 @@ export function dailyTime(text: string): number | null {
   return h || m ? Math.round(Number(h?.[1] ?? 0) * 60 + Number(m?.[1] ?? 0)) : null;
 }
 
+const NOTHING = { links: [], sources: [], tables: [], answer: null, steps: [] };
+/** Asks before opening, because speech is easy to mishear. */
+const opens = (to: string, label: string): AssistantReply => ({ ...NOTHING, reply: `Do you mean open ${label}?`, proposal: { kind: 'open', to, title: `Open ${label}`, rows: [], note: null } });
+
+const WORDS: [RegExp, keyof typeof PAGES][] = [
+  [/progress|प्रोग्रेस/, 'progress'], [/schedule|calendar|शेड्यूल/, 'schedule'], [/documents?|docs|files|डॉक्यूमेंट/, 'documents'], [/settings?|सेटिंग/, 'settings'],
+  [/overview|home|होम/, 'overview'], [/prove|quiz(zes)?|tests?|checks?/, 'check'], [/goal|plan/, 'goal'],
+];
+/** A plain "open my progress" needs no model. It is instant and free. */
+export function direct(message: string): AssistantReply | null {
+  const m = message.toLowerCase().replace(/[.!?।,]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const page = (/^(?:please )?(?:open|show(?: me)?|go to|take me to|see) (?:my |the |me )*([\p{L}\p{M}]+(?: it)?)(?: page| section| screen)?(?: please)?$/u.exec(m) ?? /^(?:mera |meri |mere |मेरा |मेरी |मेरे )?([\p{L}\p{M}]+)(?: page)? (?:kholo|khol do|dikhao|dikha do|खोलो|खोल दो|दिखाओ|दिखा दो|open karo|ओपन करो)$/u.exec(m))?.[1];
+  const hit = page && WORDS.find(([r]) => new RegExp(`^(?:${r.source})(?: it)?$`, 'u').test(page));
+  return hit ? opens(PAGES[hit[1]][0], PAGES[hit[1]][1]) : null;
+}
+
 /** Turns the model's intent into a checked preview. Every number and id here comes from our data or is clamped to our limits. */
 export function propose(i: Intent, { today, goal, documents }: State, ask: AskAssistant): AssistantReply {
   // With a preview, the words are ours: the model tends to say a change is already made.
-  const out = (o: Partial<AssistantReply>): AssistantReply => ({ reply: o.proposal ? 'Here is what I would do. Is this right?' : i.reply.trim(), proposal: null, question: null, links: [], ...o });
+  const out = (o: Partial<AssistantReply>): AssistantReply => ({ reply: o.proposal ? 'Here is what I would do. Is this right?' : i.reply.trim(), ...NOTHING, proposal: null, ...o });
   const say = (reply: string, ...links: (keyof typeof PAGES)[]) => out({ reply, links: links.map(link) });
 
   const studyDays = i.study_days ? [...new Set(i.study_days)].filter((d) => d >= 0 && d <= 6).sort() : [];
@@ -128,7 +155,9 @@ export function propose(i: Intent, { today, goal, documents }: State, ask: AskAs
 
   if (i.action === 'check_topic') {
     if (goal?.status !== 'active') return say('Topics can be checked once you approve a plan.', goal ? 'goal' : 'overview');
-    const t = goal.topics[(i.topics[0]?.number ?? 0) - 1];
+    const several = [...new Set(i.topics.map((x) => goal.topics[x.number - 1]).filter((x) => x !== undefined))].slice(0, 5);
+    if (several.length > 1) return opens(`/check/test?topics=${several.map((x) => x.id).join(',')}`, `a practice test on ${several.map((x) => x.title).join(', ')}`);
+    const t = several[0];
     if (!t) return say('Which topic? You can pick one here.', 'check');
     return out({ reply: t.passed ? `You have already proven ${t.title}. You can look at the review or try again.` : `Here is ${t.title}. You can start the check, or prepare first.`, links: [{ to: `/check?topic=${t.id}`, label: t.title }] });
   }
@@ -219,9 +248,6 @@ export function propose(i: Intent, { today, goal, documents }: State, ask: AskAs
     });
   }
 
-  if (i.action === 'ask_documents') {
-    if (!documents.some((d) => d.status === 'ready')) return say('I answer subject questions only from your documents. Upload one and wait until it is ready.', 'documents');
-    return out({ question: ask.message, links: [link('documents')] });
-  }
-  return out({ reply: i.reply.trim() || 'Tell me what you want to learn, or what to change.', links: i.page ? [link(i.page)] : [] });
+  if (i.page) return opens(PAGES[i.page][0], PAGES[i.page][1]);
+  return out({ reply: i.reply.trim() || 'Tell me what you want to learn, or what to change.' });
 }

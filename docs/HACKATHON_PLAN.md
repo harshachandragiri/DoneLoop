@@ -36,11 +36,13 @@ You finished it, but can you prove it? Upload → cited answer → quiz with con
 | Redis and BullMQ | Workflow state in Postgres, run inside the API process | More than one server is needed |
 | Python service | Sarvam Document AI called from TypeScript. PDF, PNG and JPG only | DOCX and PPTX are added |
 | S3 storage | Originals stored in Postgres, with a size limit | Large files are supported |
-| Accounts with passwords | Private guest session per browser | After the hackathon |
+| Accounts with password reset and email checks | Email and password accounts, or a private guest session. No reset yet | After the hackathon |
 | Langfuse, OpenTelemetry | Model calls recorded in Postgres and shown in the Control Tower | After the hackathon |
 
 The desktop redesign, assistant panel and document folders were added on 25 December at the owner's request.
 
 Added on 25 December at the owner's request: a check gates "done" with a pass mark the learner sets, daily reminders by email and WhatsApp, and a sample learner. Email had been cut from this plan and is back. WhatsApp was out of scope before.
+
+Also added on 25 December at the owner's request: accounts, a second sample learner, practice tests over several topics, an assistant that answers anything through a ReAct loop, and hands-free voice mode.
 
 Also cut: mind maps, flashcards, replay, coding challenges and the proof page. Their pages are left out of the navigation.

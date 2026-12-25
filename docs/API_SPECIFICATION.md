@@ -221,4 +221,7 @@ Per user unless stated. Initial values, configurable.
 - `GET /checks`, `POST /checks`, `POST /checks/{id}/quiz`, `POST /checks/{id}/talk` and `POST /checks/explain`. Correct answers appear only in a finished check.
 - `POST /speech/listen` takes a 16 kHz mono WAV of up to 30 seconds. `POST /speech/say` returns MP3 as base64. Audio is not stored.
 - `GET` and `PUT /reminders`, `POST /reminders/code`, `/confirm` and `/stop`.
-- `POST /sample` opens the sample learner, and `DELETE /sample` returns to the learner's own work.
+- `GET /me/current` returns `{me}`, or null when the browser has no session. `POST /auth/register`, `/auth/login` and `/auth/logout`. Registering turns the current guest into an account. A wrong password and an unknown email get the same answer.
+- `GET /tests`, `POST /tests` with `{topicIds, perTopic}` and `POST /tests/{id}/answers`. Practice only. Correct answers appear only in a finished test.
+- `POST /assistant` also returns `sources`, `tables`, `answer` and `steps`, so the page can show what a reply rests on. The preview kinds now include `open` and `replan`.
+- `POST /sample` takes `who` (`asha` or `ravi`), opens that sample learner, and `DELETE /sample` returns to the learner's own work.

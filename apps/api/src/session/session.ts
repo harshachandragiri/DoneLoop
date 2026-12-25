@@ -22,7 +22,7 @@ function readCookie(req: Request, name = COOKIE): string | undefined {
 }
 
 type User = typeof users.$inferSelect;
-export const toMe = (u: User): Me => ({ id: u.id, displayName: u.displayName, createdAt: u.createdAt.toISOString(), sample: u.sample });
+export const toMe = (u: User): Me => ({ id: u.id, displayName: u.displayName, createdAt: u.createdAt.toISOString(), sample: u.sample, email: u.email });
 
 /** Guest sessions: each browser gets its own private account. Only the token's hash is stored. */
 @Injectable()
@@ -51,6 +51,25 @@ export class SessionService {
 
   private set(res: Response, name: string, token: string, expires = new Date(Date.now() + DAYS * 864e5)) {
     res.cookie(name, token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', expires, path: '/' });
+  }
+
+  /** A new token at every sign-in, so an old one cannot be reused. */
+  async signIn(req: Request, res: Response, userId: string) {
+    await this.end(req);
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + DAYS * 864e5);
+    await this.db.insert(authSessions).values({ userId, tokenHash: hash(token), expiresAt });
+    this.set(res, COOKIE, token, expiresAt);
+    res.clearCookie(HOME, { path: '/' });
+  }
+  private async end(req: Request) {
+    const token = readCookie(req);
+    if (token) await this.db.delete(authSessions).where(eq(authSessions.tokenHash, hash(token)));
+  }
+  async signOut(req: Request, res: Response) {
+    await this.end(req);
+    res.clearCookie(COOKIE, { path: '/' });
+    res.clearCookie(HOME, { path: '/' });
   }
 
   /** Signs this browser in as the sample learner and keeps the way back. */
@@ -96,6 +115,13 @@ export class MeController {
   @Get()
   async me(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<Me> {
     return toMe((await this.sessions.find(req)) ?? (await this.sessions.start(res)));
+  }
+
+  /** Unlike the plain read, this never creates a guest. */
+  @Get('current')
+  async current(@Req() req: Request) {
+    const user = await this.sessions.find(req);
+    return { me: user ? toMe(user) : null };
   }
 
   @Patch()

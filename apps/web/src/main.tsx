@@ -14,6 +14,8 @@ import { Progress } from './pages/Progress.tsx';
 import { Schedule } from './pages/Schedule.tsx';
 import { Settings } from './pages/Settings.tsx';
 import { AssistProvider } from './assist.tsx';
+import { TestPage } from './pages/Test.tsx';
+import { Welcome } from './pages/Welcome.tsx';
 import { SamplePage } from './ui/Sample.tsx';
 import { Shell } from './ui/Shell.tsx';
 
@@ -24,6 +26,7 @@ const client = new QueryClient({
 function App() {
   return (
     <Routes>
+      <Route path="welcome" element={<Welcome />} />
       <Route element={<Shell />}>
         <Route index element={<Overview />} />
         <Route path="schedule" element={<Schedule />} />
@@ -31,6 +34,7 @@ function App() {
         <Route path="documents" element={<Documents />} />
         <Route path="goal" element={<GoalPage />} />
         <Route path="check" element={<CheckPage />} />
+        <Route path="check/test" element={<TestPage />} />
         <Route path="sample" element={<SamplePage />} />
         <Route path="stop" element={<Stop />} />
         <Route path="control-tower" element={<Planned title="Control Tower" will="Every AI run, step by step, including retries and failures." />} />
@@ -42,13 +46,15 @@ function App() {
 }
 
 const root = createRoot(document.getElementById('root')!);
-// The first call creates the private guest session that every other call needs.
-await client.prefetchQuery({ queryKey: ['me'], queryFn: api.me });
+// These two addresses are opened from links, so they start a guest session by themselves. Everyone else chooses first.
+const direct = /^\/(sample|stop)$/.test(window.location.pathname);
+const me = await (direct ? api.me() : api.current()).catch(() => undefined);
+if (me) client.setQueryData(['me'], me);
 root.render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <BrowserRouter>
-        <AssistProvider><App /></AssistProvider>
+        {me === null ? <Welcome /> : <AssistProvider><App /></AssistProvider>}
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

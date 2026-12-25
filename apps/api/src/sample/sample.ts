@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 import { Controller, Delete, HttpCode, Inject, Injectable, Post, Req, Res } from '@nestjs/common';
-import { SaveReminders, type Me } from '@doneloop/shared';
+import { DEMOS, SaveReminders, type DemoId, type Me } from '@doneloop/shared';
 import { and, eq, inArray, lt } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { z } from 'zod';
+import { PRACTICE } from './practice.ts';
 import { DB, type Db } from '../db/db.ts';
-import { answers, checks, chunks, contacts, deliveries, documentPages, documents, goals, modelCalls, reminders, schedules, studySessions, topics, users, type KeyedQuestion } from '../db/schema.ts';
+import { answers, checks, chunks, contacts, deliveries, documentPages, documents, goals, modelCalls, reminders, schedules, studySessions, tests, topics, users, type KeyedQuestion } from '../db/schema.ts';
 import { chunk } from '../documents/text.ts';
 import { AppError, parse } from '../errors.ts';
 import { gaps, quizScore, talkScore, total } from '../checks/score.ts';
@@ -18,17 +19,25 @@ import { SarvamService } from '../sarvam/sarvam.ts';
 import { SessionService, toMe } from '../session/session.ts';
 import { ANSWERS, CHECKS, DOCUMENTS, GOAL, TOPICS } from './content.ts';
 
-const DAYS = 25;
-const CHANGED = 9;
+interface Story {
+  days: number;
+  /** When the daily time went from 1 to 1.5 hours, if it did. */
+  changed: number | null;
+  skipped: number[];
+  caughtUp: Record<number, number>;
+}
 /** Days after the start when nothing was studied. The last one is recent, so there is missed work to see. */
-const SKIPPED = [4, 5, 13, 18, DAYS - 2];
-const CAUGHT_UP: Record<number, number> = { 13: 14, 18: 20 };
+const STORIES: Record<DemoId, Story> = {
+  asha: { days: 25, changed: 9, skipped: [4, 5, 13, 18, 23], caughtUp: { 13: 14, 18: 20 } },
+  ravi: { days: 9, changed: null, skipped: [3, 4, 5, 7, 8], caughtUp: {} },
+};
 const PASS_MARK = 70;
 const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 type Done = PlannedSession & { doneOn: string | null };
 
 /** Plays the weeks forward with the real planner, so the history obeys the same rules as a real learner's. */
-export function history(today: string) {
+export function history(today: string, who: DemoId = 'asha') {
+  const { days: DAYS, changed: CHANGED, skipped: SKIPPED, caughtUp: CAUGHT_UP } = STORIES[who];
   const start = addDays(today, -DAYS);
   // Today is always a study day, so there is something to do.
   const rest = (weekday(today) + 3) % 7;
@@ -113,20 +122,23 @@ export class SampleService {
     return this.vectors;
   }
 
-  async create(visitor: string, timezone: string): Promise<string> {
+  async create(visitor: string, timezone: string, who: DemoId = 'asha'): Promise<string> {
+    const { days: DAYS, changed: CHANGED } = STORIES[who];
     const today = todayIn(timezone);
     const ago = (n: number, hour = 14) => new Date(Math.min(Date.now(), Date.parse(`${addDays(today, -n)}T${String(hour).padStart(2, '0')}:00:00Z`)));
     const at = (day: string) => new Date(Math.min(Date.now(), Date.parse(`${day}T15:00:00Z`)));
-    const h = history(today);
+    const h = history(today, who);
+    const papers = DOCUMENTS.flatMap((d, i) => (d.daysAgo < DAYS || i === 0 ? [i] : []));
     const [vectors, files] = await Promise.all([this.embeddings(visitor), Promise.all(DOCUMENTS.map(pdf))]);
     return this.db.transaction(async (tx) => {
-      const [u] = await tx.insert(users).values({ displayName: 'Asha', sample: true, createdAt: ago(DAYS, 4) }).returning({ id: users.id });
+      const [u] = await tx.insert(users).values({ displayName: DEMOS[who].name, sample: true, createdAt: ago(DAYS, 4) }).returning({ id: users.id });
       const userId = u!.id;
-      const [g] = await tx.insert(goals).values({ userId, ...GOAL, dailyMinutes: 90, studyDays: h.studyDays, deadline: addDays(today, 30), timezone, passMark: PASS_MARK, status: 'active', createdAt: ago(DAYS, 4) }).returning({ id: goals.id });
+      const [g] = await tx.insert(goals).values({ userId, ...GOAL, dailyMinutes: CHANGED === null ? 60 : 90, studyDays: h.studyDays, deadline: addDays(today, CHANGED === null ? 48 : 30), timezone, passMark: PASS_MARK, status: 'active', createdAt: ago(DAYS, 4) }).returning({ id: goals.id });
       const goalId = g!.id;
       const saved = await tx.insert(topics).values(TOPICS.map(([title, objective, minutes, requires], position) => ({ userId, goalId, position, title, objective, minutes, requires: [...requires] }))).returning({ id: topics.id, position: topics.position });
       const topic = (n: number) => saved.find((t) => t.position === n)!.id;
-      const versions = [
+      const only = { version: 1, status: 'active' as const, reason: 'First plan, approved by you', createdAt: ago(DAYS, 5), sessions: h.now };
+      const versions = CHANGED === null ? [only] : [
         { version: 1, status: 'superseded' as const, reason: 'First plan, approved by you', createdAt: ago(DAYS, 5), sessions: h.first },
         { version: 2, status: 'active' as const, reason: 'Daily time from 1 h to 1.5 h', createdAt: ago(DAYS - CHANGED, 7), sessions: h.now },
       ];
@@ -137,21 +149,32 @@ export class SampleService {
       const documentIds: string[] = [];
       let next = 0;
       for (const [i, d] of DOCUMENTS.entries()) {
-        const [row] = await tx.insert(documents).values({ userId, name: d.name, folder: d.folder, mimeType: 'application/pdf', language: 'en-IN', sizeBytes: files[i]!.length, sha256: createHash('sha256').update(d.name).digest('hex'), content: files[i]!, pageCount: d.pages.length, status: 'ready', preview: PIECES[i]![0]!.content.slice(0, 260), createdAt: ago(d.daysAgo) }).returning({ id: documents.id });
+        if (!papers.includes(i)) {
+          next += PIECES[i]!.length;
+          documentIds.push('');
+          continue;
+        }
+        const [row] = await tx.insert(documents).values({ userId, name: d.name, folder: d.folder, mimeType: 'application/pdf', language: 'en-IN', sizeBytes: files[i]!.length, sha256: createHash('sha256').update(d.name).digest('hex'), content: files[i]!, pageCount: d.pages.length, status: 'ready', preview: PIECES[i]![0]!.content.slice(0, 260), createdAt: ago(Math.min(d.daysAgo, DAYS - 1)) }).returning({ id: documents.id });
         documentIds.push(row!.id);
         await tx.insert(documentPages).values(d.pages.map((p, k) => ({ userId, documentId: row!.id, page: k + 1, blocks: [{ kind: 'section-title', text: p.title }, ...p.text.map((text) => ({ kind: 'paragraph', text }))] })));
         await tx.insert(chunks).values(PIECES[i]!.map((c) => ({ userId, documentId: row!.id, ...c, embedding: vectors[next++]! })));
       }
       const cite = (document: number, page: number, quote: string) => ({ documentId: documentIds[document]!, documentName: DOCUMENTS[document]!.name, page, quote });
-      await tx.insert(answers).values(ANSWERS.map((a) => ({ userId, question: a.question, grounding: a.parts.length ? ('grounded' as const) : ('not_found' as const), parts: a.parts.map(([text, d, p, q]) => ({ text, citation: cite(d, p, q) })), createdAt: ago(a.daysAgo) })));
+      await tx.insert(answers).values(ANSWERS.filter((a) => a.daysAgo < DAYS && a.parts.every((p) => papers.includes(p[1]))).map((a) => ({ userId, question: a.question, grounding: a.parts.length ? ('grounded' as const) : ('not_found' as const), parts: a.parts.map(([text, d, p, q]) => ({ text, citation: cite(d, p, q) })), createdAt: ago(a.daysAgo) })));
       const proven = CHECKS.flatMap((c) => {
         const studied = h.finished[c.topic];
         const day = studied ? addDays(studied, c.daysAfter) : null;
-        return day && day <= today ? [{ userId, topicId: topic(c.topic), status: 'finished' as const, passMark: PASS_MARK, ...attempt(c, cite), finishedOn: day, createdAt: at(day) }] : [];
+        return day && day <= today && c.questions.every((q) => !q.from || papers.includes(q.from[0])) ? [{ userId, topicId: topic(c.topic), status: 'finished' as const, passMark: PASS_MARK, ...attempt(c, cite), finishedOn: day, createdAt: at(day) }] : [];
       });
       if (proven.length) await tx.insert(checks).values(proven);
+      if (who === 'asha') {
+        const made = PRACTICE.map(({ topic: n, ...q }, i) => ({ q: { ...attempt({ ...CHECKS[0]!, topic: i, questions: [q] }, cite) }, topicId: topic(n) }));
+        const questions = made.map(({ q, topicId }) => ({ ...q.questions[0]!, topicId }));
+        const given = made.map(({ q }) => q.answers[0]!);
+        await tx.insert(tests).values({ userId, goalId, status: 'finished', topicIds: [...new Set(questions.map((q) => q.topicId))], leftOut: [], questions, answers: given, score: quizScore(questions, given), finishedOn: addDays(today, -4), createdAt: ago(4) });
+      }
       await tx.insert(reminders).values({ userId, time: '19:00', timezone, weekly: true, stopToken: `sample-${userId}` });
-      await tx.insert(contacts).values({ userId, channel: 'email', address: 'asha@example.com', verified: true, on: true });
+      await tx.insert(contacts).values({ userId, channel: 'email', address: `${who}@example.com`, verified: true, on: true });
       await tx.insert(deliveries).values([1, 2, 3, 4, 5].map((n) => ({ userId, channel: 'email' as const, day: addDays(today, -n), status: n === 4 ? ('failed' as const) : ('sent' as const), error: n === 4 ? 'The mail server did not accept the message.' : null, createdAt: ago(n, 13) })));
       return userId;
     });
@@ -166,7 +189,7 @@ export class SampleService {
     });
   }
   async tidy() {
-    const old = await this.db.select({ id: users.id }).from(users).innerJoin(goals, eq(goals.userId, users.id)).where(and(eq(users.sample, true), lt(users.createdAt, new Date(Date.now() - (DAYS + 2) * 864e5))));
+    const old = await this.db.select({ id: users.id }).from(users).innerJoin(goals, eq(goals.userId, users.id)).where(and(eq(users.sample, true), lt(users.createdAt, new Date(Date.now() - (STORIES.asha.days + 2) * 864e5))));
     await this.remove(old.map((u) => u.id), null);
   }
 }
@@ -182,10 +205,10 @@ export class SampleController {
   async open(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const user = await this.sessions.require(req);
     if (user.sample) throw new AppError(409, 'INVALID_STATE', 'You are already looking at the sample learner.');
-    const { timezone } = parse(z.object({ timezone: SaveReminders.shape.timezone }), req.body);
+    const { timezone, who } = parse(z.object({ timezone: SaveReminders.shape.timezone, who: z.enum(['asha', 'ravi']).default('asha') }), req.body);
     if (!isTimezone(timezone)) throw new AppError(400, 'VALIDATION_FAILED', 'timezone: unknown time zone');
     await this.sample.tidy();
-    await this.sessions.visit(req, res, await this.sample.create(user.id, timezone));
+    await this.sessions.visit(req, res, await this.sample.create(user.id, timezone, who));
     return {};
   }
   @Delete()

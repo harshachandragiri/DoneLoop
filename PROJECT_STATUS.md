@@ -12,9 +12,11 @@ Last updated: 2026-12-25
 
 **Also built on 25 December (planned for the 27th and 28th):** topic checks (quiz with confidence, then explaining it back by voice or typing), a pass mark set by the learner, preparation help, changes to a running plan with a what-if slider, the understanding graph, a microphone in the chat, daily reminders by email and WhatsApp, and a sample learner.
 
-**Checked:** 75 automated tests; the full journey in Chrome against live Sarvam with a 2-page PDF; phone widths; both themes on the schedule.
+**Added after that at the owner's request:** accounts, practice tests over several topics, an assistant that answers anything through a ReAct loop, hands-free voice mode, and a second sample learner.
 
-**Not verified:** a real person's voice and microphone, reminders to a real inbox or phone (tested against local stand-ins only), quiz quality beyond two live topics, scanned or handwritten documents, long PDFs against live Sarvam, answers in Indian languages other than Hindi, hosted Postgres.
+**Checked:** 97 automated tests; 18 assistant requests against live Sarvam; the full journey in Chrome against live Sarvam with a 2-page PDF; phone widths; both themes on the schedule.
+
+**Not verified:** a real person's voice and microphone (voice mode was run in Chrome with simulated speech), password reset (not built), reminders to a real inbox or phone (tested against local stand-ins only), quiz quality beyond two live topics, scanned or handwritten documents, long PDFs against live Sarvam, answers in Indian languages other than Hindi, hosted Postgres.
 
 | Stage | Status |
 |---|---|

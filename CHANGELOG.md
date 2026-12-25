@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- Accounts with email and password, a welcome page, and sign-out. A guest who creates an account keeps their work.
+- Practice tests over one to five topics, with results for each topic.
+- The assistant answers anything through a ReAct loop: study records, documents, how DoneLoop works, and the subject itself. Each answer shows its source and how it was found.
+- Voice mode: hands-free, asks before it opens or changes anything, and answers aloud.
+- A second sample learner, Ravi, who is falling behind.
 - Topic checks: up to five questions with "how sure are you?", then explaining the topic to an AI student by voice or typing. A topic is done only when a check reaches the learner's own pass mark.
 - After a check: what to prepare, an AI explanation in ten languages, search links, extra practice in the plan, and new questions.
 - Changing a running plan: what-if sliders, spreading missed work, and freeing time for topics proven early. Every version is kept, and missed days stay counted.

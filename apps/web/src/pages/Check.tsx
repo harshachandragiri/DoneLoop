@@ -42,7 +42,10 @@ function Topics({ goal }: { goal: Goal }) {
       <PageHeader title="Prove it">A topic is done when you can answer questions about it and explain it in your own words.</PageHeader>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
         <Panel aria-labelledby="pick">
-          <h2 id="pick" className="text-xl font-semibold">{`${topics.filter((t) => t.passed).length} of ${topics.length} topics proven`}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="pick" className="text-xl font-semibold">{`${topics.filter((t) => t.passed).length} of ${topics.length} topics proven`}</h2>
+            <Link to="/check/test" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4.5 font-semibold text-on-accent">Practice test</Link>
+          </div>
           <ol className="mt-2">
             {topics.map((t) => {
               const s = standing(t);
@@ -75,10 +78,10 @@ function Topics({ goal }: { goal: Goal }) {
   );
 }
 
-function Quiz({ check, onSaved }: { check: Check; onSaved: (c: Check) => void }) {
+export function Quiz<T>({ check, submit, onSaved, label = 'Finish the quiz' }: { check: { questions: (Check['questions'][number] & { topic?: string })[] }; submit: (answers: QuizAnswers['answers']) => Promise<T>; onSaved: (c: T) => void; label?: string }) {
   const [at, setAt] = useState(0);
   const [given, setGiven] = useState<Partial<QuizAnswers['answers'][number]>[]>(() => check.questions.map(() => ({})));
-  const send = useMutation({ mutationFn: () => api.answerQuiz(check.id, { answers: given as QuizAnswers['answers'] }), onSuccess: onSaved });
+  const send = useMutation({ mutationFn: () => submit(given as QuizAnswers['answers']), onSuccess: onSaved });
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   useEffect(() => {
@@ -93,7 +96,7 @@ function Quiz({ check, onSaved }: { check: Check; onSaved: (c: Check) => void })
   return (
     <Panel aria-label="Quiz" className="max-w-[860px]">
       <div className="flex items-center gap-3">
-        <p className="text-sm text-mute">{`Question ${at + 1} of ${check.questions.length}`}</p>
+        <p className="text-sm text-mute">{`Question ${at + 1} of ${check.questions.length}${q.topic ? `, ${q.topic}` : ''}`}</p>
         <span aria-hidden="true" className="flex flex-1 gap-1">{check.questions.map((_, i) => <span key={i} className={`h-1.5 flex-1 rounded-full ${i <= at ? 'bg-accent' : 'bg-(--planned)'}`} />)}</span>
       </div>
       <h2 ref={heading} tabIndex={-1} className="mt-4 text-[21px] leading-snug font-semibold outline-none">{q.question}</h2>
@@ -121,7 +124,7 @@ function Quiz({ check, onSaved }: { check: Check; onSaved: (c: Check) => void })
       {send.error && <div className="mt-4"><ErrorNote error={send.error} /></div>}
       <div className="mt-5 flex gap-3">
         {at > 0 && <Button kind="secondary" onClick={() => setAt(at - 1)}>Back</Button>}
-        <Button disabled={!ready} busy={send.isPending} onClick={() => (last ? send.mutate() : setAt(at + 1))}>{last ? 'Finish the quiz' : 'Next question'}</Button>
+        <Button disabled={!ready} busy={send.isPending} onClick={() => (last ? send.mutate() : setAt(at + 1))}>{last ? label : 'Next question'}</Button>
       </div>
     </Panel>
   );
@@ -354,7 +357,7 @@ function CheckTopic({ goal, topic }: { goal: Goal; topic: Topic }) {
       </div>
       {start.error && <ErrorNote error={start.error} onRetry={go} />}
       {start.isPending && <p role="status" className="text-mute">Writing new questions, then solving them again to check the answers. This can take up to a minute.</p>}
-      {open?.status === 'quiz' && <Quiz key={open.id} check={open} onSaved={keep} />}
+      {open?.status === 'quiz' && <Quiz key={open.id} check={open} submit={(answers) => api.answerQuiz(open.id, { answers })} onSaved={keep} />}
       {open?.status === 'talk' && <TalkBack key={open.id} check={open} topic={topic} onSaved={keep} />}
       {!open && last && (
         <Result key={last.id} check={last} goal={goal} topic={topic} next={last.passed && !last.gaps.length ? <Button kind="secondary" className="self-start" busy={start.isPending} onClick={go}>Try new questions</Button> : <Prepare key={`p${last.id}`} goal={goal} topic={topic} gaps={last.gaps} onStart={go} starting={start.isPending} label="Try again with new questions" />} />

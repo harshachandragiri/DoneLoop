@@ -6,6 +6,8 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { sql } from 'drizzle-orm';
 import type { NextFunction, Request, Response } from 'express';
 import { AssistantController, AssistantService } from './assistant/assistant.ts';
+import { AuthController, AuthService } from './session/auth.ts';
+import { TestController, TestService } from './checks/tests.ts';
 import { CheckController, CheckService } from './checks/checks.ts';
 import { CONFIG, ROOT, type Config } from './config.ts';
 import { DB, openDb, type Db } from './db/db.ts';
@@ -37,8 +39,8 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
   const { db, close } = await openDb(config);
 
   @Module({
-    controllers: [HealthController, MeController, SarvamController, GoalController, DocumentController, AssistantController, CheckController, SpeechController, ReminderController, SampleController],
-    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService, AssistantService, CheckService, SpeechService, ReminderService, SampleService],
+    controllers: [HealthController, MeController, SarvamController, GoalController, DocumentController, AssistantController, CheckController, TestController, AuthController, SpeechController, ReminderController, SampleController],
+    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService, AssistantService, CheckService, TestService, AuthService, SpeechService, ReminderService, SampleService],
   })
   class AppModule {
     constructor(

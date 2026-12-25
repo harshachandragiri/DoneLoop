@@ -243,9 +243,11 @@ describe('assistant', () => {
     expect((await ask(b, 'x')).proposal).toBeNull();
     expect((await b('PATCH', `/documents/${id}`, { folder: 'Mine' })).status).toBe(404);
     expect((await a<DocumentInfo>('PATCH', `/documents/${id}`, { folder: p.folder, name: 'Cells' })).body).toMatchObject({ folder: 'Biology', name: 'Cells', preview: SENTENCE });
-    sim.intent = { action: 'ask_documents' };
-    expect((await ask(a, 'What does overlap do?')).question).toBe('What does overlap do?');
-    expect((await ask(b, 'x')).question).toBeNull();
+    sim.intent = null;
+    const mine = await ask(a, 'What does overlap do?');
+    expect(mine).toMatchObject({ sources: ['documents'], answer: { grounding: 'grounded' } });
+    expect(mine.reply).toBe(mine.answer!.parts.map((p) => p.text).join(' '));
+    expect(await ask(b, 'What does overlap do?')).toMatchObject({ sources: ['general'], answer: null });
   });
 });
 

@@ -22,7 +22,11 @@ D-001 to D-015 were **approved** by the owner on 2026-12-25. D-016 was requested
 | D-016 | Glassmorphism in dark and light themes; Anek typeface; contour-line background | Owner request. Anek covers Latin and Indian scripts in one family | Flat dark interface with Inter |
 | D-017 | Follow [HACKATHON_PLAN.md](HACKATHON_PLAN.md) until submission | Building ends at 12 AM IST on 30 December | The 12-stage roadmap |
 | D-018 | Embedded Postgres (PGlite) for development; no Redis, Python service or S3 for now | Docker is not installed, and each service adds setup and deployment risk. The schema is unchanged | Waiting for Docker |
-| D-019 | Guest sessions instead of accounts for now | Judges can start at once; isolation is unchanged | Registration and login |
+| D-019 | Guest sessions instead of accounts for now | Judges can start at once; isolation is unchanged | Registration and login. Extended by D-020 |
+| D-020 | Email and password accounts, with guest use kept. Passwords are hashed with scrypt (N 32768, r 8, p 3) and need 10 characters | Several people can use DoneLoop side by side. Node 22 has no built-in Argon2id. A guest keeps their work when they register | Before real users: password reset, email verification, and the 12 characters and Argon2id of the security design |
+| D-021 | One assistant that runs a ReAct loop of at most five steps, with tools for records, documents, the DoneLoop guide and previews | One place answers anything. Tools only read, and a change is still only a preview. Figures come from a tool result, checked in code | A question needs more than five steps |
+| D-022 | Our own described query layer over eight kinds of records, plus the plan as a whole. No outside query engine | The model picks tables and fields, code checks and runs the choice for one learner, and no SQL is written. Streaks, missed work and proven topics are computed in code, not stored. drizzle-cube (MIT) was the closest fit. WrenAI and QueryWeaver need their own service, QueryWeaver is AGPL, and Vanna is archived. exto-go is proprietary and was not used | Reports across many learners. Then drizzle-cube |
+| D-023 | Practice tests over one to five topics never mark a topic as proven | Only a check, which includes explaining it back, shows understanding | Learners ask for it |
 
 ## Conflicts found in the blueprint
 

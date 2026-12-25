@@ -38,14 +38,23 @@ export function toWav(samples: Float32Array, from: number): Blob {
 const WORKLET = `registerProcessor('take', class extends AudioWorkletProcessor { process(i) { if (i[0][0]) this.port.postMessage(i[0][0].slice()); return true; } });`;
 type State = 'idle' | 'starting' | 'recording' | 'writing';
 
-/** Records the microphone and hands over text, piece by piece. The recording itself is never kept. */
-export function useRecorder(onText: (text: string) => void) {
+/** In hands-free use, this much silence ends the turn, and this long without a word gives up. */
+const PAUSE = 1.3;
+const PATIENCE = 10;
+
+/**
+ * Records the microphone and hands over text, piece by piece. The recording itself is never kept.
+ * With `onEnd`, it stops by itself when the speaker pauses, then hands over everything that was said. Silence is never sent.
+ */
+export function useRecorder(onText: (text: string) => void, onEnd?: (text: string) => void) {
   const [state, setState] = useState<State>('idle');
   const [seconds, setSeconds] = useState(0);
   const [level, setLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const take = useRef(onText);
   take.current = onText;
+  const end = useRef(onEnd);
+  end.current = onEnd;
   const stopRef = useRef<(() => void) | null>(null);
   const alive = useRef(true);
   useEffect(() => {
@@ -74,6 +83,13 @@ export function useRecorder(onText: (text: string) => void) {
     let parts: Float32Array[] = [];
     let size = 0;
     let total = 0;
+    const handsFree = Boolean(end.current);
+    const said: string[] = [];
+    let voice = 0;
+    let last = 0;
+    let floor = 0.01;
+    let energy = 0;
+    let counted = 0;
     // Pieces are sent one after another, so the words stay in order.
     let queue = Promise.resolve();
     const flush = () => {
@@ -89,6 +105,7 @@ export function useRecorder(onText: (text: string) => void) {
       queue = queue.then(async () => {
         try {
           const { text } = await api.listen(wav);
+          if (text) said.push(text);
           if (text && alive.current) take.current(text);
           if (!text && alive.current) setError('I did not hear any words. Try again closer to the microphone, or type.');
         } catch (e) {
@@ -101,11 +118,15 @@ export function useRecorder(onText: (text: string) => void) {
       stopRef.current = null;
       node.port.onmessage = null;
       stream.getTracks().forEach((t) => t.stop());
-      flush();
+      if (!handsFree || voice) flush();
       void ctx.close();
       if (!alive.current) return;
       setState('writing');
-      void queue.then(() => alive.current && setState('idle'));
+      void queue.then(() => {
+        if (!alive.current) return;
+        setState('idle');
+        end.current?.(said.join(' ').trim());
+      });
     };
     const node = new AudioWorkletNode(ctx, 'take');
     let shown = 0;
@@ -114,10 +135,24 @@ export function useRecorder(onText: (text: string) => void) {
       size += e.data.length;
       total += e.data.length;
       const s = total / ctx.sampleRate;
+      energy += e.data.reduce((n, v) => n + v * v, 0);
+      counted += e.data.length;
       if (s - shown > 0.12) {
         shown = s;
         setSeconds(Math.floor(s));
-        setLevel(Math.min(1, Math.sqrt(e.data.reduce((n, v) => n + v * v, 0) / e.data.length) * 6));
+        const loud = Math.sqrt(energy / counted);
+        [energy, counted] = [0, 0];
+        setLevel(Math.min(1, loud * 6));
+        if (handsFree) {
+          // The room's own noise sets the bar for what counts as speech.
+          if (loud > Math.max(0.012, floor * 3)) {
+            voice++;
+            last = s;
+          } else if (voice < 2 && s - last > 0.5) voice = 0;
+          floor = Math.min(0.05, loud < floor ? loud : floor * 1.03);
+          if (!voice) while (size > ctx.sampleRate * 0.8 && parts.length) size -= parts.shift()!.length;
+          if (voice >= 2 ? s - last > PAUSE : s > PATIENCE) return stop();
+        }
       }
       // Cuts in a quiet moment when there is one, so a word is not split in two.
       const length = size / ctx.sampleRate;
@@ -137,14 +172,24 @@ const SCRIPTS: [RegExp, Say['language']][] = [[/[\u0900-\u097F]/, 'hi-IN'], [/[\
 export const languageOf = (text: string): Say['language'] => SCRIPTS.find(([r]) => r.test(text))?.[1] ?? 'en-IN';
 
 let playing: HTMLAudioElement | null = null;
+let turn = 0;
+const voices = new Map<string, { audio: string; mime: string }>();
 export function hush() {
+  turn++;
   playing?.pause();
   playing = null;
 }
 /** Speaks one text at a time. Resolves when it ends or is stopped. */
 export async function speak(text: string, language = languageOf(text)): Promise<void> {
   hush();
-  const { audio, mime } = await api.say({ text: text.slice(0, 1500), language });
+  const mine = ++turn;
+  const key = `${language} ${text}`;
+  const made = voices.get(key) ?? (await api.say({ text: text.slice(0, 1500), language }));
+  // Short phrases come back often, such as "Do you mean open Progress?", so they are paid for once.
+  if (text.length < 120 && voices.size < 40) voices.set(key, made);
+  // Someone stopped it, or something else started, while the voice was being made.
+  if (mine !== turn) return;
+  const { audio, mime } = made;
   const a = new Audio(`data:${mime};base64,${audio}`);
   playing = a;
   await new Promise<void>((done, fail) => {

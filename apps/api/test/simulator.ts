@@ -13,7 +13,6 @@ function guess(m: string): object {
   const plan = { daily_minutes: hours ? hours * 60 : null, deadline_in_days: weeks ? weeks * 7 : null, study_days: /weekday/i.test(m) ? [1, 2, 3, 4, 5] : null };
   const folder = /(?:to|in|into) (?:the )?(\w+)(?: folder)?$/i.exec(m)?.[1];
   if (/quiz|prove|check|ready/i.test(m)) return { action: 'check_topic', topics: [{ number: Number(/(\d+)/.exec(m)?.[1] ?? 1), hours: 0, remove: false }] };
-  if (/\?$/.test(m)) return { action: 'ask_documents' };
   if (/move|put/i.test(m) && folder) return { action: 'move_documents', folder, documents: [1] };
   if (/approve/i.test(m)) return { action: 'approve_plan' };
   if (/done|finished/i.test(m)) return { action: 'mark_sessions', sessions: [1] };
@@ -22,6 +21,24 @@ function guess(m: string): object {
   if (hours || weeks) return { action: 'change_plan', ...plan };
   if (/schedule/i.test(m)) return { action: 'open_page', page: 'schedule', reply: 'Here is your schedule.' };
   return {};
+}
+
+const STEP = { thought: 'Simulated thought.', tool: 'finish', queries: [], text: '', own_knowledge: false };
+const STUDIED = { table: 'study', title: 'Time studied', where: [{ field: 'status', is: '=', value: 'done' }], group_by: null, measure: 'sum', of: 'minutes', show: [], sort_by: null, descending: false, limit: null };
+/** A small stand-in for the reasoning loop. */
+function think(messages: { content: string }[]): object {
+  const last = messages.at(-1)!.content;
+  if (last.includes('not looked anything up')) return { tool: 'records', queries: [STUDIED] };
+  if (last.startsWith('<result>')) {
+    if (last.includes('do not answer') || last.includes('no documents')) return { text: 'In general, it is a way to combine two sets.', own_knowledge: true };
+    if (last.includes('What DoneLoop is')) return { text: 'Open the Prove it page and choose Practice test.' };
+    const figure = /"rows":\[\["([^"]+)"/.exec(last)?.[1];
+    return { text: figure ? `You have studied ${figure}.` : 'Your documents cover it.' };
+  }
+  if (!/\?$/.test(last)) return /^(hi|hello|thanks)/i.test(last) ? { text: 'Hello. What do you want to do?' } : { tool: 'do' };
+  if (/how do i|donel?oop|can i|which files/i.test(last)) return { tool: 'guide' };
+  if (/\b(my|i|studied|week|next|streak)\b/i.test(last)) return { tool: 'records', queries: [STUDIED] };
+  return { tool: 'documents', text: last };
 }
 
 /** A spoken sentence that shows the first idea, and not the others. */
@@ -34,6 +51,12 @@ const MP3 = Buffer.concat(Array.from({ length: 20 }, () => Buffer.concat([Buffer
 
 export interface Simulator {
   intent: object | null;
+  /** The next steps of the reasoning loop. When empty, a small stand-in decides. */
+  steps: object[];
+  /** What the loop was sent, for each step. */
+  thoughts: { content: string }[][];
+  /** What the microphone heard, once each. */
+  heard: string[];
   answer: unknown;
   embeddingsDown: boolean;
   thinkingFails: boolean;
@@ -57,6 +80,9 @@ export interface Simulator {
 export function simulator(): Simulator {
   const sim: Simulator = {
     intent: null,
+    steps: [],
+    thoughts: [],
+    heard: [],
     answer: undefined,
     embeddingsDown: false,
     thinkingFails: false,
@@ -79,7 +105,7 @@ export function simulator(): Simulator {
         sim.whatsapp.push(init.body as URLSearchParams);
         return sim.whatsappError ? json({ code: sim.whatsappError, message: 'no' }, 400) : json({ sid: 'SM1', status: 'queued' }, 201);
       }
-      if (url.endsWith('/speech-to-text')) return sim.speechDown ? json({}, 400) : json({ request_id: 'r', transcript: SPOKEN, language_code: 'en-IN' });
+      if (url.endsWith('/speech-to-text')) return sim.speechDown ? json({}, 400) : json({ request_id: 'r', transcript: sim.heard.shift() ?? SPOKEN, language_code: 'en-IN' });
       if (url.endsWith('/text-to-speech')) return sim.speechDown ? json({}, 400) : json({ request_id: 'r', audios: [MP3] });
       if (url.endsWith('/job/parse')) return json({ job_id: 'j1', status: 'pending' });
       if (url.endsWith('/status')) return json({ job_id: 'j1', status: 'completed' });
@@ -97,6 +123,10 @@ export function simulator(): Simulator {
         return chat(STUCK, 'length');
       }
       if (sim.flaky && body.response_format && ++sim.enforced % 2) return chat(STUCK, 'length');
+      if (name === 'step') {
+        sim.thoughts.push(body.messages);
+        return chat(JSON.stringify({ ...STEP, ...(sim.steps.shift() ?? (sim.intent ? { tool: 'do' } : think(body.messages))) }));
+      }
       if (name === 'intent') return chat(JSON.stringify({ ...NOTHING, ...(sim.intent ?? guess(body.messages.at(-1)!.content)) }));
       if (name === 'check') return chat(JSON.stringify({ useful_sources: [1], questions: questions(), points: ['An idea is useful once it is tried on real work', 'The first step decides the rest', 'Mistakes show where to look'] }));
       if (name === 'solved') {

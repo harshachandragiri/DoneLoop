@@ -1,4 +1,4 @@
-import type { Answer, AssistantReply, Goal, GoalDraft, Proposal } from '@doneloop/shared';
+import type { AssistantReply, Goal, GoalDraft, Proposal } from '@doneloop/shared';
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
@@ -12,8 +12,9 @@ export interface Message {
   proposal?: Proposal;
   state?: 'open' | 'saving' | 'done' | 'undone' | 'dismissed';
   undo?: () => Promise<unknown>;
-  answer?: Answer;
   links?: AssistantReply['links'];
+  /** What an answer rests on. */
+  basis?: Pick<AssistantReply, 'sources' | 'answer' | 'tables' | 'steps'>;
   failed?: boolean;
 }
 interface Assist {
@@ -26,13 +27,16 @@ interface Assist {
   setSelected: (ids: string[]) => void;
   messages: Message[];
   busy: string | null;
-  send: (text: string) => Promise<void>;
-  accept: (m: Message, alsoBuild?: boolean) => Promise<void>;
+  /** Resolves to what to say aloud. */
+  send: (text: string, voice?: boolean) => Promise<string>;
+  accept: (m: Message, alsoBuild?: boolean) => Promise<string>;
   dismiss: (m: Message) => void;
   undo: (m: Message) => Promise<void>;
   clear: () => void;
   chat: boolean;
   setChat: (open: boolean) => void;
+  voice: boolean;
+  setVoice: (on: boolean) => void;
 }
 const Context = createContext<Assist | null>(null);
 export function useAssist(): Assist {
@@ -42,8 +46,8 @@ export function useAssist(): Assist {
 }
 
 const EMPTY = (): GoalDraft => ({ title: '', background: '', dailyMinutes: 120, studyDays: [1, 2, 3, 4, 5, 6], deadline: localDay(30) });
-const YES = /^(yes|yeah|yep|ok|okay|sure|do it|go ahead|apply|accept|haan|han|ha|हाँ|हां|जी|ஆம்|అవును|ಹೌದು|হ্যাঁ)( please)?[.! ]*$/i;
-const NO = /^(no|nope|cancel|stop|don'?t|nahi|nahin|नहीं)( thanks)?[.! ]*$/i;
+const YES = /^(yes|yeah|yep|yup|ok|okay|sure|correct|right|do it|go ahead|open it|apply|accept|haan|han|ha|हाँ|हां|हा|जी|ஆம்|ஆமா|అవును|ಹೌದು|হ্যাঁ|હા|ਹਾਂ|അതെ|हो)([\s,]+(yes|please|sure|open it|open that|do it|do that|go ahead|that's right|correct|ji|जी|haan|हाँ|हां|kholo|खोलो|kar do|कर दो|open karo))*[.!।\s]*$/i;
+const NO = /^(no|nope|cancel|stop|don'?t|nahi|nahin|नहीं|नही|இல்லை|కాదు|వద్దు|ಇಲ್ಲ|না|ના|ਨਹੀਂ|അല്ല|नाही)([\s,]+(no|thanks|thank you|don'?t|cancel|leave it|stop|नहीं|ji|जी))*[.!।\s]*$/i;
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
 
 export function AssistProvider({ children }: { children: ReactNode }) {
@@ -57,6 +61,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [chat, setChat] = useState(false);
+  const [voice, setVoice] = useState(false);
   const next = useRef(1);
   const setGoal = (g: Goal) => qc.setQueryData(['goal'], g);
 
@@ -80,6 +85,11 @@ export function AssistProvider({ children }: { children: ReactNode }) {
   async function save(p: Proposal): Promise<(() => Promise<unknown>) | undefined> {
     const goal = qc.getQueryData<Goal | null>(['goal']);
     switch (p.kind) {
+      case 'open':
+        // On a small screen the chat would cover the page that was asked for.
+        if (!matchMedia('(min-width: 80rem)').matches) setChat(false);
+        void go(p.to);
+        return undefined;
       case 'goal': {
         const before = form;
         setForm(p.form);
@@ -125,15 +135,17 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     }
   }
   const accept = async (m: Message, alsoBuild = false) => {
-    if (!m.proposal || m.state !== 'open') return;
+    if (!m.proposal || m.state !== 'open') return '';
     patch(m.id, { state: 'saving' });
     try {
       const undo = await save(m.proposal);
       patch(m.id, { state: 'done', undo: alsoBuild ? undefined : undo });
       if (alsoBuild && m.proposal.kind === 'goal') build.mutate(m.proposal.form);
+      return m.proposal.kind === 'open' ? `${m.proposal.title.replace(/^Open/, 'Opening')}.` : 'Done.';
     } catch (e) {
       patch(m.id, { state: 'open' });
       add({ from: 'assistant', text: message(e), failed: true });
+      return message(e);
     }
   };
   const dismiss = (m: Message) => patch(m.id, { state: 'dismissed' });
@@ -146,38 +158,36 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const send = async (text: string) => {
+  const send = async (text: string, aloud = false): Promise<string> => {
     const open = messages.findLast((m) => m.state === 'open');
     add({ from: 'you', text });
     if (open && YES.test(text)) return accept(open);
     if (open && NO.test(text)) {
       dismiss(open);
-      return add({ from: 'assistant', text: 'Left as it was.' });
+      add({ from: 'assistant', text: 'Left as it was.' });
+      return 'Okay, I left it as it was.';
     }
-    setBusy('Working out what you need');
+    setBusy('Looking into it');
     try {
       const history = messages.filter((m) => !m.failed).slice(-6).map((m) => ({
         from: m.from,
         text: `${m.text}${m.proposal ? ` [Preview, ${m.state}: ${m.proposal.rows.map((r) => `${r.label}: ${r.to}`).join('; ')}]` : ''}`.slice(0, 1200),
       }));
       const draft = open?.proposal?.kind === 'goal' ? open.proposal.form : touched ? form : null;
-      const r = await api.assistant({ message: text, page: pathname.slice(0, 40), timezone: timezone(), history, form: draft, selected });
-      if (r.question) {
-        setBusy('Checking your documents');
-        const answer = await api.ask({ question: r.question, documentIds: selected });
-        qc.setQueryData<Answer[]>(['answers'], (old) => old && [...old, answer]);
-        add({ from: 'assistant', text: answer.parts.map((p) => p.text).join(' ') || 'Your documents do not answer this.', answer });
-      } else {
-        // A newer preview replaces the older one, so "yes" always means the last one.
-        if (r.proposal) setMessages((all) => all.map((m) => (m.state === 'open' ? { ...m, state: 'dismissed' } : m)));
-        add({ from: 'assistant', text: r.reply, links: r.links, ...(r.proposal && { proposal: r.proposal, state: 'open' as const }) });
-      }
+      const r = await api.assistant({ message: text, page: pathname.slice(0, 40), timezone: timezone(), history, form: draft, selected, voice: aloud });
+      if (r.answer) void qc.invalidateQueries({ queryKey: ['answers'] });
+      // A newer preview replaces the older one, so "yes" always means the last one.
+      if (r.proposal) setMessages((all) => all.map((m) => (m.state === 'open' ? { ...m, state: 'dismissed' } : m)));
+      add({ from: 'assistant', text: r.reply, links: r.links, basis: { sources: r.sources, answer: r.answer, tables: r.tables, steps: r.steps }, ...(r.proposal && { proposal: r.proposal, state: 'open' as const }) });
+      if (!r.proposal || r.proposal.kind === 'open') return r.reply;
+      return `${r.proposal.title}. ${r.proposal.rows.slice(0, 4).map((x) => `${x.label}: ${x.to}`).join('. ')}. ${r.proposal.note ?? ''} Shall I do it?`;
     } catch (e) {
       add({ from: 'assistant', text: message(e), failed: true });
+      return message(e);
     } finally {
       setBusy(null);
     }
   };
 
-  return <Context value={{ form, setForm, filled, build, selected, setSelected, messages, busy, send, accept, dismiss, undo, clear: () => setMessages([]), chat, setChat }}>{children}</Context>;
+  return <Context value={{ form, setForm, filled, build, selected, setSelected, messages, busy, send, accept, dismiss, undo, clear: () => setMessages([]), chat, setChat, voice, setVoice }}>{children}</Context>;
 }

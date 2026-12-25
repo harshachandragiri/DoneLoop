@@ -108,7 +108,8 @@ export class SarvamClient {
    * way can get stuck again, so later tries describe the schema in words instead. The result is checked either way.
    */
   async json<T>(name: string, schema: ZodType<T>, messages: Message[], opts: ChatOptions = {}): Promise<T> {
-    const shape = z.toJSONSchema(schema);
+    // What we ask for stays strict, even where reading the reply is lenient.
+    const shape = z.toJSONSchema(schema, { io: 'input', override: ({ jsonSchema: j }) => void (j.type === 'object' && j.properties && Object.assign(j, { required: Object.keys(j.properties), additionalProperties: false })) });
     const enforced = { type: 'json_schema', json_schema: { name, strict: true, schema: shape } };
     const compact = 'Reply with compact JSON on one line, without line breaks or indentation.';
     let correction: Message[] = [];

@@ -43,6 +43,13 @@
       "when": 1798188366001,
       "tag": "0005_hesitant_gateway",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798190010629,
+      "tag": "0006_grey_vanisher",
+      "breakpoints": true
     }
   ]
 }

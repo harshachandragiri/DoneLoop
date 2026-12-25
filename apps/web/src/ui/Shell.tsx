@@ -7,6 +7,7 @@ import { useAssist } from '../assist.tsx';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { Icon, type IconName } from './kit.tsx';
 import { SampleBanner } from './Sample.tsx';
+import { VoiceMode } from './VoiceMode.tsx';
 import { Terrain } from './Terrain.tsx';
 
 interface Item {
@@ -87,7 +88,8 @@ export function Shell() {
   const menu = useRef<HTMLDialogElement>(null);
   const chat = useRef<HTMLDialogElement>(null);
   const { pathname } = useLocation();
-  const { chat: chatOpen, setChat } = useAssist();
+  const { chat: chatOpen, setChat, voice, setVoice } = useAssist();
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me }).data;
   const wide = useWide();
   const nav = useNav();
   // Wide screens dock the chat beside the page. Narrower ones show it on top.
@@ -99,7 +101,7 @@ export function Shell() {
     menu.current?.close();
     if (!matchMedia(WIDE).matches) setChat(false);
     window.scrollTo(0, 0);
-    document.title = `${NAV.find((n) => n.to === pathname)?.label ?? (pathname === '/goal' ? 'Your goal' : pathname === '/stop' ? 'Stop reminders' : pathname === '/sample' ? 'Sample learner' : 'Page not found')} | DoneLoop`;
+    document.title = `${NAV.find((n) => n.to === pathname)?.label ?? (pathname === '/check/test' ? 'Practice test' : pathname === '/goal' ? 'Your goal' : pathname === '/stop' ? 'Stop reminders' : pathname === '/sample' ? 'Sample learner' : 'Page not found')} | DoneLoop`;
   }, [pathname, setChat]);
 
   return (
@@ -117,10 +119,15 @@ export function Shell() {
               {n.short}
             </NavLink>
           ))}
-          <button type="button" aria-pressed={chatOpen} className={`rail mt-auto flex min-h-15 flex-col items-center justify-center gap-1 rounded-2xl text-[13px] leading-tight font-semibold ${chatOpen ? 'rail-on' : ''}`} onClick={() => setChat(!chatOpen)}>
+          <button type="button" aria-pressed={voice} className={`rail mt-auto flex min-h-15 flex-col items-center justify-center gap-1 rounded-2xl text-[13px] leading-tight font-semibold ${voice ? 'rail-on' : ''}`} onClick={() => setVoice(!voice)}>
+            <Icon name="mic" size={21} />
+            Voice
+          </button>
+          <button type="button" aria-pressed={chatOpen} className={`rail flex min-h-15 flex-col items-center justify-center gap-1 rounded-2xl text-[13px] leading-tight font-semibold ${chatOpen ? 'rail-on' : ''}`} onClick={() => setChat(!chatOpen)}>
             <Icon name="chat" size={21} />
             Chat
           </button>
+          <NavLink to="/settings" aria-label={`Account, ${me?.displayName ?? ''}`} title={me?.email ?? me?.displayName} className="rail mx-auto grid size-11 shrink-0 place-items-center rounded-full border border-[#42454E] font-semibold uppercase">{(me?.displayName ?? '?').slice(0, 1)}</NavLink>
           <div className="grid place-items-center pt-1 pb-1"><ThemeButton /></div>
         </nav>
         <div className="flex items-center justify-between lg:hidden">
@@ -134,7 +141,8 @@ export function Shell() {
         {chatOpen && wide && <aside aria-label="Chat" className="sticky top-0 h-dvh w-[400px] shrink-0 border-l border-line bg-solid p-4 print:hidden"><Assistant autoFocus /></aside>}
       </div>
 
-      {!chatOpen && <Edge onOpen={() => setChat(true)} />}
+      {voice && <VoiceMode />}
+      {!chatOpen && !voice && <Edge onOpen={() => setChat(true)} />}
       <dialog ref={chat} aria-label="Chat" className="m-0 mt-auto ml-auto h-[88dvh] w-full max-w-none rounded-t-3xl border border-line bg-solid p-4 text-ink backdrop:bg-black/60 lg:mr-5 lg:mb-5 lg:w-[420px] lg:rounded-2xl" onClose={() => !matchMedia(WIDE).matches && setChat(false)} onClick={(e) => e.target === e.currentTarget && setChat(false)}>
         {chatOpen && !wide && <Assistant />}
       </dialog>
@@ -171,6 +179,7 @@ export function Shell() {
         </div>
         <nav aria-label="All pages" className="flex flex-col" onClick={() => menu.current?.close()}>
           <Links />
+          <button type="button" className="flex min-h-11 items-center gap-3 rounded-[11px] px-3 text-[15px] font-medium text-mute hover:text-ink" onClick={() => setVoice(true)}><Icon name="mic" size={19} />Voice mode</button>
         </nav>
       </dialog>
     </>

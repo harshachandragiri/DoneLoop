@@ -4,35 +4,56 @@ import type { Request } from 'express';
 import { DocumentService } from '../documents/documents.ts';
 import { AppError, parse } from '../errors.ts';
 import { GoalService, isTimezone, todayIn } from '../goals/goals.ts';
+import { ReminderService } from '../reminders/reminders.ts';
 import { RunService } from '../runs/runs.ts';
 import type { Message } from '../sarvam/client.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
 import { SessionService } from '../session/session.ts';
-import { describe, Intent, propose, SYSTEM } from './understand.ts';
+import { CheckService } from '../checks/checks.ts';
+import { TestService } from '../checks/tests.ts';
+import { answerAnything, type Tools } from './agent.ts';
+import { records } from './records.ts';
+import { describe, direct, Intent, outline, propose, SYSTEM } from './understand.ts';
 
-/** Understands a request and returns a preview. It never writes: accepting a preview goes through the ordinary endpoints. */
+/** Answers questions and prepares changes. It never writes: accepting a preview goes through the ordinary endpoints. */
 @Injectable()
 export class AssistantService {
   constructor(
     @Inject(GoalService) private readonly goals: GoalService,
     @Inject(DocumentService) private readonly documents: DocumentService,
+    @Inject(CheckService) private readonly checks: CheckService,
+    @Inject(TestService) private readonly tests: TestService,
+    @Inject(ReminderService) private readonly reminders: ReminderService,
     @Inject(RunService) private readonly runs: RunService,
     @Inject(SarvamService) private readonly sarvam: SarvamService,
   ) {}
 
   async ask(userId: string, ask: AskAssistant): Promise<AssistantReply> {
     if (!isTimezone(ask.timezone)) throw new AppError(400, 'VALIDATION_FAILED', 'timezone: unknown time zone');
+    const known = direct(ask.message);
+    if (known) return known;
     await this.runs.guard(userId);
     const [goal, documents] = await Promise.all([this.goals.current(userId), this.documents.list(userId)]);
     const state = { goal, documents, today: goal?.today ?? todayIn(ask.timezone) };
-    const messages: Message[] = [
-      { role: 'system', content: `${SYSTEM}\n${describe(state, ask)}` },
-      ...ask.history.map((h): Message => ({ role: h.from === 'you' ? 'user' : 'assistant', content: h.text })),
-      { role: 'user', content: ask.message },
-    ];
-    return this.runs.run(userId, 'Assistant', async (ctx) => {
-      const intent = await ctx.step('Understand the request', () => this.sarvam.client.json('intent', Intent, messages, { onCall: ctx.onCall, timeoutMs: 25_000, maxTokens: 1500 }), (i) => i.action);
-      return ctx.step('Check it and prepare a preview', async () => propose(intent, state, ask), (r) => r.proposal?.title ?? (r.question ? 'Question for the documents' : 'Reply only'));
+    const about = describe(state, ask);
+    const history = ask.history.map((h): Message => ({ role: h.from === 'you' ? 'user' : 'assistant', content: h.text }));
+    const ready = new Set(documents.filter((d) => d.status === 'ready').map((d) => d.id));
+    const picked = ask.selected.filter((id) => ready.has(id));
+    return this.runs.run(userId, 'Assistant', (ctx) => {
+      const opts = { onCall: ctx.onCall };
+      const tools: Tools = {
+        records: async () => {
+          const [checks, tests, asked, reminders] = await Promise.all([this.checks.list(userId), this.tests.list(userId), this.documents.history(userId), this.reminders.get(userId)]);
+          return records(goal, checks, tests, documents, asked, reminders);
+        },
+        documents: async (question) => (ready.size ? this.documents.ask(userId, { question, documentIds: picked }) : null),
+        act: async (request) => {
+          const messages: Message[] = [{ role: 'system', content: `${SYSTEM}\n${about}` }, ...history, { role: 'user', content: request ? `${ask.message}\nWorked out from their records, so do exactly this: ${request}` : ask.message }];
+          const intent = await ctx.step('Understand the request', () => this.sarvam.client.json('intent', Intent, messages, { ...opts, timeoutMs: 25_000, maxTokens: 1500 }), (i) => i.action);
+          return ctx.step('Check it and prepare a preview', async () => propose(intent, state, ask), (r) => r.proposal?.title ?? 'Reply only');
+        },
+      };
+      return answerAnything(this.sarvam.client, ask, history, outline(state, ask), state.today, tools, ctx.step, opts);
     });
   }
 }

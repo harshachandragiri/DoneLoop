@@ -70,7 +70,7 @@ export function alike(a: string, b: string): boolean {
   return both / Math.max(1, x.size + y.size - both) > 0.6;
 }
 
-export async function writeCheck(client: SarvamClient, subject: Subject, sources: Source[], used: Pick<KeyedQuestion, 'about' | 'question'>[], opts: CallOptions): Promise<{ questions: KeyedQuestion[]; points: string[] }> {
+export async function writeCheck(client: SarvamClient, subject: Subject, sources: Source[], used: Pick<KeyedQuestion, 'about' | 'question'>[], opts: CallOptions, keep = KEEP): Promise<{ questions: KeyedQuestion[]; points: string[] }> {
   const user = [
     about(subject),
     ...sources.map((s, i) => `<source number="${i + 1}">\n${safe(`${s.section}\n${s.content}`)}\n</source>`),
@@ -94,7 +94,7 @@ export async function writeCheck(client: SarvamClient, subject: Subject, sources
     return a?.on_topic && a.option === q.correct + 1;
   });
   if (agreed.length < LEAST) throw new AppError(502, 'CHECK_FAILED', 'The AI could not write questions we trust for this topic. Try again.', true);
-  return { questions: agreed.slice(0, KEEP), points: paper.points.map((p) => p.trim()) };
+  return { questions: agreed.slice(0, keep), points: paper.points.map((p) => p.trim()) };
 }
 
 const words = (turns: Turn[]) => turns.filter((t) => t.from === 'you').map((t) => t.text).join('\n');

@@ -10,11 +10,24 @@ export const ErrorBody = z.object({
 });
 export type ErrorBody = z.infer<typeof ErrorBody>;
 
-export const Me = z.object({ id: z.string(), displayName: z.string(), createdAt: z.string(), /** A made-up learner, opened to look around. */ sample: z.boolean() });
+export const Me = z.object({ id: z.string(), displayName: z.string(), createdAt: z.string(), /** A made-up learner, opened to look around. */ sample: z.boolean(), /** Null for a guest. */ email: z.string().nullable() });
 export type Me = z.infer<typeof Me>;
 
 export const UpdateMe = z.strictObject({ displayName: z.string().trim().min(1).max(60) });
 export type UpdateMe = z.infer<typeof UpdateMe>;
+
+/** Null when this browser has no session yet. Reading it never creates one. */
+export const CurrentUser = z.object({ me: Me.nullable() });
+const Email = z.string().trim().toLowerCase().max(200).pipe(z.email('Enter a complete email address'));
+export const Register = z.strictObject({ email: Email, password: z.string().min(10, 'Use at least 10 characters').max(200), displayName: UpdateMe.shape.displayName });
+export type Register = z.input<typeof Register>;
+export const Login = z.strictObject({ email: Email, password: z.string().min(1).max(200) });
+export type Login = z.input<typeof Login>;
+export const DEMOS = {
+  asha: { name: 'Asha', about: 'Three and a half weeks in. Half the plan studied, three topics proven, one check failed.' },
+  ravi: { name: 'Ravi', about: 'First week. Missed most days, and is falling behind.' },
+} as const;
+export type DemoId = keyof typeof DEMOS;
 
 export const SarvamStatus = z.object({
   configured: z.boolean(),
@@ -207,6 +220,25 @@ export const Check = z.object({
 });
 export type Check = z.infer<typeof Check>;
 export const CheckList = z.object({ items: z.array(Check) });
+/** Practice across one or several topics. It never marks a topic as done: that needs a check. */
+export const StartTest = z.strictObject({ topicIds: z.array(z.uuid()).min(1, 'Choose at least one topic').max(5, 'Choose at most five topics'), perTopic: z.union([z.literal(3), z.literal(5)]) });
+export type StartTest = z.infer<typeof StartTest>;
+export const TestAnswers = z.strictObject({ answers: QuizAnswers.shape.answers.max(25) });
+export type TestAnswers = z.infer<typeof TestAnswers>;
+export const TopicTest = z.object({
+  id: z.string(),
+  status: z.enum(['open', 'finished']),
+  topicIds: z.array(z.string()),
+  /** Topics the AI could not write trustworthy questions for. */
+  leftOut: z.array(z.string()),
+  questions: z.array(CheckQuestion.extend({ topicId: z.string() })),
+  score: z.number().nullable(),
+  review: z.array(CheckReview.shape.questions.element.extend({ topicId: z.string() })).nullable(),
+  createdAt: z.string(),
+  finishedOn: Day.nullable(),
+});
+export type TopicTest = z.infer<typeof TopicTest>;
+export const TestList = z.object({ items: z.array(TopicTest) });
 export const StartCheck = z.strictObject({ topicId: z.uuid() });
 export const Explain = z.strictObject({ topicId: z.uuid(), about: z.string().trim().max(300).nullable(), language: z.enum(['en-IN', 'hi-IN', 'te-IN', 'ta-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'bn-IN', 'gu-IN', 'pa-IN']) });
 export type Explain = z.infer<typeof Explain>;
@@ -274,6 +306,8 @@ export const AskAssistant = z.strictObject({
   /** The goal form as it stands, so "make it 3 hours" changes the right thing. */
   form: GoalDraft.partial().nullable(),
   selected: z.array(z.uuid()).max(50),
+  /** The reply will be read aloud, so it should be short. */
+  voice: z.boolean().optional(),
 });
 export type AskAssistant = z.infer<typeof AskAssistant>;
 
@@ -284,6 +318,7 @@ const shown = { title: z.string(), rows: z.array(PreviewRow), note: z.string().n
 export const Proposal = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('goal'), form: GoalDraft, ...shown }),
   z.object({ kind: z.literal('plan'), goalId: z.string(), change: UpdateGoal, ...shown }),
+  z.object({ kind: z.literal('open'), to: z.string(), ...shown }),
   z.object({ kind: z.literal('replan'), goalId: z.string(), change: Replan, ...shown }),
   z.object({ kind: z.literal('topics'), goalId: z.string(), topics: z.array(TopicInput), ...shown }),
   z.object({ kind: z.literal('sessions'), ids: z.array(z.string()), done: z.boolean(), ...shown }),
@@ -294,8 +329,14 @@ export type Proposal = z.infer<typeof Proposal>;
 export const AssistantReply = z.object({
   reply: z.string(),
   proposal: Proposal.nullable(),
-  /** A question to answer from the learner's documents. */
-  question: z.string().nullable(),
   links: z.array(z.object({ to: z.string(), label: z.string() })),
+  /** Where the reply came from, as recorded by code. Empty when it is not an answer. */
+  sources: z.array(z.enum(['records', 'documents', 'help', 'general'])),
+  /** What the documents say, with checked quotes. */
+  answer: Answer.nullable(),
+  /** What the assistant looked at, in order. */
+  steps: z.array(z.string()),
+  /** The figures behind an answer from the learner's records, worked out by code. */
+  tables: z.array(z.object({ title: z.string(), columns: z.array(z.string()), rows: z.array(z.array(z.string())) })),
 });
 export type AssistantReply = z.infer<typeof AssistantReply>;

@@ -10,6 +10,9 @@ export const users = pgTable('users', {
   displayName: text('display_name').notNull(),
   /** A made-up learner. Never sent reminders. */
   sample: boolean('sample').notNull().default(false),
+  /** Both are empty for a guest. */
+  email: text('email').unique(),
+  passwordHash: text('password_hash'),
   createdAt: createdAt(),
 });
 
@@ -253,6 +256,27 @@ export const checks = pgTable(
     index('checks_user_topic').on(t.userId, t.topicId),
     uniqueIndex('checks_one_open').on(t.topicId).where(sql`status <> 'finished'`),
     foreignKey({ name: 'checks_topic_fk', columns: [t.userId, t.topicId], foreignColumns: [topics.userId, topics.id] }).onDelete('cascade'),
+  ],
+);
+
+export const tests = pgTable(
+  'tests',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull(),
+    goalId: uuid('goal_id').notNull(),
+    status: text('status').$type<'open' | 'finished'>().notNull().default('open'),
+    topicIds: uuid('topic_ids').array().notNull(),
+    leftOut: uuid('left_out').array().notNull(),
+    questions: jsonb('questions').$type<(KeyedQuestion & { topicId: string })[]>().notNull(),
+    answers: jsonb('answers').$type<{ choice: number; sure: 1 | 2 | 3 }[]>(),
+    score: integer('score'),
+    finishedOn: date('finished_on'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('tests_one_open').on(t.goalId).where(sql`status = 'open'`),
+    foreignKey({ name: 'tests_goal_fk', columns: [t.userId, t.goalId], foreignColumns: [goals.userId, goals.id] }).onDelete('cascade'),
   ],
 );
 

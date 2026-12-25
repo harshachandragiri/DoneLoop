@@ -11,8 +11,9 @@ export interface RunContext {
   step<T>(name: string, work: () => Promise<T>, detail?: (result: T) => string): Promise<T>;
   onCall(record: CallRecord): Promise<void>;
 }
-const PER_MINUTE = 30;
-const PER_DAY = 400;
+/** One spoken turn can take eight calls: hearing it, up to five steps, a search and the voice. */
+const PER_MINUTE = 60;
+const PER_DAY = 800;
 const USER_DAY_INR = 50;
 
 /** Records what really happened, step by step. */
