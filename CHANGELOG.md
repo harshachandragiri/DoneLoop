@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- Front page that says what DoneLoop is, what can be learned and what the agents do.
+- Two complete ways to make a plan: by voice or chat, or with a form. A spoken "yes" builds the plan and a second one schedules it.
+- The docked chat can fill the window.
 - Live site on its own server with PostgreSQL, HTTPS and daily backups.
 - Second opinion from Sarvam Prism: how sure it is that each idea was explained. It can lower a full mark to a part mark, and never raises one. If it is not reachable, the check goes on without it.
 - "Read in" another language for cited answers and quiz questions, with Mayura. Each sentence keeps its source.
@@ -41,6 +44,7 @@
 - Four proposed features, FR-25 to FR-28.
 
 ### Fixed
+- Twelve faults from a full test run. See docs/TEST_REPORT_2026-12-25.md.
 - Home greets the learner by name and shows the one thing to do next, today's study, the goal and its figures. Before, its heading was only the goal's title.
 - Documents has a New folder button. A folder can be empty, stays when its last document leaves, and can be removed without deleting its documents.
 - Each page now has one name, used in the menu, the title, the address and the assistant: Home, Schedule, Plan (`/plan`), Prove it (`/prove`) and Practice test (`/practice-test`). Old addresses still work.

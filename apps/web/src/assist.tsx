@@ -3,7 +3,7 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { api } from './api.ts';
-import { localDay, timezone } from './format.ts';
+import { duration, localDay, plural, shortDay, timezone } from './format.ts';
 
 export interface Message {
   id: number;
@@ -35,6 +35,12 @@ interface Assist {
   clear: () => void;
   chat: boolean;
   setChat: (open: boolean) => void;
+  /** The docked chat fills the window. */
+  full: boolean;
+  setFull: (on: boolean) => void;
+  /** The chat is part of the page right now, so its handle is not needed. */
+  stage: boolean;
+  setStage: (on: boolean) => void;
   voice: boolean;
   setVoice: (on: boolean) => void;
 }
@@ -72,6 +78,8 @@ export function AssistProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [chat, setChat] = useState(false);
+  const [stage, setStage] = useState(false);
+  const [full, setFull] = useState(false);
   const [voice, setVoice] = useState(false);
   const next = useRef(1);
   const setGoal = (g: Goal) => qc.setQueryData(['goal'], g);
@@ -145,13 +153,47 @@ export function AssistProvider({ children }: { children: ReactNode }) {
       }
     }
   }
+  /** Says what came out, and offers the next step: scheduling it, or a daily time that fits. */
+  const present = (g: Goal): string => {
+    const { fits, finish, daysLate, dailyMinutesToFit: more } = g.feasibility;
+    const topics = plural(g.topics.length, 'topic');
+    const rows = [{ label: 'Topics', from: null, to: g.topics.map((t) => t.title).join(', '), assumed: false }, { label: 'Learning finishes', from: null, to: shortDay(finish), assumed: false }];
+    const text = fits ? `Your plan is ready. It has ${topics} and finishes ${shortDay(finish)}.` : `Your plan has ${topics}, but it finishes ${plural(daysLate, 'day')} after your deadline.${more ? ` ${duration(more)} a day would fit.` : ' Give it a later deadline, or remove topics.'}`;
+    const proposal: Proposal | undefined = fits
+      ? { kind: 'approve', goalId: g.id, title: 'Approve and schedule', rows, note: null }
+      : more ? { kind: 'plan', goalId: g.id, change: { dailyMinutes: more }, title: `Study ${duration(more)} a day`, rows: [{ label: 'Daily time', from: duration(g.dailyMinutes), to: duration(more), assumed: true }], note: null } : undefined;
+    add({ from: 'assistant', text, ...(proposal && { proposal, state: 'open' as const }) });
+    return `${text}${fits ? ' Shall I schedule it?' : more ? ' Shall I change it?' : ''}`;
+  };
   const accept = async (m: Message, alsoBuild = false) => {
     if (!m.proposal || m.state !== 'open') return '';
     patch(m.id, { state: 'saving' });
+    if (alsoBuild && m.proposal.kind === 'goal') {
+      setBusy('Building your plan. This usually takes about 15 seconds');
+      try {
+        const g = await build.mutateAsync(m.proposal.form);
+        patch(m.id, { state: 'done' });
+        // The conversation goes on beside the plan where there is room for both.
+        if (!voice && matchMedia('(min-width: 80rem)').matches) setChat(true);
+        return present(g);
+      } catch (e) {
+        patch(m.id, { state: 'open' });
+        add({ from: 'assistant', text: message(e), failed: true });
+        return message(e);
+      } finally {
+        setBusy(null);
+      }
+    }
     try {
       const undo = await save(m.proposal);
-      patch(m.id, { state: 'done', undo: alsoBuild ? undefined : undo });
-      if (alsoBuild && m.proposal.kind === 'goal') build.mutate(m.proposal.form);
+      patch(m.id, { state: 'done', undo });
+      if (m.proposal.kind === 'approve') {
+        const text = 'Your plan is on the schedule. Ask me anything about it, or say what to change.';
+        add({ from: 'assistant', text });
+        return text;
+      }
+      const g = m.proposal.kind === 'plan' ? qc.getQueryData<Goal | null>(['goal']) : null;
+      if (g?.status === 'draft') return present(g);
       return m.proposal.kind === 'open' ? `${m.proposal.title.replace(/^Open/, 'Opening')}.` : 'Done.';
     } catch (e) {
       patch(m.id, { state: 'open' });
@@ -172,7 +214,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
   const send = async (text: string, aloud = false): Promise<string> => {
     const open = messages.findLast((m) => m.state === 'open');
     add({ from: 'you', text });
-    if (open && agrees(text, open.proposal?.kind === 'open')) return accept(open);
+    if (open && agrees(text, open.proposal?.kind === 'open')) return accept(open, open.proposal?.kind === 'goal');
     if (open && refuses(text)) {
       dismiss(open);
       add({ from: 'assistant', text: 'Left as it was.' });
@@ -205,5 +247,5 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  return <Context value={{ form, setForm, filled, build, selected, setSelected, messages, busy, send, accept, dismiss, undo, clear: () => setMessages([]), chat, setChat, voice, setVoice }}>{children}</Context>;
+  return <Context value={{ form, setForm, filled, build, selected, setSelected, messages, busy, send, accept, dismiss, undo, clear: () => setMessages([]), chat, setChat, full, setFull, stage, setStage, voice, setVoice }}>{children}</Context>;
 }

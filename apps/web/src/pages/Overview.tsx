@@ -13,7 +13,7 @@ import { Vessels } from '../ui/Vessels.tsx';
 import { useMark } from '../useMark.ts';
 import { standing } from './Check.tsx';
 import { OpenSample } from '../ui/Sample.tsx';
-import { GoalForm } from './Goal.tsx';
+import { CreatePlan } from '../ui/CreatePlan.tsx';
 
 const LINK = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-accent px-4.5 font-semibold text-on-accent';
 const MORE = 'inline-flex min-h-11 items-center font-semibold text-accent';
@@ -55,8 +55,8 @@ export function Overview() {
   if (!goal)
     return (
       <>
-        <Greeting>What do you want to learn? Set a goal, get a day-by-day plan, then prove what you understand.</Greeting>
-        <GoalForm />
+        <Greeting>Make a plan by talking, or fill in a form. You review it before anything is scheduled.</Greeting>
+        <CreatePlan />
         <Panel aria-label="Sample" className="flex flex-wrap items-center justify-between gap-4"><p className="min-w-0 flex-[1_1_300px] text-mute">Want to look around first? Open a made-up learner with three and a half weeks of study, checks and documents.</p><OpenSample /></Panel>
       </>
     );

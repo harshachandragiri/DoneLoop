@@ -2,15 +2,17 @@
 
 **You finished it. But can you prove it?**
 
-DoneLoop is a study planner that checks understanding, in Indian languages. Finishing a video or a chapter does not mark a topic as done. You pass a short quiz, then explain the topic aloud to an AI student. What you could not explain goes back into your plan.
+DoneLoop is a voice-first learning platform in Indian languages. AI agents plan your days, explain each topic, test you aloud and adjust the plan. Finishing a video or a chapter does not mark a topic as done. You pass a short quiz, then explain the topic aloud to an AI student. What you could not explain goes back into your plan.
 
-**[Try it live](https://129-225-97-136.sslip.io)**. Continue as a guest, then choose **See a sample learner**.
+**[Try it live](https://129-225-97-136.sslip.io)**. To look around, open the sample learner's account on the front page.
 
 **[Watch the demo](https://129-225-97-136.sslip.io/demo.mp4)** (78 seconds, no sound): a look around, then voice mode opening pages by speech, in English and mixed Telugu.
 
 Built for the **Sarvam Year-End Hackathon**, track **Learn a New Skill**.
 
-![Home page of a sample learner: test tubes show studied and proven topics](docs/images/home.jpg)
+![Front page: Learn any skill by talking](docs/images/front.jpg)
+
+![Home page of a sample learner: the next step, the goal and today's study](docs/images/home.jpg)
 
 ## What it does
 

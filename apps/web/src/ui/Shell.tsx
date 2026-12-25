@@ -88,6 +88,13 @@ const WIDTH = 'dl-chat-width';
 const NARROW = 340;
 /** The chat beside the page. Its left edge can be dragged, or moved with the arrow keys, and it remembers its width. */
 function SideChat() {
+  const { full, setFull } = useAssist();
+  useEffect(() => {
+    if (!full) return;
+    const leave = (e: KeyboardEvent) => e.key === 'Escape' && setFull(false);
+    addEventListener('keydown', leave);
+    return () => removeEventListener('keydown', leave);
+  }, [full, setFull]);
   const [width, setWidth] = useState(() => {
     try {
       return Number(localStorage.getItem(WIDTH)) || 400;
@@ -108,8 +115,8 @@ function SideChat() {
     }
   };
   return (
-    <aside aria-label="Chat" className="sticky top-0 h-dvh shrink-0 border-l border-line bg-solid p-4 print:hidden" style={{ width: shown }}>
-      <div
+    <aside aria-label="Chat" className={`h-dvh border-line bg-solid p-4 print:hidden ${full ? 'fixed inset-y-0 right-0 left-[92px] z-10' : 'sticky top-0 shrink-0 border-l'}`} style={full ? undefined : { width: shown }}>
+      {!full && <div
         role="separator" aria-orientation="vertical" aria-label="Chat width" aria-valuemin={NARROW} aria-valuemax={most} aria-valuenow={shown} tabIndex={0} title="Drag to resize. Double-click to reset."
         className={`group absolute inset-y-0 -left-2 z-10 grid w-4 cursor-col-resize touch-none place-items-center ${dragging ? 'select-none' : ''}`}
         onPointerDown={(e) => {
@@ -126,7 +133,7 @@ function SideChat() {
         }}
       >
         <span className={`h-14 w-1.5 rounded-full ${dragging ? 'bg-accent' : 'bg-(--planned) group-hover:bg-accent'}`} />
-      </div>
+      </div>}
       <Assistant autoFocus />
     </aside>
   );
@@ -136,7 +143,7 @@ export function Shell() {
   const menu = useRef<HTMLDialogElement>(null);
   const chat = useRef<HTMLDialogElement>(null);
   const { pathname } = useLocation();
-  const { chat: chatOpen, setChat, voice, setVoice } = useAssist();
+  const { chat: chatOpen, setChat, setFull, stage, voice, setVoice } = useAssist();
   const wide = useWide();
   const nav = useNav();
   // Wide screens dock the chat beside the page. Narrower ones show it on top.
@@ -147,9 +154,11 @@ export function Shell() {
   useEffect(() => {
     menu.current?.close();
     if (!matchMedia(WIDE).matches) setChat(false);
+    // A page that was asked for must not stay hidden behind the chat.
+    setFull(false);
     window.scrollTo(0, 0);
     document.title = `${NAV.find((n) => n.to === pathname)?.label ?? (pathname === '/practice-test' ? 'Practice test' : pathname === '/plan' ? 'Plan' : pathname === '/stop' ? 'Stop reminders' : pathname === '/sample' ? 'Sample learner' : 'Page not found')} | DoneLoop`;
-  }, [pathname, setChat]);
+  }, [pathname, setChat, setFull]);
 
   return (
     <>
@@ -177,10 +186,10 @@ export function Shell() {
           <AccountMenu />
           <div className="grid place-items-center pt-1 pb-1"><ThemeButton /></div>
         </nav>
-        <div className="flex items-center justify-between lg:hidden">
+        <header className="flex items-center justify-between lg:hidden">
           <Brand />
           <ThemeButton />
-        </div>
+        </header>
         <main id="main" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1500px] flex-1 flex-col gap-5 outline-none lg:py-7 lg:pr-13 lg:pl-8">
           <SampleBanner />
           <Outlet />
@@ -189,7 +198,7 @@ export function Shell() {
       </div>
 
       {voice && <VoiceMode />}
-      {!chatOpen && !voice && <Edge onOpen={() => setChat(true)} />}
+      {!chatOpen && !voice && !stage && <Edge onOpen={() => setChat(true)} />}
       <dialog ref={chat} aria-label="Chat" className="m-0 mt-auto ml-auto h-[88dvh] w-full max-w-none rounded-t-3xl border border-line bg-solid p-4 text-ink backdrop:bg-black/60 lg:mr-5 lg:mb-5 lg:w-[420px] lg:rounded-2xl" onClose={() => !matchMedia(WIDE).matches && setChat(false)} onClick={(e) => e.target === e.currentTarget && setChat(false)}>
         {chatOpen && !wide && <Assistant />}
       </dialog>

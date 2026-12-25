@@ -14,7 +14,8 @@ export function Preview({ m }: { m: Message }) {
   const { accept, dismiss, undo } = useAssist();
   const p = m.proposal!;
   const live = m.state === 'open' || m.state === 'saving';
-  const [to, label] = p.kind === 'open' ? [p.to, 'Open it again'] : WHERE[p.kind]!;
+  // A goal that was filled in can be undone. One that was built became a plan.
+  const [to, label] = p.kind === 'open' ? [p.to, 'Open it again'] : p.kind === 'goal' && !m.undo ? ['/plan', 'See the plan'] : WHERE[p.kind]!;
   return (
     <section aria-label={`Preview: ${p.title}`} className={`preview w-full rounded-2xl border p-4 ${live ? 'border-accent' : 'border-line opacity-85'}`}>
       <h3 className="flex items-center justify-between gap-2 font-semibold">
@@ -36,8 +37,8 @@ export function Preview({ m }: { m: Message }) {
       {live && (
         <>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button busy={m.state === 'saving'} onClick={() => void accept(m)}>{p.kind === 'goal' ? 'Yes, fill it in' : p.kind === 'open' ? 'Yes, open it' : 'Yes, do it'}</Button>
-            {p.kind === 'goal' && <Button kind="secondary" disabled={m.state === 'saving'} onClick={() => void accept(m, true)}>Fill and build</Button>}
+            <Button busy={m.state === 'saving'} onClick={() => void accept(m, p.kind === 'goal')}>{p.kind === 'goal' ? 'Yes, build my plan' : p.kind === 'open' ? 'Yes, open it' : 'Yes, do it'}</Button>
+            {p.kind === 'goal' && <Button kind="secondary" disabled={m.state === 'saving'} onClick={() => void accept(m)}>Edit the details first</Button>}
             <Button kind="secondary" disabled={m.state === 'saving'} onClick={() => dismiss(m)}>No</Button>
           </div>
           {p.kind !== 'open' && <p className="mt-2 text-sm text-mute">Nothing changes until you say yes.</p>}
@@ -84,7 +85,7 @@ function Reply({ m }: { m: Message }) {
 /** The recorded steps of the answer being worked out right now. */
 function Working({ fallback }: { fallback: string }) {
   const run = useQuery({ queryKey: ['live'], queryFn: api.live, refetchInterval: 600, gcTime: 0, staleTime: 0 }).data;
-  const steps = run?.kind === 'Assistant' ? run.steps : [];
+  const steps = run?.kind === 'Assistant' || run?.kind === 'Create syllabus' ? run.steps : [];
   return (
     <div role="status" className="text-mute">
       {steps.filter((s) => s.status !== 'running').slice(-4).map((s) => <p key={s.id} className="flex items-center gap-2.5 text-sm"><Icon name={s.status === 'failed' ? 'close' : 'check'} size={14} />{s.name}</p>)}
@@ -107,10 +108,14 @@ function useIdeas(): string[] {
   return ['How much did I study this week?', ...(open ? ["I finished today's first session"] : []), ...(missed ? ['I missed some days, spread the work out'] : []), ...(n ? [`Quiz me on topic ${n}`] : []), 'What should I work on next?', 'What if I study 2 hours a day?', 'How does a check work?'];
 }
 
-export function Assistant({ autoFocus = false }: { autoFocus?: boolean }) {
-  const { messages, busy, send, clear, selected, setSelected, setChat, setVoice } = useAssist();
-  const ideas = useIdeas();
-  const [text, setText] = useState('');
+const STARTS = ['I want to learn SQL in 6 weeks, 1 hour on weekdays', 'Python शुरू से सीखना है, रोज़ 1 घंटा, 2 महीने में', 'Become a data analyst by March, I know Excel'];
+
+/** `stage` is the large version on the page itself, for making a plan. The docked one can fill the window. */
+export function Assistant({ autoFocus = false, stage = false, start = '' }: { autoFocus?: boolean; stage?: boolean; start?: string }) {
+  const { messages, busy, send, clear, selected, setSelected, setChat, setVoice, full, setFull } = useAssist();
+  const usual = useIdeas();
+  const ideas = stage ? STARTS : usual;
+  const [text, setText] = useState(start.slice(0, 600));
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (messages.length) end.current?.parentElement?.scrollTo({ top: end.current.parentElement.scrollHeight });
@@ -123,17 +128,30 @@ export function Assistant({ autoFocus = false }: { autoFocus?: boolean }) {
     void send(t);
   };
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-11 items-center justify-between gap-2">
+    <div className={`flex h-full min-h-0 flex-col ${stage || full ? 'mx-auto w-full max-w-[860px]' : ''}`}>
+      <div className={`flex min-h-11 items-center justify-between gap-2 ${stage && !messages.length ? 'hidden' : ''}`}>
         <h2 className="flex items-center gap-2.5 text-lg font-semibold"><span className="text-accent"><Icon name="chat" size={22} /></span>Chat</h2>
         <span className="flex items-center gap-2">
           <Button kind="secondary" className="px-3!" onClick={() => { setChat(false); setVoice(true); }}><Icon name="mic" size={18} />Voice mode</Button>
           {messages.length > 0 && <button type="button" className="min-h-11 text-sm font-semibold text-mute hover:text-ink" onClick={clear}>Clear</button>}
-          <button type="button" aria-label="Close chat" className="grid size-11 place-items-center rounded-xl text-mute hover:text-ink" onClick={() => setChat(false)}><Icon name="close" /></button>
+          {!stage && <button type="button" aria-pressed={full} className="hidden min-h-11 text-sm font-semibold text-mute hover:text-ink xl:block" onClick={() => setFull(!full)}>{full ? 'Beside the page' : 'Full screen'}</button>}
+          {!stage && <button type="button" aria-label="Close chat" className="grid size-11 place-items-center rounded-xl text-mute hover:text-ink" onClick={() => { setChat(false); setFull(false); }}><Icon name="close" /></button>}
         </span>
       </div>
       <div className="relative -mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1 py-3" role="log" aria-label="Conversation">
-        {!messages.length && (
+        {!messages.length && stage && (
+          <div className="m-auto flex w-full flex-col items-center gap-4 py-2 text-center">
+            <button type="button" aria-label="Talk to make your plan" className="grid size-20 place-items-center rounded-full bg-accent text-on-accent transition-transform hover:scale-105" onClick={() => setVoice(true)}><Icon name="mic" size={34} /></button>
+            <div>
+              <h2 className="text-2xl leading-tight font-bold sm:text-3xl">What do you want to learn?</h2>
+              <p className="mx-auto mt-2 max-w-[52ch] text-mute">Tap the microphone and talk, or type below. Say the skill, your deadline and your time each day, in any Indian language, English or a mix.</p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2">
+              {!start && ideas.map((i, n) => <button key={i} type="button" className={`chip min-h-11 rounded-xl border border-line px-3.5 py-2 text-[15px] font-medium ${n === 2 ? 'hidden sm:block' : ''}`} onClick={() => void send(i)}>{i}</button>)}
+            </div>
+          </div>
+        )}
+        {!messages.length && !stage && (
           <div className="flex flex-col gap-3 py-2">
             <p className="text-xl leading-snug font-semibold">What do you want to do?</p>
             <p className="text-mute">Ask about your study, your documents, the subject or DoneLoop itself. Before I change anything, you see a preview.</p>

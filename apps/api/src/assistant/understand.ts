@@ -150,7 +150,7 @@ export function propose(i: Intent, { today, goal, documents }: State, ask: AskAs
       row('Study days', days(form.studyDays), null, !studyDays.length && !f.studyDays?.length),
       row('Deadline', day(form.deadline), null, !deadline && !f.deadline),
     ];
-    return out({ proposal: { kind: 'goal', title: 'Fill in your goal', form, rows, note: goal ? 'Building this plan replaces your current goal.' : null } });
+    return out({ proposal: { kind: 'goal', title: 'Your goal', form, rows, note: goal ? 'Building this plan replaces your current goal.' : null } });
   }
 
   if (i.action === 'check_topic') {

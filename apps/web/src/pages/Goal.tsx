@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
 import { useAssist } from '../assist.tsx';
 import { duration, localDay, plural, shortDay, WEEKDAYS } from '../format.ts';
+import { CreatePlan } from '../ui/CreatePlan.tsx';
 import { WhatIf } from '../ui/Replan.tsx';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
 
@@ -38,8 +39,8 @@ function DailyTime({ value, onChange, id }: { value: number; onChange: (n: numbe
   );
 }
 
-export function GoalForm() {
-  const { form, setForm, filled, build: create, setChat } = useAssist();
+export function GoalForm({ onChat }: { onChat: () => void }) {
+  const { form, setForm, filled, build: create } = useAssist();
   const { title, background, dailyMinutes, studyDays, deadline } = form;
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -65,7 +66,7 @@ export function GoalForm() {
         {create.error && <div className="md:col-span-2"><ErrorNote error={create.error} /></div>}
         <div className="flex flex-wrap items-center gap-3 md:col-span-2">
           <Button type="submit" busy={create.isPending} disabled={!studyDays.length}>{create.isPending ? 'Building your plan' : 'Build my plan'}</Button>
-          <Button kind="secondary" onClick={() => setChat(true)}><Icon name="chat" size={18} />Describe it in chat</Button>
+          <Button kind="secondary" onClick={onChat}><Icon name="mic" size={18} />Say it instead</Button>
           <span role="status" className="text-sm text-mute">{create.isPending ? 'Choosing topics and their order. This usually takes about 15 seconds.' : 'You review it before anything is scheduled.'}</span>
         </div>
       </form>
@@ -124,7 +125,7 @@ export function GoalPage() {
     return (
       <>
         <PageHeader title="Set a goal">{goal && 'This replaces your current goal once the new plan is built.'}</PageHeader>
-        <GoalForm />
+        <CreatePlan />
         {goal && <Button kind="secondary" className="self-start" onClick={() => setAgain(false)}>Keep my current goal</Button>}
       </>
     );
