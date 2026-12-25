@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Live site on its own server with PostgreSQL, HTTPS and daily backups.
 - Second opinion from Sarvam Prism: how sure it is that each idea was explained. It can lower a full mark to a part mark, and never raises one. If it is not reachable, the check goes on without it.
 - "Read in" another language for cited answers and quiz questions, with Mayura. Each sentence keeps its source.
 - Odia, and "Read aloud" on cited answers.

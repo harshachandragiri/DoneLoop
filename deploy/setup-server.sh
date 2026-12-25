@@ -43,7 +43,7 @@ fi
 rm -f /tmp/doneloop.env
 
 # The new version is unpacked beside the old one, and the old one comes back if the new one does not start.
-rm -rf $APP.new; mkdir -p $APP.new; tar -xzf /tmp/doneloop.tgz -C $APP.new
+rm -rf $APP.new; mkdir -p $APP.new; tar -xzf /tmp/doneloop.tgz --no-same-owner -C $APP.new; chmod -R a+rX,go-w $APP.new
 (cd $APP.new && npx --yes pnpm@12.30.1 install --prod --frozen-lockfile --silent)
 cat >/etc/systemd/system/doneloop.service <<EOF
 [Unit]
