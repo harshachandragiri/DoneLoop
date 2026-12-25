@@ -1,8 +1,10 @@
-import { LANGUAGES, type Answer, type Citation, type DocumentInfo } from '@doneloop/shared';
+import { LANGUAGES, type Answer, type DocumentInfo } from '@doneloop/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from '../api.ts';
+import { useAssist } from '../assist.tsx';
 import { plural } from '../format.ts';
+import { AnswerBody, PageView } from '../ui/Answer.tsx';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
 
 const STATUS: Record<DocumentInfo['status'], { label: string; tone: 'accent' | 'ok' | 'bad' }> = {
@@ -13,182 +15,280 @@ const STATUS: Record<DocumentInfo['status'], { label: string; tone: 'accent' | '
   failed: { label: 'Failed', tone: 'bad' },
 };
 const busy = (d: DocumentInfo) => d.status !== 'ready' && d.status !== 'failed';
+const SORTS = {
+  new: ['Newest first', (a: DocumentInfo, b: DocumentInfo) => b.createdAt.localeCompare(a.createdAt)],
+  name: ['Name', (a: DocumentInfo, b: DocumentInfo) => a.name.localeCompare(b.name)],
+  size: ['Most pages', (a: DocumentInfo, b: DocumentInfo) => (b.pageCount ?? 0) - (a.pageCount ?? 0)],
+} as const;
+const CONTROL = 'h-11 rounded-xl border border-line bg-well px-3';
+const ACTION = 'min-h-11 font-semibold text-accent disabled:opacity-60';
 
-function Library({ documents }: { documents: DocumentInfo[] }) {
+type Edit = { kind: 'move'; ids: string[] } | { kind: 'rename'; doc: DocumentInfo } | { kind: 'delete'; ids: string[] };
+
+/** One dialog for the three things that change documents already here. */
+function EditDialog({ edit, folders, onClose }: { edit: Edit; folders: string[]; onClose: () => void }) {
   const qc = useQueryClient();
-  const refresh = () => qc.invalidateQueries({ queryKey: ['documents'] });
-  const [language, setLanguage] = useState('en-IN');
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const file = useRef<HTMLInputElement>(null);
-  const upload = useMutation({ mutationFn: (f: File) => api.upload(f, language), onSettled: refresh });
-  const retry = useMutation({ mutationFn: api.retryDocument, onSettled: refresh });
-  const remove = useMutation({ mutationFn: api.deleteDocument, onSettled: () => { setConfirming(null); void refresh(); } });
-  const error = upload.error ?? retry.error ?? remove.error;
+  const { selected, setSelected } = useAssist();
+  const ref = useRef<HTMLDialogElement>(null);
+  const [text, setText] = useState(edit.kind === 'rename' ? edit.doc.name : '');
+  useEffect(() => void ref.current?.showModal(), []);
+  const save = useMutation({
+    mutationFn: async (value: string) => {
+      if (edit.kind === 'rename') return api.updateDocument(edit.doc.id, { name: value });
+      return Promise.all(edit.ids.map((id) => (edit.kind === 'move' ? api.updateDocument(id, { folder: value }) : api.deleteDocument(id))));
+    },
+    onSuccess: () => {
+      if (edit.kind === 'delete') setSelected(selected.filter((id) => !edit.ids.includes(id)));
+      ref.current?.close();
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['documents'] }),
+  });
+  const title = edit.kind === 'rename' ? 'Rename document' : edit.kind === 'move' ? `Move ${plural(edit.ids.length, 'document')}` : `Delete ${plural(edit.ids.length, 'document')} for good?`;
   return (
-    <Panel aria-labelledby="library">
-      <h2 id="library" className="text-xl font-semibold">Your documents</h2>
-      <div className="mt-3 flex flex-wrap items-end gap-3">
-        <label className="flex flex-[1_1_140px] flex-col gap-1.5 font-medium">
-          Language
-          <select className="h-11 rounded-xl border border-line bg-well px-3" value={language} onChange={(e) => setLanguage(e.target.value)}>
-            {Object.entries(LANGUAGES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </label>
-        <input
-          ref={file} type="file" accept=".pdf,.png,.jpg,.jpeg" className="sr-only" tabIndex={-1} aria-label="Document file"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = '';
-            if (f) upload.mutate(f);
-          }}
-        />
-        <Button busy={upload.isPending} onClick={() => file.current?.click()}>{upload.isPending ? 'Uploading' : 'Upload'}</Button>
-      </div>
-      <p className="mt-2 text-sm text-mute">PDF, PNG or JPG, up to 15 MB and 80 pages. Files are sent to Sarvam to be read, so don't upload anything confidential.</p>
-      {error && <div className="mt-3"><ErrorNote error={error} /></div>}
-      <ul className="mt-3">
-        {documents.map((d) => (
-          <li key={d.id} className="border-t border-line py-3">
-            <div className="flex items-start gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold break-words">{d.name}</p>
-                <p className="text-sm text-mute">{d.pageCount && plural(d.pageCount, 'page')}</p>
-              </div>
-              <Pill tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Pill>
-            </div>
-            {d.error && <p className="mt-1 text-sm text-bad">{d.error}</p>}
-            {d.warning && <p className="mt-1 text-sm text-warn">{d.warning}</p>}
-            <div className="flex flex-wrap items-center gap-x-4">
-              {d.status === 'failed' && <button type="button" className="min-h-11 font-semibold text-accent" onClick={() => retry.mutate(d.id)}>Try again</button>}
-              {confirming === d.id ? (
-                <>
-                  <span className="text-sm">Delete for good?</span>
-                  <button type="button" className="min-h-11 font-semibold text-bad" disabled={remove.isPending} onClick={() => remove.mutate(d.id)}>Delete</button>
-                  <button type="button" className="min-h-11 font-semibold text-accent" onClick={() => setConfirming(null)}>Keep</button>
-                </>
-              ) : (
-                <button type="button" aria-label={`Delete ${d.name}`} className="min-h-11 text-sm font-semibold text-mute" onClick={() => setConfirming(d.id)}>Delete</button>
-              )}
-            </div>
-          </li>
-        ))}
-        {!documents.length && <li className="border-t border-line py-4 text-mute">Nothing here yet. Upload notes, a chapter or a photo of a page.</li>}
-      </ul>
-    </Panel>
+    <dialog ref={ref} aria-label={title} onClose={onClose} onClick={(e) => e.target === e.currentTarget && ref.current?.close()} className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-3xl border border-line bg-solid p-5 text-ink backdrop:bg-black/60">
+      <h2 className="text-xl font-semibold">{title}</h2>
+      {edit.kind === 'delete' && <p className="mt-1 text-mute">The file, its text and its search data are removed. This cannot be undone.</p>}
+      {edit.kind === 'move' && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {folders.map((f) => <Button key={f} kind="secondary" busy={save.isPending} onClick={() => save.mutate(f)}>{f}</Button>)}
+          <Button kind="secondary" busy={save.isPending} onClick={() => save.mutate('')}>No folder</Button>
+        </div>
+      )}
+      <form
+        className="mt-4 flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate(text.trim());
+        }}
+      >
+        {edit.kind !== 'delete' && (
+          <label className="flex flex-col gap-1.5 font-medium">
+            {edit.kind === 'rename' ? 'Name' : 'New folder'}
+            <input className={CONTROL} value={text} required maxLength={edit.kind === 'rename' ? 160 : 40} onChange={(e) => setText(e.target.value)} />
+          </label>
+        )}
+        {save.error && <ErrorNote error={save.error} />}
+        <div className="flex gap-2">
+          <Button type="submit" busy={save.isPending}>{edit.kind === 'delete' ? 'Delete' : edit.kind === 'move' ? 'Create and move' : 'Save'}</Button>
+          <Button kind="secondary" onClick={() => ref.current?.close()}>Cancel</Button>
+        </div>
+      </form>
+    </dialog>
   );
 }
 
-const GROUNDING: Record<Answer['grounding'], { label: string; tone: 'ok' | 'warn' }> = {
-  grounded: { label: 'From your documents', tone: 'ok' },
-  partial: { label: 'Partly from your documents', tone: 'warn' },
-  not_found: { label: 'Not found in your documents', tone: 'warn' },
-};
-
-function AnswerView({ answer, onOpen }: { answer: Answer; onOpen: (c: Citation) => void }) {
-  const g = GROUNDING[answer.grounding];
+function Card({ doc, on, onSelect, onOpen, onEdit, onRetry }: { doc: DocumentInfo; on: boolean; onSelect: () => void; onOpen: () => void; onEdit: (e: Edit) => void; onRetry: () => void }) {
+  const s = STATUS[doc.status];
   return (
-    <li className="flex flex-col gap-3">
-      <p className="max-w-[85%] self-end rounded-2xl bg-accent px-4 py-3 font-medium break-words text-on-accent">{answer.question}</p>
-      <div className="flex flex-col items-start gap-2">
-        <Pill tone={g.tone}>{g.label}</Pill>
-        {answer.grounding === 'not_found' ? (
-          <p>Your documents don't answer this, so there is no sourced answer to give.</p>
-        ) : (
-          <p className="text-[17px] leading-relaxed">
-            {answer.parts.map((p, i) => (
-              <span key={i}>
-                {p.text}{' '}
-                <button type="button" aria-label={`Source: ${p.citation.documentName}, page ${p.citation.page}`} className="mr-1 rounded-lg bg-tint px-2 py-0.5 text-sm font-bold text-accent" onClick={() => onOpen(p.citation)}>
-                  {`p. ${p.citation.page}`}
-                </button>{' '}
-              </span>
-            ))}
-          </p>
-        )}
-        {answer.grounding === 'partial' && <p className="text-sm text-mute">Some of the answer had no exact support, so it was left out.</p>}
+    <li className={`doc glass flex min-w-0 flex-col gap-3 p-3.5 ${on ? 'doc-on' : ''}`} draggable onDragStart={(e) => e.dataTransfer.setData('text/doneloop', doc.id)}>
+      <button type="button" aria-label={`Open ${doc.name}`} disabled={doc.status !== 'ready'} onClick={onOpen} className="tilt sheets relative block h-44 w-full text-left">
+        <span aria-hidden="true" className="sheet sheet-3" />
+        <span aria-hidden="true" className="sheet sheet-2" />
+        <span className="sheet sheet-1 overflow-hidden p-3.5 text-[13px] leading-snug whitespace-pre-line">
+          {doc.preview ?? (busy(doc) ? 'Reading this document' : doc.status === 'failed' ? 'This document could not be read' : 'Open to read the text')}
+        </span>
+        {busy(doc) && <span aria-hidden="true" className="scan" />}
+      </button>
+      <div className="flex items-start gap-2.5">
+        <input type="checkbox" className="tick mt-0.5 size-5.5 shrink-0" aria-label={`Select ${doc.name}`} checked={on} disabled={doc.status !== 'ready'} onChange={onSelect} />
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 font-semibold break-words" title={doc.name}>{doc.name}</p>
+          <p className="text-sm text-mute">{[doc.pageCount && plural(doc.pageCount, 'page'), doc.folder].filter(Boolean).join(', ')}</p>
+        </div>
+      </div>
+      {doc.error && <p className="text-sm text-bad">{doc.error}</p>}
+      {doc.warning && <p className="text-sm text-warn">{doc.warning}</p>}
+      <div className="mt-auto flex flex-wrap items-center gap-x-4 border-t border-line pt-1.5 text-[15px]">
+        {doc.status !== 'ready' && <Pill tone={s.tone}>{s.label}</Pill>}
+        {doc.status === 'failed' && <button type="button" className={ACTION} onClick={onRetry}>Try again</button>}
+        <button type="button" aria-label={`Move ${doc.name}`} className={ACTION} onClick={() => onEdit({ kind: 'move', ids: [doc.id] })}>Move</button>
+        <button type="button" aria-label={`Rename ${doc.name}`} className={ACTION} onClick={() => onEdit({ kind: 'rename', doc })}>Rename</button>
+        <button type="button" aria-label={`Delete ${doc.name}`} className="min-h-11 font-semibold text-mute hover:text-bad" onClick={() => onEdit({ kind: 'delete', ids: [doc.id] })}>Delete</button>
       </div>
     </li>
   );
 }
 
-const squash = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
-
-function PageView({ citation, onClose }: { citation: Citation; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const q = useQuery({ queryKey: ['page', citation.documentId, citation.page], queryFn: () => api.page(citation.documentId, citation.page) });
-  useEffect(() => void ref.current?.showModal(), []);
-  // scrollIntoView returns a promise in newer browsers, which React would take for a clean-up function.
-  useEffect(() => void ref.current?.querySelector('mark')?.scrollIntoView({ block: 'center' }), [q.data]);
-  const quote = squash(citation.quote);
+function Folder({ name, count, on, onClick, onDrop }: { name: string; count: number; on: boolean; onClick: () => void; onDrop?: (id: string) => void }) {
+  const [over, setOver] = useState(false);
   return (
-    <dialog ref={ref} aria-label={`${citation.documentName}, page ${citation.page}`} onClose={onClose} onClick={(e) => e.target === e.currentTarget && ref.current?.close()} className="m-auto max-h-[88dvh] w-[min(46rem,calc(100vw-2rem))] overflow-auto rounded-2xl bg-white p-0 text-[#14203a] backdrop:bg-black/60">
-      <div className="sticky top-0 flex items-center justify-between gap-3 border-b border-[#d5deee] bg-white px-5 py-3">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold break-words">{citation.documentName}</h2>
-          <p className="text-sm text-[#4a5872]">Page {citation.page}{q.data && ` of ${q.data.pageCount}`}, text as read by Sarvam</p>
-        </div>
-        <button type="button" aria-label="Close" className="grid size-11 shrink-0 place-items-center rounded-xl border border-[#d5deee]" onClick={() => ref.current?.close()}><Icon name="close" /></button>
-      </div>
-      <div className="flex flex-col gap-3 p-5 sm:p-8">
-        <p className="rounded-lg bg-[#eaf1ff] p-3 text-[15px]"><strong>Quoted:</strong> “{citation.quote}”</p>
-        {q.isPending && <Skeleton />}
-        {q.error && <p className="font-medium">This page is no longer available. The document may have been deleted.</p>}
-        {q.data?.blocks.map((b, i) => {
-          const text = squash(b.text);
-          const hit = text.length > 7 && (text.includes(quote) || quote.includes(text));
-          if (b.kind.includes('title')) return <h3 key={i} className="mt-2 text-xl leading-tight font-bold">{b.text}</h3>;
-          return <p key={i} className="leading-relaxed whitespace-pre-line">{hit ? <mark className="bg-[#cfe0ff] text-inherit">{b.text}</mark> : b.text}</p>;
-        })}
-      </div>
-    </dialog>
+    <button
+      type="button" aria-pressed={on} onClick={onClick}
+      className={`folder min-h-24 min-w-36 shrink-0 p-3 pt-5 text-left ${on ? 'folder-on' : ''} ${over ? 'folder-over' : ''}`}
+      onDragOver={(e) => {
+        if (!onDrop || !e.dataTransfer.types.includes('text/doneloop')) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        setOver(false);
+        const id = e.dataTransfer.getData('text/doneloop');
+        if (!id || !onDrop) return;
+        e.preventDefault();
+        onDrop(id);
+      }}
+    >
+      <span className="block truncate font-semibold">{name}</span>
+      <span className="text-sm text-mute">{plural(count, 'document')}</span>
+    </button>
+  );
+}
+
+/** Below the wide layout there is no side panel, so questions and answers stay on the page. */
+function Questions({ ready }: { ready: number }) {
+  const qc = useQueryClient();
+  const { selected } = useAssist();
+  const answers = useQuery({ queryKey: ['answers'], queryFn: api.answers });
+  const [question, setQuestion] = useState('');
+  const ask = useMutation({
+    mutationFn: (q: string) => api.ask({ question: q, documentIds: selected }),
+    onSuccess: (a) => {
+      qc.setQueryData<Answer[]>(['answers'], (old = []) => [...old, a]);
+      setQuestion('');
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (question.trim().length >= 3) ask.mutate(question.trim());
+  };
+  const scope = selected.length || ready;
+  return (
+    <Panel aria-label="Questions and answers" className="flex flex-col gap-5">
+      {answers.error && <ErrorNote error={answers.error} onRetry={() => void answers.refetch()} />}
+      {answers.data?.length ? (
+        <ul className="flex max-h-[60dvh] flex-col gap-6 overflow-y-auto pr-1" aria-live="polite">
+          {answers.data.map((a) => (
+            <li key={a.id} className="flex flex-col gap-3">
+              <p className="max-w-[85%] self-end rounded-2xl bg-accent px-4 py-3 font-medium break-words text-on-accent">{a.question}</p>
+              <AnswerBody answer={a} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-mute">{ready ? 'Ask something your documents should answer. Then try something they cannot.' : 'Upload a document to start asking.'}</p>
+      )}
+      {ask.error && <ErrorNote error={ask.error} />}
+      <form className="flex flex-wrap gap-2.5" onSubmit={submit}>
+        <input aria-label="Your question" className="h-12 min-w-0 flex-[1_1_200px] rounded-xl border border-line bg-well px-4" maxLength={600} disabled={!ready || ask.isPending} value={question} placeholder={ready ? `Ask ${plural(scope, 'document')}` : 'No document is ready yet'} onChange={(e) => setQuestion(e.target.value)} />
+        <Button type="submit" className="min-h-12" busy={ask.isPending} disabled={!ready || question.trim().length < 3}>{ask.isPending ? 'Checking sources' : 'Ask'}</Button>
+      </form>
+    </Panel>
   );
 }
 
 export function Documents() {
   const qc = useQueryClient();
+  const { selected, setSelected } = useAssist();
   const docs = useQuery({ queryKey: ['documents'], queryFn: api.documents, refetchInterval: (q) => (q.state.data?.some(busy) ? 1500 : false) });
-  const answers = useQuery({ queryKey: ['answers'], queryFn: api.answers });
-  const [question, setQuestion] = useState('');
-  const [open, setOpen] = useState<Citation | null>(null);
-  const end = useRef<HTMLLIElement>(null);
-  const ask = useMutation({
-    mutationFn: (q: string) => api.ask({ question: q, documentIds: [] }),
-    onSuccess: (a) => {
-      qc.setQueryData<Answer[]>(['answers'], (old = []) => [...old, a]);
-      setQuestion('');
-      requestAnimationFrame(() => end.current?.scrollIntoView({ block: 'nearest' }));
+  const refresh = () => qc.invalidateQueries({ queryKey: ['documents'] });
+  const [language, setLanguage] = useState('en-IN');
+  const [folder, setFolder] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<keyof typeof SORTS>('new');
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const [open, setOpen] = useState<DocumentInfo | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const upload = useMutation({
+    mutationFn: async (files: File[]) => {
+      for (const f of files) {
+        const d = await api.upload(f, language);
+        if (folder) await api.updateDocument(d.id, { folder });
+      }
     },
+    onSettled: refresh,
   });
+  const retry = useMutation({ mutationFn: api.retryDocument, onSettled: refresh });
+  const move = useMutation({ mutationFn: (v: { id: string; folder: string }) => api.updateDocument(v.id, { folder: v.folder }), onSettled: refresh });
   if (docs.isPending) return <Skeleton className="h-96" />;
   if (docs.error) return <ErrorNote error={docs.error} onRetry={() => void docs.refetch()} />;
-  const ready = docs.data.filter((d) => d.status === 'ready').length;
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (question.trim().length >= 3) ask.mutate(question.trim());
-  };
+  const all = docs.data;
+  const folders = [...new Set(all.map((d) => d.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  // A folder disappears with its last document.
+  const current = folder && !folders.includes(folder) ? null : folder;
+  const shown = all
+    .filter((d) => (current === null || d.folder === current) && `${d.name} ${d.preview ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()))
+    .sort(SORTS[sort][1]);
+  const ready = all.filter((d) => d.status === 'ready').length;
+  const picked = selected.filter((id) => all.some((d) => d.id === id));
+  const error = upload.error ?? retry.error ?? move.error;
+  const isFile = (e: React.DragEvent) => e.dataTransfer.types.includes('Files');
   return (
-    <>
-      <PageHeader title="Ask your documents">Every answer shows the page it came from, or says it isn't there.</PageHeader>
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
-        <Library documents={docs.data} />
-        <Panel aria-label="Questions and answers" className="flex flex-col gap-5">
-          {answers.error && <ErrorNote error={answers.error} onRetry={() => void answers.refetch()} />}
-          {answers.data?.length ? (
-            <ul className="flex max-h-[60dvh] flex-col gap-6 overflow-y-auto pr-1" aria-live="polite">
-              {answers.data.map((a) => <AnswerView key={a.id} answer={a} onOpen={setOpen} />)}
-              <li ref={end} aria-hidden="true" />
-            </ul>
-          ) : (
-            <p className="text-mute">{ready ? 'Ask something your documents should answer. Then try something they cannot.' : 'Upload a document to start asking.'}</p>
-          )}
-          {ask.error && <ErrorNote error={ask.error} />}
-          <form className="flex flex-wrap gap-2.5" onSubmit={submit}>
-            <input aria-label="Your question" className="h-12 min-w-0 flex-[1_1_200px] rounded-xl border border-line bg-well px-4" maxLength={600} disabled={!ready || ask.isPending} value={question} placeholder={ready ? `Ask ${plural(ready, 'document')}` : 'No document is ready yet'} onChange={(e) => setQuestion(e.target.value)} />
-            <Button type="submit" className="min-h-12" busy={ask.isPending} disabled={!ready || question.trim().length < 3}>{ask.isPending ? 'Checking sources' : 'Ask'}</Button>
-          </form>
+    <div
+      className="flex flex-col gap-5"
+      onDragOver={(e) => {
+        if (!isFile(e)) return;
+        e.preventDefault();
+        setDropping(true);
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDropping(false)}
+      onDrop={(e) => {
+        if (!isFile(e)) return;
+        e.preventDefault();
+        setDropping(false);
+        upload.mutate([...e.dataTransfer.files]);
+      }}
+    >
+      <PageHeader title="Documents">Ask about them, and every answer shows the page it came from, or says it isn't there.</PageHeader>
+      <Panel aria-label="Add and find" className={`flex flex-wrap items-center gap-3 ${dropping ? 'dropping' : ''}`}>
+        <label className="relative min-w-0 flex-[1_1_200px]">
+          <span className="sr-only">Search documents</span>
+          <span className="pointer-events-none absolute top-3 left-3 text-mute"><Icon name="search" /></span>
+          <input type="search" className={`${CONTROL} w-full pl-10`} placeholder="Search names and first lines" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+        <select aria-label="Sort by" className={CONTROL} value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)}>
+          {Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
+        </select>
+        <select aria-label="Language of the document" className={CONTROL} value={language} onChange={(e) => setLanguage(e.target.value)}>
+          {Object.entries(LANGUAGES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <input
+          ref={file} type="file" multiple accept=".pdf,.png,.jpg,.jpeg" className="sr-only" tabIndex={-1} aria-label="Document file"
+          onChange={(e) => {
+            const f = [...(e.target.files ?? [])];
+            e.target.value = '';
+            if (f.length) upload.mutate(f);
+          }}
+        />
+        <Button busy={upload.isPending} onClick={() => file.current?.click()}><Icon name="upload" size={18} />{upload.isPending ? 'Uploading' : 'Upload'}</Button>
+        <p className="w-full text-sm text-mute">{dropping ? 'Drop to upload.' : "Drop files anywhere here. PDF, PNG or JPG, up to 15 MB and 80 pages. Sarvam reads them, so don't upload anything confidential."}</p>
+      </Panel>
+      {error && <ErrorNote error={error} />}
+      {all.length > 0 && (
+        <div role="group" aria-label="Folders" className="flex gap-3 overflow-x-auto px-1 pt-2 pb-3">
+          <Folder name="All documents" count={all.length} on={current === null} onClick={() => setFolder(null)} onDrop={(id) => move.mutate({ id, folder: '' })} />
+          {folders.map((f) => <Folder key={f} name={f} count={all.filter((d) => d.folder === f).length} on={current === f} onClick={() => setFolder(f)} onDrop={(id) => move.mutate({ id, folder: f })} />)}
+        </div>
+      )}
+      {picked.length > 0 && (
+        <div role="status" className="flex flex-wrap items-center gap-x-5 rounded-2xl bg-tint px-4 py-1">
+          <span className="font-semibold">{`${picked.length} selected`}</span>
+          <span className="text-mute">Questions use only these.</span>
+          <button type="button" className={ACTION} onClick={() => setEdit({ kind: 'move', ids: picked })}>Move</button>
+          <button type="button" className="min-h-11 font-semibold text-bad" onClick={() => setEdit({ kind: 'delete', ids: picked })}>Delete</button>
+          <button type="button" className={ACTION} onClick={() => setSelected([])}>Clear</button>
+        </div>
+      )}
+      {shown.length ? (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,230px),1fr))] gap-4">
+          {shown.map((d) => (
+            <Card
+              key={d.id} doc={d} on={picked.includes(d.id)} onOpen={() => setOpen(d)} onEdit={setEdit} onRetry={() => retry.mutate(d.id)}
+              onSelect={() => setSelected(picked.includes(d.id) ? picked.filter((x) => x !== d.id) : [...picked, d.id])}
+            />
+          ))}
+        </ul>
+      ) : (
+        <Panel className="grid place-items-center gap-1 py-12 text-center">
+          <span aria-hidden="true" className="sheets relative mb-4 block h-32 w-28"><span className="sheet sheet-3" /><span className="sheet sheet-2" /><span className="sheet sheet-1" /></span>
+          <h2 className="text-xl font-semibold">{all.length ? 'No document matches' : 'Nothing here yet'}</h2>
+          <p className="text-mute">{all.length ? 'Try another word or folder.' : 'Upload notes, a chapter or a photo of a page.'}</p>
         </Panel>
-      </div>
-      {open && <PageView citation={open} onClose={() => setOpen(null)} />}
-    </>
+      )}
+      <div className="xl:hidden"><Questions ready={ready} /></div>
+      {edit && <EditDialog edit={edit} folders={folders} onClose={() => setEdit(null)} />}
+      {open && <PageView at={{ documentId: open.id, documentName: open.name, page: 1 }} onClose={() => setOpen(null)} />}
+    </div>
   );
 }

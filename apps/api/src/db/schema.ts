@@ -162,6 +162,8 @@ export const documents = pgTable(
     status: text('status').$type<'queued' | 'reading' | 'indexing' | 'ready' | 'failed'>().notNull().default('queued'),
     error: text('error'),
     warning: text('warning'),
+    folder: text('folder').notNull().default(''),
+    preview: text('preview'),
     createdAt: createdAt(),
   },
   (t) => [unique('documents_owner').on(t.userId, t.id), unique('documents_user_sha').on(t.userId, t.sha256)],

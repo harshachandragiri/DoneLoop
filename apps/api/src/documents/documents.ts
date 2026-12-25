@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Param, ParseIntPipe, ParseUUIDPipe, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Ask, LANGUAGES, type Answer, type DocumentInfo, type DocumentPage } from '@doneloop/shared';
+import { Ask, LANGUAGES, type Answer, type DocumentInfo, type DocumentPage, UpdateDocument } from '@doneloop/shared';
 import { and, asc, cosineDistance, desc, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm';
 import type { Request } from 'express';
 import { DB, type Db } from '../db/db.ts';
@@ -15,7 +15,7 @@ import { answerFrom, type Source } from './answer.ts';
 import { countPages, MAX_BYTES, PAGES_PER_JOB, sniff, splitPdf } from './files.ts';
 import { chunk, toPlain, type Page } from './text.ts';
 
-const INFO = { id: documents.id, name: documents.name, sizeBytes: documents.sizeBytes, pageCount: documents.pageCount, status: documents.status, error: documents.error, warning: documents.warning, createdAt: documents.createdAt };
+const INFO = { id: documents.id, name: documents.name, sizeBytes: documents.sizeBytes, pageCount: documents.pageCount, status: documents.status, error: documents.error, warning: documents.warning, folder: documents.folder, preview: documents.preview, createdAt: documents.createdAt };
 const MAX_DOCUMENTS = 25;
 const EMBED_BATCH = 32;
 const CANDIDATES = 20;
@@ -91,6 +91,13 @@ export class DocumentService {
   async remove(userId: string, id: string): Promise<void> {
     const [row] = await this.db.delete(documents).where(this.mine(userId, id)).returning({ id: documents.id });
     if (!row) throw new AppError(404, 'NOT_FOUND', 'That document no longer exists.');
+  }
+
+  async update(userId: string, id: string, change: UpdateDocument): Promise<DocumentInfo> {
+    if (Object.keys(change).length) await this.db.update(documents).set(change).where(this.mine(userId, id));
+    const [row] = await this.db.select(INFO).from(documents).where(this.mine(userId, id));
+    if (!row) throw new AppError(404, 'NOT_FOUND', 'That document no longer exists.');
+    return { ...row, createdAt: row.createdAt.toISOString() };
   }
 
   async page(userId: string, id: string, page: number): Promise<DocumentPage> {
@@ -210,7 +217,7 @@ export class DocumentService {
         for (let i = 0; i < pieces.length; i += 100) {
           await tx.insert(chunks).values(pieces.slice(i, i + 100).map((c, k) => ({ userId, documentId: id, ...c, embedding: vectors[i + k]! })));
         }
-        await tx.update(documents).set({ status: 'ready', error: null, warning: missing.length ? `No text found on page ${missing.slice(0, 10).join(', ')}${missing.length > 10 ? ' and others' : ''}.` : null }).where(this.mine(userId, id));
+        await tx.update(documents).set({ status: 'ready', error: null, preview: pieces[0]!.content.slice(0, 260), warning: missing.length ? `No text found on page ${missing.slice(0, 10).join(', ')}${missing.length > 10 ? ' and others' : ''}.` : null }).where(this.mine(userId, id));
       }));
     });
   }
@@ -253,6 +260,10 @@ export class DocumentController {
   async retry(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string) {
     await this.documents.retry(await this.uid(req), id);
     return {};
+  }
+  @Patch(':id')
+  async update(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    return this.documents.update(await this.uid(req), id, parse(UpdateDocument, body));
   }
   @Delete(':id')
   async remove(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string) {

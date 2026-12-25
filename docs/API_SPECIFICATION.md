@@ -211,3 +211,8 @@ Per user unless stated. Initial values, configurable.
 | Uploads | 20 per hour, 3 concurrent ingestions |
 | Interviews | 1 active |
 | Daily model spend | `USER_DAILY_BUDGET`; reaching it returns `BUDGET_EXCEEDED` |
+
+## As built on 25 December 2026
+
+- `POST /api/v1/assistant` takes a message and the current page, and returns a reply plus an optional preview (`goal`, `plan`, `topics`, `sessions`, `approve` or `move`). It never saves anything. Accepting a preview calls the ordinary endpoints, which check it again.
+- `PATCH /api/v1/documents/:id` changes `name` or `folder`.

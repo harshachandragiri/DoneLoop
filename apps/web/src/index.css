@@ -47,6 +47,12 @@
   --ring: #8DB4FF;
   --ring-opacity: 0.20;
   --shadow: 0 18px 40px rgba(0,0,0,0.35);
+  --shine: rgba(255,255,255,0.16);
+  --lip: rgba(255,255,255,0.34);
+  --under: rgba(0,0,0,0.38);
+  --orb-1: #DCEBFF; --orb-2: #5E97F2; --orb-3: #123A86; --orb-4: #7FE3E6;
+  --sheet: rgba(222,234,255,0.92); --sheet-ink: #14203A;
+  --block-l: 0.40; --block-c: 0.085; --block-ink: #F2F6FF;
 }
 
 :root[data-theme='light'] {
@@ -74,6 +80,12 @@
   --ring: #2A5CB8;
   --ring-opacity: 0.22;
   --shadow: 0 14px 34px rgba(30,60,120,0.16);
+  --shine: rgba(255,255,255,0.75);
+  --lip: rgba(255,255,255,1);
+  --under: rgba(38,78,150,0.20);
+  --orb-1: #FFFFFF; --orb-2: #9CC3FF; --orb-3: #3E78D8; --orb-4: #9FF0E6;
+  --sheet: rgba(255,255,255,0.96); --sheet-ink: #14203A;
+  --block-l: 0.88; --block-c: 0.06; --block-ink: #0D1830;
 }
 
 @layer base {
@@ -115,3 +127,79 @@
 .tick:checked { background: var(--accent); }
 .tick:checked::after { content: ''; width: 6px; height: 11px; margin-top: -3px; border: solid var(--bg, #0a1020); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 @media (forced-colors: active) { .tick { appearance: auto; } }
+
+/* ---- 3D glass. Light comes from the top left everywhere. ---- */
+.orb { display: block; border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 26%, #fff 0 5%, rgba(255,255,255,0.55) 9%, transparent 24%),
+    radial-gradient(circle at 68% 80%, var(--orb-4) 0, transparent 34%),
+    radial-gradient(circle at 38% 34%, var(--orb-1) 0, var(--orb-2) 38%, var(--orb-3) 82%);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.28), inset -4px -6px 14px rgba(0,16,60,0.35), 0 8px 18px -6px var(--under); }
+
+.scene { display: none; }
+.vessel { height: 10rem; }
+.tube { position: relative; display: block; height: 100%; overflow: hidden; border: 1.5px solid var(--line); border-top: 3px solid var(--edge); border-radius: 5px 5px 999px 999px; background: linear-gradient(90deg, var(--shine), transparent 28% 72%, var(--shine)), var(--well); }
+.liquid { position: absolute; inset: auto 0 0; background: var(--proof); }
+.marbles { position: absolute; inset: auto 0 3px; display: flex; flex-direction: column-reverse; align-items: center; gap: 1px; }
+.marble { width: min(78%, 34px); aspect-ratio: 1; animation: drop 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+@keyframes drop { from { transform: translateY(-160px); opacity: 0; } }
+.chip, .prompt { background: var(--well); }
+.chip:hover { border-color: var(--accent); }
+.preview { background: var(--tint); }
+.just-filled { animation: lit 2.2s ease-out; }
+@keyframes lit { 0%, 45% { border-color: var(--accent); box-shadow: 0 0 0 4px var(--tint), 0 0 60px var(--tint), var(--shadow); } }
+.dropping { outline: 3px dashed var(--accent); outline-offset: -8px; }
+
+.sheets { transform-style: preserve-3d; transition: transform 0.18s ease-out; }
+.sheet { position: absolute; inset: 0 14% 0 8%; border-radius: 10px; background: var(--sheet); color: var(--sheet-ink); box-shadow: 0 10px 18px -8px var(--under), inset 0 1px 0 #fff; }
+.sheet-2 { transform: translate3d(9%, 5px, -12px) rotate(3deg); opacity: 0.62; }
+.sheet-3 { transform: translate3d(17%, 11px, -24px) rotate(6deg); opacity: 0.34; }
+.sheet-1::after { content: ''; position: absolute; inset: auto 0 0; height: 45%; border-radius: inherit; background: linear-gradient(transparent, var(--sheet) 85%); }
+.scan { position: absolute; inset: 0 14% auto 8%; height: 3px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 18px 4px var(--accent); animation: scan 1.6s ease-in-out infinite alternate; }
+@keyframes scan { to { transform: translateY(10.6rem); } }
+.doc-on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+
+.folder { position: relative; border: 1px solid var(--line); border-top-color: var(--edge); border-radius: 6px 16px 16px 16px; background: linear-gradient(160deg, var(--shine), transparent 45%), var(--solid); box-shadow: 0 10px 20px -10px var(--under), inset 0 1px 0 var(--lip); transition: transform 0.18s ease-out; }
+.folder::before { content: ''; position: absolute; top: -8px; left: -1px; width: 46%; height: 8px; border: 1px solid var(--edge); border-bottom: 0; border-radius: 7px 10px 0 0; background: var(--solid); }
+.folder-on, .folder-over { border-color: var(--accent); background: linear-gradient(160deg, var(--shine), transparent 45%), linear-gradient(var(--tint), var(--tint)), var(--solid); }
+.folder-over { transform: translateY(-4px) scale(1.03); }
+
+.today { background: var(--tint); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.block3d { color: var(--block-ink); background: linear-gradient(165deg, var(--shine), transparent 55%), oklch(var(--block-l) var(--block-c) var(--h)); box-shadow: inset 0 1px 0 var(--lip), inset 0 -3px 0 var(--under), 0 6px 12px -6px var(--under); transition: transform 0.15s ease-out; }
+.block3d .tick { border-color: currentColor; }
+.block-done { opacity: 0.62; box-shadow: inset 0 2px 5px var(--under); }
+
+@media (min-width: 64rem) {
+  .scene { display: block; position: fixed; inset: 0; z-index: -10; overflow: hidden; pointer-events: none; }
+  .scene .orb { position: absolute; opacity: 0.55; transform: translate(calc(var(--px, 0) * var(--d)), calc(var(--py, 0) * var(--d))); transition: transform 0.5s ease-out; }
+  .float-a { width: 300px; height: 300px; right: 22%; top: -90px; --d: -46px; }
+  .float-b { width: 190px; height: 190px; left: 5%; bottom: 7%; --d: -28px; }
+  .float-c { width: 120px; height: 120px; right: 25%; bottom: 20%; --d: -70px; }
+  .float-d { width: 230px; height: 230px; right: -60px; bottom: 12%; --d: -36px; }
+
+  .glass:not(.sticky, .fixed) { position: relative; }
+  .glass { border-radius: 24px;
+    background: linear-gradient(150deg, var(--shine), transparent 26% 78%, color-mix(in srgb, var(--shine) 45%, transparent)), var(--glass);
+    box-shadow: inset 0 1.5px 0 var(--lip), inset 1.5px 0 0 color-mix(in srgb, var(--lip) 45%, transparent), inset 0 -2px 0 var(--under), inset 0 -22px 34px -26px var(--orb-4), 0 28px 50px -22px var(--under), 0 6px 14px -8px var(--under); }
+  .glass::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.3s; background: radial-gradient(360px circle at var(--x, 50%) var(--y, 0), var(--shine), transparent 70%); }
+  .glass:hover::after { opacity: 0.55; }
+  .rail-on { background: linear-gradient(160deg, var(--shine), transparent 60%), var(--tint); box-shadow: inset 0 1px 0 var(--lip), inset 0 -2px 0 var(--under), 0 8px 16px -8px var(--under); }
+  .block3d:hover, .folder:hover { transform: translateY(-3px); }
+
+  /* The shelf. Each vessel is a round glass tube with a rim, a sheen and a reflection. */
+  .vessels { padding: 10px 14px 0; border-bottom: 12px solid var(--glass); border-image: linear-gradient(90deg, transparent, var(--edge) 12% 88%, transparent) 1; }
+  .vessel { height: 17rem; padding-bottom: 6px; -webkit-box-reflect: below 14px linear-gradient(transparent 90%, rgba(0,0,0,0.25)); transition: transform 0.25s ease-out; }
+  .vessel:hover { transform: translateY(-8px); }
+  .tube { overflow: visible; border: 0; border-radius: 8px 8px 999px 999px;
+    background: linear-gradient(90deg, var(--lip) 0 3%, transparent 9% 14%, var(--shine) 18% 27%, transparent 36% 82%, color-mix(in srgb, var(--orb-2) 40%, transparent) 95%, var(--lip)), color-mix(in srgb, var(--orb-2) 13%, transparent);
+    box-shadow: inset 0 -26px 26px -16px color-mix(in srgb, var(--orb-4) 55%, transparent), inset 0 0 0 1px var(--line), 0 18px 22px -14px var(--under); }
+  .tube::before { content: ''; position: absolute; z-index: 1; top: -9px; left: -5%; width: 110%; height: 18px; border-radius: 50%; border: 2.5px solid var(--lip); background: radial-gradient(ellipse at 50% 80%, var(--shine), var(--under)); }
+  .liquid { inset: auto 4% 4px; border-radius: 0 0 999px 999px; background: linear-gradient(90deg, var(--orb-3), var(--orb-2) 30%, var(--proof) 60%, var(--orb-3)); opacity: 0.9; }
+  .liquid::before { content: ''; position: absolute; top: -6px; left: 0; width: 100%; height: 12px; border-radius: 50%; background: var(--orb-4); }
+  .marbles { bottom: 6px; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass { background: var(--solid); }
+  .scene { display: none; }
+}
+@media (forced-colors: active) { .orb, .sheet, .folder, .block3d { border: 1px solid; } }

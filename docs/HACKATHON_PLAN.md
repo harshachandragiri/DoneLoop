@@ -39,4 +39,6 @@ You finished it, but can you prove it? Upload → cited answer → quiz with con
 | Accounts with passwords | Private guest session per browser | After the hackathon |
 | Langfuse, OpenTelemetry | Model calls recorded in Postgres and shown in the Control Tower | After the hackathon |
 
-Also cut: folders, mind maps, flashcards, email, PDF reports, replay, coding challenges and the proof page. Their pages are left out of the navigation.
+The desktop redesign, assistant panel and document folders were added on 25 December at the owner's request.
+
+Also cut: mind maps, flashcards, email, PDF reports, replay, coding challenges and the proof page. Their pages are left out of the navigation.

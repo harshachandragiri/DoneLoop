@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { sql } from 'drizzle-orm';
 import type { NextFunction, Request, Response } from 'express';
+import { AssistantController, AssistantService } from './assistant/assistant.ts';
 import { CONFIG, ROOT, type Config } from './config.ts';
 import { DB, openDb, type Db } from './db/db.ts';
 import { DocumentController, DocumentService } from './documents/documents.ts';
@@ -32,8 +33,8 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
   const { db, close } = await openDb(config);
 
   @Module({
-    controllers: [HealthController, MeController, SarvamController, GoalController, DocumentController],
-    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService],
+    controllers: [HealthController, MeController, SarvamController, GoalController, DocumentController, AssistantController],
+    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService, AssistantService],
   })
   class AppModule {
     constructor(@Inject(DocumentService) private readonly documents: DocumentService) {}

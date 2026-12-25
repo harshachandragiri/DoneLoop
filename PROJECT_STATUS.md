@@ -8,7 +8,9 @@ Last updated: 2026-12-25
 
 **Also built on 25 December (planned for the 26th):** goal to syllabus, feasibility check with choices, approval, day-by-day schedule, document upload, cited answers in English and Hindi, honest "not found", spending limits, and a simulated Sarvam for free testing.
 
-**Checked:** 50 automated tests; the full journey in Chrome against live Sarvam with a 2-page PDF; phone widths; both themes on the schedule.
+**Added the same day at the owner's request:** desktop redesign with 3D glass, an assistant panel with previews, and a Document Manager with folders.
+
+**Checked:** 58 automated tests; the full journey in Chrome against live Sarvam with a 2-page PDF; phone widths; both themes on the schedule.
 
 **Not verified:** scanned or handwritten documents, long PDFs against live Sarvam, answers in Indian languages other than Hindi, hosted Postgres.
 

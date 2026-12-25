@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- Assistant panel: say what you want, see a preview, and accept or refuse it. It can fill the goal form, change a draft plan and its topics, approve it, mark sessions, move documents and answer from documents. Most changes can be undone.
+- Document Manager: folders, drag and drop, search, sort, rename, move, page viewer, and questions limited to selected documents.
+- New desktop layout with 3D glass, a week board for the schedule, and vessels that hold a marble for finished study.
 - Day 2: goals, syllabus, feasibility, schedule, documents, cited answers and run records.
 - Spending limits: a total budget (`SARVAM_BUDGET_INR`, default 600) and ₹50 a day per visitor.
 - `pnpm dev:offline`: the real app with a simulated Sarvam that fails on purpose.

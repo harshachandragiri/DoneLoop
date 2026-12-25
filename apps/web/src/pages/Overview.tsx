@@ -35,6 +35,7 @@ export function Overview() {
     );
   const missed = goal.sessions.filter((s) => s.day < goal.today && !s.done);
   const today = goal.sessions.filter((s) => s.day === goal.today);
+  const soon = goal.sessions.filter((s) => s.day > goal.today && !s.done).slice(0, 3);
   const next = goal.sessions.find((s) => s.day > goal.today && !s.done);
   const title = (id: string) => goal.topics.find((t) => t.id === id)?.title ?? '';
   return (
@@ -52,8 +53,8 @@ export function Overview() {
           </div>
         </div>
         <div className="min-w-0 flex-[4_1_320px]">
-          <Vessels topics={goal.topics.map((t) => ({ ...t, proven: null }))} />
-          <p className="mt-3 text-sm text-mute">Vessels fill only with proof. Studying alone leaves them empty.</p>
+          <Vessels goal={goal} />
+          <p className="mt-3 text-sm text-mute lg:mt-9">A marble drops in as you finish studying. Liquid rises only when you prove you understand.</p>
         </div>
       </Panel>
       {mark.error && <ErrorNote error={mark.error} />}
@@ -67,6 +68,22 @@ export function Overview() {
           )}
           <Link to="/schedule" className="mt-3 inline-flex min-h-11 items-center font-semibold text-accent">See the whole schedule</Link>
         </Panel>
+        {soon.length > 0 && (
+          <Panel aria-labelledby="soon">
+            <h2 id="soon" className="text-xl font-semibold">Coming up</h2>
+            <ul className="mt-2">
+              {soon.map((s) => (
+                <li key={s.id} className="flex min-h-14 items-center justify-between gap-3 border-t border-line py-2 first:border-0">
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{title(s.topicId)}</span>
+                    <span className="text-sm text-mute">{s.kind === 'learn' ? 'Learn and practise' : 'Quick revision'}, {duration(s.minutes)}</span>
+                  </span>
+                  <span className="text-sm whitespace-nowrap text-mute">{shortDay(s.day)}</span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
         {missed.length > 0 && (
           <Panel aria-labelledby="missed">
             <h2 id="missed" className="text-xl font-semibold">Missed, {duration(missed.reduce((n, s) => n + s.minutes, 0))}</h2>

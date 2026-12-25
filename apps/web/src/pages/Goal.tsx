@@ -1,8 +1,9 @@
 import type { Goal, TopicInput } from '@doneloop/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import type { FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
+import { useAssist } from '../assist.tsx';
 import { duration, localDay, plural, shortDay, WEEKDAYS } from '../format.ts';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
 
@@ -37,41 +38,29 @@ function DailyTime({ value, onChange, id }: { value: number; onChange: (n: numbe
 }
 
 export function GoalForm() {
-  const qc = useQueryClient();
-  const go = useNavigate();
-  const [title, setTitle] = useState('');
-  const [background, setBackground] = useState('');
-  const [dailyMinutes, setDaily] = useState(120);
-  const [studyDays, setDays] = useState([1, 2, 3, 4, 5, 6]);
-  const [deadline, setDeadline] = useState(() => localDay(30));
-  const create = useMutation({
-    mutationFn: api.createGoal,
-    onSuccess: (g) => {
-      qc.setQueryData(['goal'], g);
-      void go('/goal');
-    },
-  });
+  const { form, setForm, filled, build: create } = useAssist();
+  const { title, background, dailyMinutes, studyDays, deadline } = form;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    create.mutate({ title, background, dailyMinutes, studyDays, deadline, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    create.mutate(form);
   };
   return (
-    <Panel aria-label="Set a goal">
+    <Panel key={filled} aria-label="Set a goal" className={filled ? 'just-filled' : ''}>
       <form className="grid gap-5 md:grid-cols-2" onSubmit={submit}>
         <label className="flex flex-col gap-1.5 font-medium md:col-span-2">
           What do you want to be able to do?
-          <input className={`${FIELD} h-13 text-lg`} required minLength={8} maxLength={160} value={title} placeholder="Become a production-ready AI engineer" onChange={(e) => setTitle(e.target.value)} />
+          <input className={`${FIELD} h-13 text-lg`} required minLength={8} maxLength={160} value={title} placeholder="Become a production-ready AI engineer" onChange={(e) => setForm({ title: e.target.value })} />
         </label>
         <label className="flex flex-col gap-1.5 font-medium md:col-span-2">
           What do you already know?
-          <textarea className={`${FIELD} min-h-24 py-3`} maxLength={600} value={background} placeholder="I write Python at work and have used the ChatGPT API once." onChange={(e) => setBackground(e.target.value)} />
+          <textarea className={`${FIELD} min-h-24 py-3`} maxLength={600} value={background} placeholder="I write Python at work and have used the ChatGPT API once." onChange={(e) => setForm({ background: e.target.value })} />
         </label>
-        <DailyTime id="daily" value={dailyMinutes} onChange={setDaily} />
+        <DailyTime id="daily" value={dailyMinutes} onChange={(n) => setForm({ dailyMinutes: n })} />
         <label className="flex flex-col gap-1.5 font-medium">
           Deadline
-          <input type="date" className={`${FIELD} h-12`} required min={localDay(1)} value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+          <input type="date" className={`${FIELD} h-12`} required min={localDay(1)} value={deadline} onChange={(e) => setForm({ deadline: e.target.value })} />
         </label>
-        <div className="md:col-span-2"><Days value={studyDays} onChange={setDays} /></div>
+        <div className="md:col-span-2"><Days value={studyDays} onChange={(d) => setForm({ studyDays: d })} /></div>
         {create.error && <div className="md:col-span-2"><ErrorNote error={create.error} /></div>}
         <div className="flex flex-wrap items-center gap-3 md:col-span-2">
           <Button type="submit" busy={create.isPending} disabled={!studyDays.length}>{create.isPending ? 'Building your plan' : 'Build my plan'}</Button>
@@ -123,7 +112,9 @@ export function GoalPage() {
   const update = useMutation({ mutationFn: (v: { id: string; dailyMinutes?: number; deadline?: string }) => api.updateGoal(v.id, { dailyMinutes: v.dailyMinutes, deadline: v.deadline }), onSuccess });
   const topics = useMutation({ mutationFn: (v: { id: string; topics: TopicInput[] }) => api.saveTopics(v.id, v.topics), onSuccess });
   const approve = useMutation({ mutationFn: api.approveGoal, onSuccess: (g) => { onSuccess(g); void go('/schedule'); } });
-  const [again, setAgain] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const again = params.has('new');
+  const setAgain = (on: boolean) => setParams(on ? { new: '1' } : {});
   if (q.isPending) return <Skeleton className="h-96" />;
   if (q.error) return <ErrorNote error={q.error} onRetry={() => void q.refetch()} />;
   const goal = q.data;

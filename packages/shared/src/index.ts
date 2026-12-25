@@ -97,9 +97,15 @@ export const DocumentInfo = z.object({
   status: z.enum(['queued', 'reading', 'indexing', 'ready', 'failed']),
   error: z.string().nullable(),
   warning: z.string().nullable(),
+  folder: z.string(),
+  /** The first words of the document, for its card. */
+  preview: z.string().nullable(),
   createdAt: z.string(),
 });
 export type DocumentInfo = z.infer<typeof DocumentInfo>;
+const Folder = z.string().trim().max(40, 'Use a shorter folder name');
+export const UpdateDocument = z.strictObject({ name: z.string().trim().min(1).max(160).optional(), folder: Folder.optional() });
+export type UpdateDocument = z.infer<typeof UpdateDocument>;
 export const DocumentList = z.object({ items: z.array(DocumentInfo) });
 
 export const Ask = z.strictObject({ question: z.string().trim().min(3).max(600), documentIds: z.array(z.uuid()).max(50) });
@@ -122,3 +128,40 @@ export const LANGUAGES = {
   'en-IN': 'English', 'hi-IN': 'Hindi', 'te-IN': 'Telugu', 'ta-IN': 'Tamil', 'kn-IN': 'Kannada', 'ml-IN': 'Malayalam',
   'mr-IN': 'Marathi', 'bn-IN': 'Bengali', 'gu-IN': 'Gujarati', 'pa-IN': 'Punjabi',
 } as const;
+
+/** What the goal form holds. The assistant can fill it, and so can the learner. */
+export const GoalDraft = CreateGoal.omit({ timezone: true });
+export type GoalDraft = z.infer<typeof GoalDraft>;
+
+export const AskAssistant = z.strictObject({
+  message: z.string().trim().min(1).max(600),
+  page: z.string().max(40),
+  timezone: z.string().max(60),
+  history: z.array(z.strictObject({ from: z.enum(['you', 'assistant']), text: z.string().max(1200) })).max(8),
+  /** The goal form as it stands, so "make it 3 hours" changes the right thing. */
+  form: GoalDraft.partial().nullable(),
+  selected: z.array(z.uuid()).max(50),
+});
+export type AskAssistant = z.infer<typeof AskAssistant>;
+
+export const PreviewRow = z.object({ label: z.string(), from: z.string().nullable(), to: z.string(), assumed: z.boolean() });
+export type PreviewRow = z.infer<typeof PreviewRow>;
+const shown = { title: z.string(), rows: z.array(PreviewRow), note: z.string().nullable() };
+/** Nothing here has happened yet. The learner accepts it, and the ordinary endpoints then check and save it. */
+export const Proposal = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('goal'), form: GoalDraft, ...shown }),
+  z.object({ kind: z.literal('plan'), goalId: z.string(), change: UpdateGoal, ...shown }),
+  z.object({ kind: z.literal('topics'), goalId: z.string(), topics: z.array(TopicInput), ...shown }),
+  z.object({ kind: z.literal('sessions'), ids: z.array(z.string()), done: z.boolean(), ...shown }),
+  z.object({ kind: z.literal('approve'), goalId: z.string(), ...shown }),
+  z.object({ kind: z.literal('move'), documentIds: z.array(z.string()), folder: z.string(), ...shown }),
+]);
+export type Proposal = z.infer<typeof Proposal>;
+export const AssistantReply = z.object({
+  reply: z.string(),
+  proposal: Proposal.nullable(),
+  /** A question to answer from the learner's documents. */
+  question: z.string().nullable(),
+  links: z.array(z.object({ to: z.string(), label: z.string() })),
+});
+export type AssistantReply = z.infer<typeof AssistantReply>;

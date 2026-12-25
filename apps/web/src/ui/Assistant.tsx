@@ -1,0 +1,142 @@
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation } from 'react-router';
+import { api } from '../api.ts';
+import { useAssist, type Message } from '../assist.tsx';
+import { plural } from '../format.ts';
+import { AnswerBody } from './Answer.tsx';
+import { Button, Icon } from './kit.tsx';
+
+const WHERE: Record<string, [string, string]> = { goal: ['/', 'Go to the form'], plan: ['/goal', 'See the plan'], topics: ['/goal', 'See the topics'], sessions: ['/schedule', 'See the schedule'], approve: ['/schedule', 'See the schedule'], move: ['/documents', 'See the documents'] };
+
+function Preview({ m }: { m: Message }) {
+  const { accept, dismiss, undo } = useAssist();
+  const p = m.proposal!;
+  const live = m.state === 'open' || m.state === 'saving';
+  const [to, label] = WHERE[p.kind]!;
+  return (
+    <section aria-label={`Preview: ${p.title}`} className={`preview w-full rounded-2xl border p-4 ${live ? 'border-accent' : 'border-line opacity-85'}`}>
+      <h3 className="flex items-center justify-between gap-2 font-semibold">
+        {p.title}
+        <span className="text-sm font-medium text-mute">{{ open: 'Preview', saving: 'Saving', done: 'Done', undone: 'Undone', dismissed: 'Not used' }[m.state!]}</span>
+      </h3>
+      <dl className="mt-2 max-h-72 overflow-y-auto">
+        {p.rows.map((r, i) => (
+          <div key={i} className="border-t border-line py-2 first:border-0">
+            <dt className="text-sm text-mute">{r.label}{r.assumed && ', my suggestion'}</dt>
+            <dd className="font-medium break-words">
+              {r.from && <><del className="mr-2 font-normal text-mute">{r.from}</del><span className="sr-only">changes to </span></>}
+              {r.to}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {p.note && <p className="mt-1 text-sm text-mute">{p.note}</p>}
+      {live && (
+        <>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button busy={m.state === 'saving'} onClick={() => void accept(m)}>{p.kind === 'goal' ? 'Yes, fill it in' : 'Yes, do it'}</Button>
+            {p.kind === 'goal' && <Button kind="secondary" disabled={m.state === 'saving'} onClick={() => void accept(m, true)}>Fill and build</Button>}
+            <Button kind="secondary" disabled={m.state === 'saving'} onClick={() => dismiss(m)}>No</Button>
+          </div>
+          <p className="mt-2 text-sm text-mute">Nothing changes until you say yes.</p>
+        </>
+      )}
+      {m.state === 'done' && (
+        <div className="mt-2 flex flex-wrap gap-x-5">
+          <Link to={to} className="inline-flex min-h-11 items-center font-semibold text-accent">{label}</Link>
+          {m.undo && <button type="button" className="min-h-11 font-semibold text-accent" onClick={() => void undo(m)}>Undo</button>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Suggestions depend on what the learner can do right now. */
+function useIdeas(): string[] {
+  const { pathname } = useLocation();
+  const goal = useQuery({ queryKey: ['goal'], queryFn: api.goal }).data;
+  const documents = useQuery({ queryKey: ['documents'], queryFn: api.documents, enabled: pathname === '/documents' }).data;
+  if (pathname === '/documents') return documents?.length ? ['What are the main ideas here?', 'Put these in a folder called Notes'] : ['Which files can I upload?'];
+  if (!goal) return ['I want to learn SQL in 6 weeks, 1 hour on weekdays', 'Become a data analyst by March, I know Excel'];
+  if (goal.status === 'draft') return ['Make it 3 hours a day', 'Remove the last topic', 'Approve the plan'];
+  const open = goal.sessions.some((s) => s.day === goal.today && !s.done);
+  return [...(open ? ["I finished today's first session"] : []), 'Show my schedule', 'Start a new goal: learn Python in 4 weeks'];
+}
+
+export function Assistant({ autoFocus = false }: { autoFocus?: boolean }) {
+  const { messages, busy, send, clear, selected, setSelected } = useAssist();
+  const ideas = useIdeas();
+  const [text, setText] = useState('');
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (messages.length) end.current?.parentElement?.scrollTo({ top: end.current.offsetTop });
+  }, [messages, busy]);
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault();
+    const t = text.trim();
+    if (!t || busy) return;
+    setText('');
+    void send(t);
+  };
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex min-h-11 items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2.5 text-lg font-semibold"><span className="orb size-6" aria-hidden="true" />Assistant</h2>
+        {messages.length > 0 && <button type="button" className="min-h-11 text-sm font-semibold text-mute hover:text-ink" onClick={clear}>Clear</button>}
+      </div>
+      <div className="relative -mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1 py-3" role="log" aria-label="Conversation">
+        {!messages.length && (
+          <div className="my-auto flex flex-col gap-3 py-4">
+            <span className="orb mx-auto mb-2 size-24" aria-hidden="true" />
+            <p className="text-center text-xl leading-snug font-semibold text-balance">Say it, and I'll fill it in</p>
+            <p className="text-center text-mute">You see a preview first. English, Hindi or a mix all work.</p>
+            <div className="mt-1 flex flex-col gap-2">
+              {ideas.map((i) => (
+                <button key={i} type="button" className="chip min-h-11 rounded-xl border border-line px-3.5 py-2 text-left text-[15px] font-medium" onClick={() => void send(i)}>{i}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        {messages.map((m) =>
+          m.from === 'you' ? (
+            <p key={m.id} className="max-w-[88%] self-end rounded-2xl rounded-br-md bg-accent px-3.5 py-2.5 font-medium break-words text-on-accent">{m.text}</p>
+          ) : (
+            <div key={m.id} className="flex flex-col items-start gap-2.5">
+              {m.answer ? <AnswerBody answer={m.answer} /> : <p className={m.failed ? 'rounded-xl bg-bad-tint p-3 text-bad' : ''}>{m.text}</p>}
+              {m.proposal && <Preview m={m} />}
+              {!m.proposal && m.links && m.links.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {m.links.map((l) => <Link key={l.to} to={l.to} className="chip inline-flex min-h-11 items-center rounded-xl border border-line px-3.5 font-semibold text-accent">{`Open ${l.label}`}</Link>)}
+                </div>
+              )}
+            </div>
+          ),
+        )}
+        {busy && <p role="status" className="flex items-center gap-2.5 text-mute"><span className="orb size-5 animate-pulse" aria-hidden="true" />{busy}</p>}
+        <div ref={end} />
+      </div>
+      {selected.length > 0 && (
+        <p className="flex items-center justify-between gap-2 pt-2 text-sm text-mute">
+          {`Asking about ${plural(selected.length, 'selected document')}`}
+          <button type="button" className="min-h-9 font-semibold text-accent" onClick={() => setSelected([])}>Use all</button>
+        </p>
+      )}
+      <form onSubmit={submit} className="prompt mt-2 flex items-end gap-2 rounded-2xl border border-line p-1.5 pl-4 focus-within:border-accent">
+        <textarea
+          aria-label="Message the assistant" rows={1} maxLength={600} value={text} autoFocus={autoFocus}
+          placeholder="What do you want to do?"
+          className="field-sizing-content max-h-36 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 outline-none"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+        />
+        <button type="submit" aria-label="Send" disabled={!text.trim() || Boolean(busy)} className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-on-accent disabled:opacity-50"><Icon name="send" /></button>
+      </form>
+    </div>
+  );
+}

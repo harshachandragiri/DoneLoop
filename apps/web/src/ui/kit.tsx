@@ -13,6 +13,10 @@ const PATHS = {
   sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
   moon: 'M20 14A8 8 0 0110 4a8 8 0 1010 10z',
   menu: 'M4 7h16M4 12h16M4 17h16',
+  send: 'M12 19V5M5 12l7-7 7 7',
+  folder: 'M3 6h6l2 2h10v11H3z',
+  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5',
+  upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   close: 'M6 6l12 12M18 6L6 18',
 } as const;
 export type IconName = keyof typeof PATHS;

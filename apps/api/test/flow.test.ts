@@ -1,11 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
-import type { Answer, DocumentInfo, Goal } from '@doneloop/shared';
+import type { Answer, AssistantReply, DocumentInfo, Goal } from '@doneloop/shared';
 import { sql } from 'drizzle-orm';
 import { PDFDocument } from 'pdf-lib';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { DB, type Db } from '../src/db/db.ts';
+import { dailyTime } from '../src/assistant/understand.ts';
 import { SENTENCE, simulator } from './simulator.ts';
 
 const config = { ...loadConfig(), SARVAM_API_KEY: 'test-key' };
@@ -20,7 +21,7 @@ beforeAll(async () => {
 });
 afterAll(() => app.close());
 beforeEach(() => {
-  Object.assign(sim, { embeddingsDown: false, thinkingFails: false, chatDown: false, hasty: false, stuck: 0 });
+  Object.assign(sim, { embeddingsDown: false, thinkingFails: false, chatDown: false, hasty: false, stuck: 0, intent: null });
   sim.answer = { evidence: [], answerable: true, sentences: [{ text: 'It protects sentences.', source: 1, quote: SENTENCE }] };
 });
 
@@ -189,4 +190,61 @@ it('takes a second look before saying an answer is not there', async () => {
   // A second look still cannot invent support.
   sim.answer = { evidence: [], answerable: true, sentences: [{ text: 'Made up.', source: 1, quote: 'words that are nowhere in the source' }] };
   expect((await ask()).body.grounding).toBe('not_found');
+});
+
+describe('assistant', () => {
+  it.each([['1.5 hours on weekdays', 90], ['2h daily', 120], ['1 hour 30 min', 90], ['रोज 2 घंटे', 120], ['in 6 weeks', null]])('reads the time in "%s"', (text, minutes) => expect(dailyTime(text)).toBe(minutes));
+
+  const ask = (a: Call, message: string, more = {}) =>
+    a<AssistantReply>('POST', '/assistant', { message, page: '/', timezone: 'Asia/Kolkata', history: [], form: null, selected: [], ...more }).then((r) => r.body);
+
+  it('fills the goal form, marks what it assumed, and saves nothing', async () => {
+    const a = await learner();
+    sim.intent = { action: 'fill_goal', title: 'Learn SQL for analytics', daily_minutes: 100, deadline_in_days: 42 };
+    const p = (await ask(a, 'x')).proposal;
+    if (p?.kind !== 'goal') throw new Error('Expected a goal');
+    expect(p.form).toMatchObject({ title: 'Learn SQL for analytics', dailyMinutes: 90, studyDays: [1, 2, 3, 4, 5, 6] });
+    expect(p.rows.filter((r) => r.assumed).map((r) => r.label)).toEqual(['You already know', 'Study days']);
+    expect((await a<{ goal: null }>('GET', '/goal')).body.goal).toBeNull();
+    // A follow-up keeps what is already on the form.
+    sim.intent = { action: 'fill_goal', study_days: [6, 0, 9] };
+    const q = (await ask(a, 'x', { form: p.form })).proposal;
+    expect(q?.kind === 'goal' && q.form).toEqual({ ...p.form, studyDays: [0, 6] });
+  });
+
+  it('previews plan and topic changes that the ordinary endpoints accept', async () => {
+    const a = await learner();
+    const g = (await a<Goal>('POST', '/goals', newGoal(inDays(60)))).body;
+    sim.intent = { action: 'change_plan', daily_minutes: 9999 };
+    const p = (await ask(a, 'x')).proposal;
+    if (p?.kind !== 'plan') throw new Error('Expected a plan change');
+    expect(p.change).toEqual({ dailyMinutes: 480 });
+    expect((await a<Goal>('PATCH', `/goals/${g.id}`, p.change)).body.dailyMinutes).toBe(480);
+    sim.intent = { action: 'change_topics', topics: [{ number: 2, hours: 0, remove: true }, { number: 99, hours: 1, remove: true }], new_topics: [{ title: 'Testing', objective: '', hours: 0 }] };
+    const t = (await ask(a, 'x')).proposal;
+    if (t?.kind !== 'topics') throw new Error('Expected topics');
+    expect(t.topics).toHaveLength(8);
+    expect((await a<Goal>('PUT', `/goals/${g.id}/topics`, { topics: t.topics })).body.topics.at(-1)!.title).toBe('Testing');
+    sim.intent = { action: 'approve_plan', reply: 'Your plan is approved.' };
+    const v = await ask(a, 'x');
+    expect(v.proposal?.kind).toBe('approve');
+    expect(v.reply).not.toContain('approved');
+    expect((await a<{ goal: Goal }>('GET', '/goal')).body.goal.status).toBe('draft');
+  });
+
+  it('moves documents into folders and never reaches another learner', async () => {
+    const a = await learner();
+    const id = await ready(a);
+    sim.intent = { action: 'move_documents', documents: [1, 7], folder: 'Biology' };
+    const p = (await ask(a, 'x')).proposal;
+    if (p?.kind !== 'move') throw new Error('Expected a move');
+    expect(p.documentIds).toEqual([id]);
+    const b = await learner();
+    expect((await ask(b, 'x')).proposal).toBeNull();
+    expect((await b('PATCH', `/documents/${id}`, { folder: 'Mine' })).status).toBe(404);
+    expect((await a<DocumentInfo>('PATCH', `/documents/${id}`, { folder: p.folder, name: 'Cells' })).body).toMatchObject({ folder: 'Biology', name: 'Cells', preview: SENTENCE });
+    sim.intent = { action: 'ask_documents' };
+    expect((await ask(a, 'What does overlap do?')).question).toBe('What does overlap do?');
+    expect((await ask(b, 'x')).question).toBeNull();
+  });
 });

@@ -10,6 +10,7 @@ import { GoalPage } from './pages/Goal.tsx';
 import { NotFound, Planned } from './pages/Planned.tsx';
 import { Schedule } from './pages/Schedule.tsx';
 import { Settings } from './pages/Settings.tsx';
+import { AssistProvider } from './assist.tsx';
 import { Shell } from './ui/Shell.tsx';
 
 const client = new QueryClient({
@@ -41,7 +42,7 @@ root.render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <BrowserRouter>
-        <App />
+        <AssistProvider><App /></AssistProvider>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

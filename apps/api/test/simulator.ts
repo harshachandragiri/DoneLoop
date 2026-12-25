@@ -5,7 +5,26 @@ const chat = (content: string, finish_reason = 'stop') => json({ choices: [{ fin
 /** Copied from a real failure on 25 December 2026. */
 export const STUCK = `{"evidence": ${'\n  '.repeat(600)}`;
 
+const NOTHING = { action: 'none', reply: 'Simulated reply.', title: null, background: null, daily_minutes: null, study_days: null, deadline: null, deadline_in_days: null, topics: [], new_topics: [], sessions: [], done: true, documents: [], folder: null, page: null };
+/** Just enough understanding to click through the app offline. */
+function guess(m: string): object {
+  const hours = Number(/(\d+(?:\.\d+)?)\s*h/i.exec(m)?.[1] ?? 0);
+  const weeks = Number(/(\d+)\s*week/i.exec(m)?.[1] ?? 0);
+  const plan = { daily_minutes: hours ? hours * 60 : null, deadline_in_days: weeks ? weeks * 7 : null, study_days: /weekday/i.test(m) ? [1, 2, 3, 4, 5] : null };
+  const folder = /(?:to|in|into) (?:the )?(\w+)(?: folder)?$/i.exec(m)?.[1];
+  if (/\?$/.test(m)) return { action: 'ask_documents' };
+  if (/move|put/i.test(m) && folder) return { action: 'move_documents', folder, documents: [1] };
+  if (/approve/i.test(m)) return { action: 'approve_plan' };
+  if (/done|finished/i.test(m)) return { action: 'mark_sessions', sessions: [1] };
+  if (/remove/i.test(m)) return { action: 'change_topics', topics: [{ number: 8, hours: 0, remove: true }] };
+  if (/learn|become/i.test(m)) return { action: 'fill_goal', title: m.replace(/^i want to /i, '').split(/ in | by |,/)[0], ...plan };
+  if (hours || weeks) return { action: 'change_plan', ...plan };
+  if (/schedule/i.test(m)) return { action: 'open_page', page: 'schedule', reply: 'Here is your schedule.' };
+  return {};
+}
+
 export interface Simulator {
+  intent: object | null;
   answer: unknown;
   embeddingsDown: boolean;
   thinkingFails: boolean;
@@ -20,6 +39,7 @@ export interface Simulator {
 }
 export function simulator(): Simulator {
   const sim: Simulator = {
+    intent: null,
     answer: undefined,
     embeddingsDown: false,
     thinkingFails: false,
@@ -46,6 +66,7 @@ export function simulator(): Simulator {
         return chat(STUCK, 'length');
       }
       if (sim.flaky && body.response_format && ++sim.enforced % 2) return chat(STUCK, 'length');
+      if (name === 'intent') return chat(JSON.stringify({ ...NOTHING, ...(sim.intent ?? guess(body.messages.at(-1)!.content)) }));
       if (name === 'syllabus') return chat(JSON.stringify({ topics: Array.from({ length: 8 }, (_, i) => ({ number: i + 1, title: `Topic ${i + 1}`, objective: 'Build something', minutes: 120, requires: i ? [i] : [] })) }));
       if (sim.hasty && body.reasoning_effort === 'none') return chat(JSON.stringify({ evidence: [], answerable: false, sentences: [] }));
       if (sim.answer) return chat(JSON.stringify(sim.answer));

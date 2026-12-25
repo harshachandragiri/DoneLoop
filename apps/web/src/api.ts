@@ -1,4 +1,4 @@
-import { Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
+import { AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
 import { z, type ZodType } from 'zod';
 
 export class ApiError extends Error {
@@ -50,6 +50,8 @@ export const api = {
   retryDocument: (id: string) => call(Empty, 'POST', `/documents/${id}/retry`),
   deleteDocument: (id: string) => call(Empty, 'DELETE', `/documents/${id}`),
   page: (id: string, page: number) => call(DocumentPage, 'GET', `/documents/${id}/pages/${page}`),
+  updateDocument: (id: string, body: UpdateDocument) => call(DocumentInfo, 'PATCH', `/documents/${id}`, body),
+  assistant: (body: AskAssistant) => call(AssistantReply, 'POST', '/assistant', body),
   answers: async () => (await call(AnswerList, 'GET', '/documents/answers')).items,
   ask: (body: Ask) => call(Answer, 'POST', '/documents/answers', body),
   me: () => call(Me, 'GET', '/me'),
