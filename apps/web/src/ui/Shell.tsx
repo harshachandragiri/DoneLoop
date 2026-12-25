@@ -156,7 +156,7 @@ export function Shell() {
     // A page that was asked for must not stay hidden behind the chat.
     setFull(false);
     window.scrollTo(0, 0);
-    document.title = `${NAV.find((n) => n.to === pathname)?.label ?? (pathname === '/practice-test' ? 'Practice test' : pathname === '/plan' ? 'Plan' : pathname === '/stop' ? 'Stop reminders' : pathname === '/sample' ? 'Sample learner' : 'Page not found')} | DoneLoop`;
+    document.title = `${NAV.find((n) => n.to === pathname)?.label ?? (pathname === '/practice-test' ? 'Practice test' : pathname === '/plan' ? 'Plan' : pathname === '/stop' ? 'Stop reminders' : pathname === '/sample' ? 'Sample learner' : pathname.startsWith('/prove/') ? 'Prove it' : pathname.startsWith('/review/') ? 'Review' : 'Page not found')} | DoneLoop`;
   }, [pathname, setChat, setFull]);
 
   return (

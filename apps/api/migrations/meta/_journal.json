@@ -71,6 +71,13 @@
       "when": 1798205288616,
       "tag": "0009_lonely_moira_mactaggert",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798206318857,
+      "tag": "0010_sturdy_ultimates",
+      "breakpoints": true
     }
   ]
 }

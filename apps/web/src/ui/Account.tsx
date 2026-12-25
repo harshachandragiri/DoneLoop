@@ -36,9 +36,9 @@ export function AccountMenu() {
   const menu = useRef<HTMLDivElement>(null);
   return (
     <>
-      <button type="button" popoverTarget="account-menu" aria-label={`Account, ${me?.displayName ?? ''}`} className="rail flex min-h-15 flex-col items-center justify-center gap-1 rounded-2xl text-[13px] leading-tight font-semibold">
-        <span className="grid size-7 place-items-center rounded-full border border-current uppercase">{(me?.displayName ?? '?').slice(0, 1)}</span>
-        Account
+      <button type="button" popoverTarget="account-menu" className="rail flex min-h-15 flex-col items-center justify-center gap-1 rounded-2xl text-[13px] leading-tight font-semibold">
+        <span aria-hidden="true" className="grid size-7 place-items-center rounded-full border border-current uppercase">{(me?.displayName ?? '?').slice(0, 1)}</span>
+        <span>Account<span className="sr-only">{`, ${me?.displayName ?? ''}`}</span></span>
       </button>
       <div ref={menu} id="account-menu" popover="auto" className="fixed inset-auto bottom-4 left-[100px] m-0 w-72 rounded-2xl border border-line bg-solid p-2 pt-3 text-ink shadow-2xl"><Choices onPick={() => menu.current?.hidePopover()} /></div>
     </>

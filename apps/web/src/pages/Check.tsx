@@ -1,17 +1,25 @@
 import { type Check, type Explain, type Gap, type Goal, type Language, LANGUAGES, type QuizAnswers, resources, SURE, type Topic } from '@doneloop/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Concepts } from '../ui/Learning.tsx';
 import { api } from '../api.ts';
 import { duration, shortDay } from '../format.ts';
 import { speak } from '../speech.ts';
-import { progress } from '../study.ts';
+import { progress, slugOf } from '../study.ts';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
 import { ReadIn, useTranslated } from '../ui/ReadIn.tsx';
 import { ReplanPreview } from '../ui/Replan.tsx';
 import { Num } from '../ui/SessionRow.tsx';
+import { HumanReview, Teaching } from '../ui/Talked.tsx';
 import { Mic, ReadAloud } from '../ui/Voice.tsx';
+
+// The board is large, so it loads only for someone who wants to draw.
+const Board = lazy(() => {
+  Object.assign(window, { EXCALIDRAW_ASSET_PATH: '/board/' });
+  return import('../ui/Board.tsx');
+});
 
 const FIELD = 'w-full rounded-xl border border-line bg-well px-4 text-ink';
 const KIND: Record<Gap['kind'], [string, 'bad' | 'warn' | 'accent']> = { sure_wrong: ['Certain, but wrong', 'bad'], wrong: ['Wrong', 'warn'], missing: ['Not explained', 'warn'], unclear: ['Unclear', 'accent'], guess: ['Lucky guess', 'accent'] };
@@ -59,7 +67,7 @@ function Topics({ goal }: { goal: Goal }) {
                     <p className="text-sm text-mute">{t.planned ? `${duration(t.done)} of ${duration(t.planned)} studied` : 'No study time left in the plan'}</p>
                   </div>
                   {s && <Pill tone={s.tone}>{s.label}</Pill>}
-                  <Link to={`/prove?topic=${t.id}`} aria-label={`${t.passed ? 'See' : 'Check'} ${t.title}`} className="ml-auto inline-flex min-h-11 items-center rounded-xl border border-line bg-well px-4 font-semibold">{t.passed ? 'See' : 'Check'}</Link>
+                  <Link to={`/prove/${slugOf(goal, t.id)}`} aria-label={`${t.passed ? 'See' : 'Check'} ${t.title}`} className="ml-auto inline-flex min-h-11 items-center rounded-xl border border-line bg-well px-4 font-semibold">{t.passed ? 'See' : 'Check'}</Link>
                 </li>
               );
             })}
@@ -70,8 +78,9 @@ function Topics({ goal }: { goal: Goal }) {
           <h2 className="mt-5 font-semibold">How a check works</h2>
           <ol className="mt-1 list-decimal pl-5 text-[15px] text-mute">
             <li className="py-1">Up to five questions. For each, you say how sure you are.</li>
-            <li className="py-1">You explain the topic to an AI student, by voice or typing. It asks one question back.</li>
-            <li className="py-1">You see what you proved and what to prepare. Each half counts the same.</li>
+            <li className="py-1">You explain the topic to an AI student, by voice or typing. It may get something wrong, so put it right.</li>
+            <li className="py-1">You use the topic in one real situation. You can draw if it helps.</li>
+            <li className="py-1">You see what you proved and what to prepare. The quiz and the explaining count half each.</li>
           </ol>
           <p className="mt-3 text-[15px] text-mute">Already know a topic? Prove it now and free its study time.</p>
         </Panel>
@@ -138,12 +147,24 @@ export function Quiz<T>({ check, submit, onSaved, label = 'Finish the quiz' }: {
 function TalkBack({ check, topic, onSaved }: { check: Check; topic: Topic; onSaved: (c: Check) => void }) {
   const [text, setText] = useState('');
   const [spoken, setSpoken] = useState(false);
-  const again = check.turns.length > 0;
+  const again = check.asks !== 'explain';
+  const [drawing, setDrawing] = useState(false);
+  const board = useRef<ExcalidrawImperativeAPI | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const before = useRef(check.asks);
+  useEffect(() => {
+    if (before.current !== check.asks) heading.current?.focus();
+    before.current = check.asks;
+  }, [check.asks]);
   const send = useMutation({
-    mutationFn: () => api.talk(check.id, { text: text.trim(), spoken }),
+    mutationFn: async () => {
+      const drawn = drawing && board.current ? await (await import('../ui/Board.tsx')).snapshot(board.current) : undefined;
+      return api.talk(check.id, { text: text.trim(), spoken, ...(drawn && { drawing: drawn }) });
+    },
     onSuccess: (c) => {
       onSaved(c);
       setText('');
+      setSpoken(false);
       // Someone who spoke hears the question. Someone who typed reads it.
       const back = c.turns.at(-1);
       if (spoken && c.status === 'talk' && back?.from === 'student') speak(back.text).catch(() => {});
@@ -152,14 +173,16 @@ function TalkBack({ check, topic, onSaved }: { check: Check; topic: Topic; onSav
   return (
     <Panel aria-label="Explain it back" className="max-w-[860px]">
       <p className="text-sm text-mute">Quiz finished. You see the answers at the end.</p>
-      <h2 className="mt-1 text-[21px] leading-snug font-semibold">{again ? 'Your student has a question' : `Explain ${topic.title} to a student who has never heard of it`}</h2>
+      <h2 ref={heading} tabIndex={-1} className="mt-1 text-[21px] leading-snug font-semibold outline-none">{check.asks === 'apply' ? 'Now use it in a real situation' : again ? 'Your student answers back' : `Explain ${topic.title} to a student who has never heard of it`}</h2>
       {!again && <p className="mt-1 text-mute">Say what it is, why it matters, and one real example. A minute or two is enough. Your ideas count, not your grammar, accent or language.</p>}
+      {check.asks === 'reply' && <p className="mt-1 text-mute">Students can misunderstand. If something is wrong, put it right and say why.</p>}
+      {check.asks === 'apply' && <p className="mt-1 text-mute">Say what you would do, and why.</p>}
       {again && (
         <ol className="mt-4 flex flex-col gap-3">
           {check.turns.map((t, i) => (
             <li key={i} className={`max-w-[92%] rounded-2xl px-4 py-3 ${t.from === 'you' ? 'self-end bg-tint' : 'border border-line bg-well'}`}>
               <span className="block text-sm text-mute">{t.from === 'you' ? 'You' : 'AI student'}</span>
-              <span className="whitespace-pre-wrap">{t.text}</span>
+              <span className="block break-words whitespace-pre-wrap">{t.text}</span>
               {t.from === 'student' && <ReadAloud text={t.text} className="mt-1 flex" />}
             </li>
           ))}
@@ -170,10 +193,16 @@ function TalkBack({ check, topic, onSaved }: { check: Check; topic: Topic; onSav
         {again ? 'Your answer' : 'Your explanation'}
         <textarea className={`${FIELD} min-h-36 py-3 font-normal`} maxLength={6000} value={text} placeholder="Speak, or type here. You can correct the words before you send them." onChange={(e) => setText(e.target.value)} />
       </label>
+      {check.asks === 'apply' && (
+        <section aria-label="Drawing" className="mt-4">
+          {drawing ? <Suspense fallback={<Skeleton className="h-[460px]" />}><Board onReady={(b) => { board.current = b; }} /></Suspense> : <Button kind="secondary" disabled={send.isPending} onClick={() => setDrawing(true)}>Add a drawing</Button>}
+          <p className="mt-2 text-sm text-mute">{`Optional. ${check.draw ? `You could draw: ${check.draw.replace(/\.$/, '')}. ` : ''}A drawing can raise your mark and never lowers it.`}{drawing && <button type="button" className="ml-2 min-h-9 font-semibold text-accent" onClick={() => { setDrawing(false); board.current = null; }}>Remove the drawing</button>}</p>
+        </section>
+      )}
       {send.error && <div className="mt-3"><ErrorNote error={send.error} /></div>}
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button busy={send.isPending} disabled={text.trim().length < 20} onClick={() => send.mutate()}>{again ? 'Send and see my result' : 'Send'}</Button>
-        <span role="status" className="text-sm text-mute">{send.isPending ? (again ? 'Looking for each idea in your words' : 'Your student is thinking') : ''}</span>
+        <Button busy={send.isPending} disabled={text.trim().length < 20} onClick={() => send.mutate()}>{check.asks === 'apply' ? 'Send and see my result' : 'Send'}</Button>
+        <span role="status" className="text-sm text-mute">{send.isPending ? (check.asks === 'apply' ? 'Looking for each idea in your words' : 'Your student is thinking') : ''}</span>
       </div>
     </Panel>
   );
@@ -187,6 +216,36 @@ const saved = (): Explain['language'] => {
     return 'en-IN';
   }
 };
+/** After a check that was not passed: the weak idea, where it really starts, and up to three things to do about it. */
+function NextStep({ goal, topic, first, busy, onLearn }: { goal: Goal; topic: Topic; first: string; busy: boolean; onLearn: (about: string) => void }) {
+  const qc = useQueryClient();
+  const go = useNavigate();
+  const all = useQuery({ queryKey: ['concepts'], queryFn: api.concepts }).data ?? [];
+  const weak = all.find((c) => c.topicId === topic.id && c.state === 'weak');
+  const from = all.find((c) => c.id === weak?.startsAt);
+  const back = from && from.topicId !== topic.id ? goal.topics.find((t) => t.id === from.topicId) : undefined;
+  const about = (from && !back ? from : weak)?.name ?? first;
+  const practise = useMutation({
+    mutationFn: () => api.startTest({ topicIds: [topic.id], perTopic: 3 }),
+    onSuccess: async (t) => {
+      await qc.invalidateQueries({ queryKey: ['tests'] });
+      void go(`/practice-test?id=${t.id}`);
+    },
+  });
+  return (
+    <section aria-labelledby="next-step" className="mb-6 rounded-xl border border-accent p-4 sm:p-5">
+      <h2 id="next-step" className="text-xl font-semibold">What to do next</h2>
+      <p className="mt-1">{back ? <>{`${weak!.name} rests on `}<strong>{from!.name}</strong>{` from ${back.title}, and that is weak too. Start there.`}</> : <>Start with <strong>{about}</strong>.</>}</p>
+      <div className="mt-3 flex flex-wrap gap-3">
+        {back && <Link to={`/prove/${slugOf(goal, back.id)}`} className="inline-flex min-h-11 items-center rounded-xl bg-accent px-4.5 text-[15px] font-semibold text-on-accent">{`Go back to ${back.title}`}</Link>}
+        <Button kind={back ? 'secondary' : 'primary'} busy={busy} disabled={practise.isPending} onClick={() => onLearn(about)}>{busy ? 'Writing' : 'Learn it now'}</Button>
+        <Button kind="secondary" busy={practise.isPending} onClick={() => practise.mutate()}>{practise.isPending ? 'Writing your questions' : 'Practise with 3 questions'}</Button>
+      </div>
+      {practise.error && <div className="mt-3"><ErrorNote error={practise.error} /></div>}
+    </section>
+  );
+}
+
 /** What to prepare, then the learner decides how. */
 function Prepare({ goal, topic, gaps, onStart, starting, label }: { goal: Goal; topic: Topic; gaps: Gap[]; onStart: () => void; starting: boolean; label: string }) {
   const [language, setLanguage] = useState(saved);
@@ -201,6 +260,7 @@ function Prepare({ goal, topic, gaps, onStart, starting, label }: { goal: Goal; 
   };
   return (
     <Panel aria-labelledby="prepare">
+      {gaps.length > 0 && !topic.passed && <NextStep goal={goal} topic={topic} first={gaps[0]!.about} busy={lesson.isPending} onLearn={ask} />}
       <h2 id="prepare" className="text-xl font-semibold">{gaps.length ? 'Prepare these first' : 'What you need for this topic'}</h2>
       {gaps.length ? (
         <ul className="mt-2">
@@ -217,7 +277,7 @@ function Prepare({ goal, topic, gaps, onStart, starting, label }: { goal: Goal; 
       ) : (
         <ul className="mt-2 list-disc pl-5">
           <li className="py-1">{topic.objective}</li>
-          {before.map((t) => <li key={t.id} className="py-1">Builds on <Link className="font-semibold text-accent" to={`/prove?topic=${t.id}`}>{t.title}</Link>, which is not proven yet</li>)}
+          {before.map((t) => <li key={t.id} className="py-1">Builds on <Link className="font-semibold text-accent" to={`/prove/${slugOf(goal, t.id)}`}>{t.title}</Link>, which is not proven yet</li>)}
         </ul>
       )}
 
@@ -314,6 +374,7 @@ function Result({ check, goal, topic, next }: { check: Check; goal: Goal; topic:
         {check.passed && left > 0 && free && <div className="mt-4 rounded-xl border border-accent p-4"><ReplanPreview goal={goal} change={{}} accept="Update my plan" onDone={() => setFree(false)} onCancel={() => setFree(false)} /></div>}
       </Panel>
       {next}
+      <Teaching review={r} />
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <Panel aria-labelledby="points">
           <h2 id="points" className="text-xl font-semibold">{`Explaining: ${r.points.filter((p) => p.covered === 'yes').length} of ${r.points.length} ideas shown`}</h2>
@@ -354,6 +415,8 @@ function CheckTopic({ goal, topic }: { goal: Goal; topic: Topic }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['checks'], queryFn: api.checks });
   const [unsure, setUnsure] = useState(false);
+  const at = useParams().step;
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me }).data;
   const keep = (c: Check) => {
     qc.setQueryData<Check[]>(['checks'], (old) => [...(old ?? []).filter((x) => x.id !== c.id), c]);
     if (c.status === 'finished') for (const key of ['goal', 'concepts']) void qc.invalidateQueries({ queryKey: [key] });
@@ -366,6 +429,10 @@ function CheckTopic({ goal, topic }: { goal: Goal; topic: Topic }) {
   const open = mine.find((c) => c.status !== 'finished');
   const last = mine.filter((c) => c.status === 'finished').at(-1);
   const go = () => start.mutate();
+  // The address follows the check, so a refresh or a shared bookmark opens the same step.
+  const step = open ? (open.status === 'quiz' ? 'quiz' : 'explain') : last ? 'result' : undefined;
+  const here = `/prove/${slugOf(goal, topic.id)}`;
+  if (step !== at) return <Navigate to={step ? `${here}/${step}` : here} replace />;
   return (
     <>
       <div>
@@ -379,11 +446,12 @@ function CheckTopic({ goal, topic }: { goal: Goal; topic: Topic }) {
       {!open && last && (
         <Result key={last.id} check={last} goal={goal} topic={topic} next={last.passed && !last.gaps.length ? <Button kind="secondary" className="self-start" busy={start.isPending} onClick={go}>Try new questions</Button> : <Prepare key={`p${last.id}`} goal={goal} topic={topic} gaps={last.gaps} onStart={go} starting={start.isPending} label="Try again with new questions" />} />
       )}
-      {!open && last && <Concepts topic={topic} />}
+      {!open && last && <Concepts goal={goal} topic={topic} />}
+      {!open && last && <HumanReview key={`h${last.id}`} check={last} onSaved={keep} sample={Boolean(me?.sample)} />}
       {!open && !last && (
         <Panel aria-labelledby="ready" className="max-w-[860px]">
           <h2 id="ready" className="text-xl font-semibold">How ready do you feel?</h2>
-          <p className="mt-1 text-mute">{`Up to five questions, then you explain it back. About 8 minutes. You need ${goal.passMark}% to pass.`}</p>
+          <p className="mt-1 text-mute">{`Up to five questions, then you explain it back. About 10 minutes. You need ${goal.passMark}% to pass.`}</p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Button busy={start.isPending} onClick={go}>{start.isPending ? 'Writing your questions' : "I'm ready"}</Button>
             <Button kind="secondary" aria-expanded={unsure} disabled={start.isPending} onClick={() => setUnsure(true)}>I'm not sure yet</Button>
@@ -398,6 +466,7 @@ function CheckTopic({ goal, topic }: { goal: Goal; topic: Topic }) {
 export function CheckPage() {
   const goal = useQuery({ queryKey: ['goal'], queryFn: api.goal });
   const [params] = useSearchParams();
+  const name = useParams().topic;
   if (goal.isPending) return <Skeleton className="h-96" />;
   if (goal.error) return <ErrorNote error={goal.error} onRetry={() => void goal.refetch()} />;
   const g = goal.data;
@@ -412,7 +481,10 @@ export function CheckPage() {
         </Panel>
       </>
     );
-  const topic = g.topics.find((t) => t.id === params.get('topic'));
+  const old = g.topics.find((t) => t.id === params.get('topic'));
+  if (old) return <Navigate to={`/prove/${slugOf(g, old.id)}`} replace />;
+  const topic = g.topics.find((t) => slugOf(g, t.id) === name);
+  if (name && !topic) return <Navigate to="/prove" replace />;
   return topic ? <CheckTopic key={topic.id} goal={g} topic={topic} /> : <Topics goal={g} />;
 }
 
@@ -428,7 +500,7 @@ export function ReadyToProve({ goal }: { goal: Goal }) {
           <li key={t.id} className="flex flex-wrap items-center gap-3 border-t border-line py-2.5 first:border-0">
             <Num n={t.number} />
             <span className="min-w-0 flex-1"><span className="block font-semibold">{t.title}</span><span className="text-sm text-mute">{t.best === null ? 'Not checked yet' : `Last best ${t.best}%, you need ${goal.passMark}%`}</span></span>
-            <Link to={`/prove?topic=${t.id}`} aria-label={`${t.best === null ? 'Start the check for' : 'Prepare'} ${t.title}`} className="inline-flex min-h-11 items-center rounded-xl bg-accent px-4 font-semibold text-on-accent">{t.best === null ? 'Start the check' : 'Prepare'}</Link>
+            <Link to={`/prove/${slugOf(goal, t.id)}`} aria-label={`${t.best === null ? 'Start the check for' : 'Prepare'} ${t.title}`} className="inline-flex min-h-11 items-center rounded-xl bg-accent px-4 font-semibold text-on-accent">{t.best === null ? 'Start the check' : 'Prepare'}</Link>
           </li>
         ))}
       </ul>

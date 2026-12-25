@@ -1,4 +1,4 @@
-import { ConceptList, Preferences, Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, FolderList, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
+import { ReviewSheet, type SaveReview, ConceptList, Preferences, Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, FolderList, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
 import { z, type ZodType } from 'zod';
 
 export class ApiError extends Error {
@@ -53,6 +53,9 @@ export const api = {
   startCheck: (topicId: string) => call(Check, 'POST', '/checks', { topicId }),
   answerQuiz: (id: string, body: QuizAnswers) => call(Check, 'POST', `/checks/${id}/quiz`, body),
   talk: (id: string, body: Talk) => call(Check, 'POST', `/checks/${id}/talk`, body),
+  askReview: (id: string, on: boolean) => call(Check, 'POST', `/checks/${id}/review`, { on }),
+  review: (token: string) => call(ReviewSheet, 'GET', `/reviews/${encodeURIComponent(token)}`),
+  decideReview: (token: string, body: SaveReview) => call(ReviewSheet, 'POST', `/reviews/${encodeURIComponent(token)}`, body),
   explain: (body: Explain) => call(Lesson, 'POST', '/checks/explain', body),
   listen: (wav: Blob) => call(Transcript, 'POST', '/speech/listen', wav),
   translate: (body: Translate) => call(Translated, 'POST', '/translate', body),

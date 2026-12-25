@@ -1,8 +1,9 @@
-import type { Preferences, Topic } from '@doneloop/shared';
+import type { Goal, Preferences, Topic } from '@doneloop/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
+import { slugOf } from '../study.ts';
 import { Button, ErrorNote, Panel, Pill, Skeleton } from './kit.tsx';
 
 const FIELD = 'w-full rounded-xl border border-line bg-well px-4 font-normal';
@@ -71,7 +72,7 @@ export function LearningPreferences() {
 }
 
 /** What the learner has shown about each concept of a topic, and where to begin when one is weak. */
-export function Concepts({ topic }: { topic: Topic }) {
+export function Concepts({ goal, topic }: { goal: Goal; topic: Topic }) {
   const all = useQuery({ queryKey: ['concepts'], queryFn: api.concepts }).data ?? [];
   const mine = all.filter((c) => c.topicId === topic.id);
   if (!mine.length) return null;
@@ -86,7 +87,7 @@ export function Concepts({ topic }: { topic: Topic }) {
               <p className="flex flex-wrap items-center gap-2 font-semibold">{c.name}<Pill tone={c.state === 'strong' ? 'ok' : 'warn'}>{c.state === 'strong' ? 'Strong' : 'Weak'}</Pill></p>
               <p className="mt-0.5 text-[15px] text-mute">{c.idea}</p>
               {c.misconception && c.state === 'weak' && <p className="mt-1 text-[15px]">{`You were certain of this, but it is wrong: “${c.misconception}”`}</p>}
-              {from && <p className="mt-1 text-[15px]">Start with {from.topicId === topic.id ? <strong>{from.name}</strong> : <Link to={`/prove?topic=${from.topicId}`} className="font-semibold text-accent">{from.name}</Link>}. This rests on it, and it is weak too.</p>}
+              {from && <p className="mt-1 text-[15px]">Start with {from.topicId === topic.id ? <strong>{from.name}</strong> : <Link to={`/prove/${slugOf(goal, from.topicId)}`} className="font-semibold text-accent">{from.name}</Link>}. This rests on it, and it is weak too.</p>}
             </li>
           );
         })}

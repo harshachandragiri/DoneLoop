@@ -46,6 +46,8 @@ function think(messages: { content: string }[]): object {
 
 /** A spoken sentence that shows the first idea, and not the others. */
 export const SPOKEN = 'An idea first becomes useful when you try it on real work.';
+/** What the simulated student gets wrong. */
+export const MISTAKEN = 'The first step does not matter.';
 let papers = 0;
 const WORDS = ['alpha', 'bravo', 'coral', 'delta', 'ember', 'fjord'];
 const questions = (paper = ++papers) => Array.from({ length: 6 }, (_, i) => ({ about: `Idea ${i + 1}`, question: `Simulated question ${i + 1}: ${WORDS[i]}${paper} ${WORDS[i]}x${paper} ${WORDS[i]}y${paper}?`, idea: (i % 3) + 1, options: [`Right ${i + 1}`, `Wrong ${i + 1}a`, `Wrong ${i + 1}b`, `Wrong ${i + 1}c`], correct: 1, why: 'Because it is the first step.', source: 1, quote: SENTENCE }));
@@ -81,6 +83,14 @@ export interface Simulator {
   /** How sure the second opinion is of each idea, in order. Null when it is not reachable. */
   sure: number[] | null;
   translateDown: boolean;
+  /** The student cannot think of a mistake, or of a situation. */
+  mistakeDown: boolean;
+  sceneDown: boolean;
+  /** How likely the second model finds the planted mistake to be true. */
+  plausible: number;
+  /** What the marker says about the correction, the situation and the drawing. */
+  judged: object;
+  imageDown: boolean;
   /** Twilio requests, and the error code to answer with. */
   whatsapp: URLSearchParams[];
   whatsappError: number;
@@ -110,6 +120,11 @@ export function simulator(): Simulator {
     speechDown: false,
     sure: [0.93, 0.08, 0.04],
     translateDown: false,
+    mistakeDown: false,
+    sceneDown: false,
+    plausible: 0.05,
+    judged: {},
+    imageDown: false,
     whatsapp: [],
     whatsappError: 0,
     fetch: (async (url: string, init: RequestInit): Promise<Response> => {
@@ -121,7 +136,8 @@ export function simulator(): Simulator {
       if (url.endsWith('/speech-to-text')) return sim.speechDown ? json({}, 400) : json({ request_id: 'r', transcript: sim.heard.shift() ?? SPOKEN, language_code: 'en-IN' });
       if (url.endsWith('/text-to-speech')) return sim.speechDown ? json({}, 400) : json({ request_id: 'r', audios: [MP3] });
       if (url.endsWith('/v2/systemone')) {
-        const { questions } = JSON.parse(String(init.body)) as { questions: object };
+        const { questions, state } = JSON.parse(String(init.body)) as { questions: object; state: object };
+        if ('statement' in state) return json({ answers: { q1: { type: 'noul', noul: sim.plausible } }, usage: { input_tokens: 90, output_tokens: 0 } });
         return sim.sure ? json({ answers: Object.fromEntries(Object.keys(questions).map((k, i) => [k, { type: 'noul', noul: sim.sure![i] ?? 0.5 }])), usage: { input_tokens: 180, output_tokens: 0 } }) : json({}, 400);
       }
       if (url.endsWith('/translate')) {
@@ -131,9 +147,10 @@ export function simulator(): Simulator {
       if (url.endsWith('/job/parse')) return json({ job_id: 'j1', status: 'pending' });
       if (url.endsWith('/status')) return json({ job_id: 'j1', status: 'completed' });
       if (url.endsWith('/results')) return json({ documents: [{ pages: [{ page_num: 1, blocks: [{ text: 'Chunking', layout_tag: 'section-title', reading_order: 1 }, { text: SENTENCE, layout_tag: 'paragraph', reading_order: 2 }] }] }] });
-      const body = JSON.parse(String(init.body)) as { input?: string[]; messages: { content: string }[]; reasoning_effort?: string; response_format?: { json_schema: { name: string } } };
+      const body = JSON.parse(String(init.body)) as { input?: string[]; model?: string; messages: { content: string }[]; reasoning_effort?: string; response_format?: { json_schema: { name: string } } };
       if (body.input) return sim.embeddingsDown ? json({}, 400) : json({ data: body.input.map((_, index) => ({ index, embedding: Array<number>(768).fill(0.1) })), usage: { prompt_tokens: 50 } });
       if (sim.chatDown) return json({}, 500);
+      if (Array.isArray(body.messages[0]!.content)) return sim.imageDown ? json({}, 400) : chat('Two boxes, orders and payments, joined by an arrow.');
       const name = body.response_format?.json_schema.name ?? /match the "(\w+)" JSON Schema/.exec(body.messages[0]!.content)?.[1];
       const system = body.messages[0]!.content;
       if (!name && system.startsWith('You are a curious student')) return chat('What happens if you skip the first step?');
@@ -151,15 +168,19 @@ export function simulator(): Simulator {
       if (name === 'intent') return chat(JSON.stringify({ ...NOTHING, ...(sim.intent ?? guess(body.messages.at(-1)!.content)) }));
       if (name === 'concepts') return sim.conceptsDown ? json({}, 400) : chat(JSON.stringify({ concepts: ['First idea', 'Second idea', 'Third idea'].map((name, i) => ({ name, idea: ['An idea is useful once it is tried on real work', 'The first step decides the rest', 'Mistakes show where to look'][i], builds_on: i ? [i] : [3], builds_on_earlier: [1, 99] })) }));
       if (name === 'rewritten') return chat(JSON.stringify({ question: sim.rewritten ?? body.messages.at(-1)!.content.split('Last message: ').at(-1) }));
+      if (name === 'mistake') return sim.mistakeDown ? json({}, 400) : chat(JSON.stringify({ idea: 2, wrong: MISTAKEN, right: 'The first step decides what the later ones can do.', says: 'So the first step does not matter, as long as I finish, right?' }));
+      if (name === 'scene') return sim.sceneDown ? json({}, 400) : chat(JSON.stringify({ situation: 'A shop joins orders to payments, and one order has three payments. The total is three times too high. What would you do first, and why?', draw: 'The two tables and how the rows match' }));
       if (name === 'check') return chat(JSON.stringify({ useful_sources: [1], questions: questions(), points: ['An idea is useful once it is tried on real work', 'The first step decides the rest', 'Mistakes show where to look'] }));
       if (name === 'solved') {
         const numbers = [...body.messages[1]!.content.matchAll(/^(\d+)\. .*\n((?: {3}\d\) .*\n?){4})/gm)];
         return chat(JSON.stringify({ answers: numbers.map(([, n, options]) => ({ number: Number(n), option: sim.disputed.includes(Number(n)) ? 0 : options!.split('\n').findIndex((o) => /Right/.test(o)) + 1, on_topic: !sim.offTopic.includes(Number(n)) })) }));
       }
       if (name === 'marked') {
-        const said = body.messages[1]!.content.includes(SPOKEN);
+        const asked = body.messages[1]!.content;
+        const said = asked.includes(SPOKEN);
+        const words = [...asked.matchAll(/^Learner: (.*)$/gm)].map((m) => m[1]!);
         // The second quote is invented, as models sometimes do. It must not earn anything.
-        return chat(JSON.stringify({ points: [{ number: 1, covered: 'yes', quote: said ? SPOKEN : null }, { number: 2, covered: 'yes', quote: 'the learner never said these words' }, { number: 3, covered: 'no', quote: null }], feedback: 'Clear start. Work on the first step.' }));
+        return chat(JSON.stringify({ points: [{ number: 1, covered: 'yes', quote: said ? SPOKEN : null }, { number: 2, covered: 'yes', quote: 'the learner never said these words' }, { number: 3, covered: 'no', quote: null }], feedback: 'Clear start. Work on the first step.', corrected: words[1] ? { covered: 'yes', quote: words[1] } : null, applied: words[2] ? { covered: 'partly', quote: words[2] } : null, drawing: null, ...sim.judged }));
       }
       if (name === 'syllabus') return chat(JSON.stringify({ topics: Array.from({ length: 8 }, (_, i) => ({ number: i + 1, title: `Topic ${i + 1}`, objective: 'Build something', minutes: 120, requires: i ? [i] : [] })) }));
       if (sim.hasty && body.reasoning_effort === 'none') return chat(JSON.stringify({ evidence: [], answerable: false, sentences: [] }));

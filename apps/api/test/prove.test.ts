@@ -18,7 +18,7 @@ import { ReminderService } from '../src/reminders/reminders.ts';
 import { ANSWERS, CHECKS, DOCUMENTS } from '../src/sample/content.ts';
 import { attempt, history } from '../src/sample/sample.ts';
 import { wavSeconds } from '../src/speech/speech.ts';
-import { simulator, SPOKEN } from './simulator.ts';
+import { MISTAKEN, simulator, SPOKEN } from './simulator.ts';
 
 const sim = simulator();
 let app: INestApplication;
@@ -65,7 +65,7 @@ afterAll(async () => {
   mail.close();
 });
 beforeEach(() => {
-  Object.assign(sim, { delayMs: 0, disputed: [], offTopic: [], speechDown: false, whatsapp: [], whatsappError: 0, intent: null, chatDown: false });
+  Object.assign(sim, { delayMs: 0, disputed: [], offTopic: [], speechDown: false, whatsapp: [], whatsappError: 0, intent: null, chatDown: false, mistakeDown: false, sceneDown: false, plausible: 0.05, judged: {}, imageDown: false });
   inbox.length = 0;
 });
 
@@ -104,7 +104,7 @@ describe('scoring', () => {
     const list = [q('one'), q('two'), q('three'), q('four')];
     const given = [{ choice: 0, sure: 3 as const }, { choice: 0, sure: 1 as const }, { choice: 1, sure: 1 as const }, { choice: 1, sure: 3 as const }];
     expect(quizScore(list, given)).toBe(38);
-    expect(gaps(list, given, [{ point: 'five', covered: 'no', quote: null }]).map((g) => `${g.kind} ${g.about}`)).toEqual(['sure_wrong four', 'wrong three', 'missing five', 'guess two']);
+    expect(gaps(list, given, { points: [{ point: 'five', covered: 'no', quote: null }] }).map((g) => `${g.kind} ${g.about}`)).toEqual(['sure_wrong four', 'wrong three', 'missing five', 'guess two']);
   });
 });
 
@@ -115,6 +115,8 @@ it('knows a repeated question even when a few words change', () => {
 
 describe('proving a topic', () => {
   it('keeps the key secret, needs both halves, and only then marks the topic done', async () => {
+    // Without a mistake or a situation, the older and shorter conversation still works.
+    Object.assign(sim, { mistakeDown: true, sceneDown: true });
     const a = await learner();
     const g = await active(a);
     const topicId = g.topics[0]!.id;
@@ -169,6 +171,7 @@ describe('proving a topic', () => {
   it('lets a doubting second opinion lower a mark, never raise one, and does without it', async () => {
     const a = await learner();
     const g = await active(a);
+    Object.assign(sim, { mistakeDown: true, sceneDown: true });
     const finish = async (sure: number[] | null) => {
       sim.sure = sure;
       const c = (await a<Check>('POST', '/checks', { topicId: g.topics[0]!.id })).body;
@@ -184,6 +187,116 @@ describe('proving a topic', () => {
     } finally {
       sim.sure = [0.93, 0.08, 0.04];
     }
+  });
+
+  describe('the student that gets something wrong', () => {
+    const FIX = 'No, the first step decides everything that comes after it.';
+    const USE = 'I would total the payments for each order first, because each order repeats once per payment.';
+    const started = async () => {
+      const a = await learner();
+      const g = await active(a);
+      const c = (await a<Check>('POST', '/checks', { topicId: g.topics[0]!.id })).body;
+      await a('POST', `/checks/${c.id}/quiz`, { answers: await answered(c.id, 5) });
+      const say = async (text: string, drawing?: object) => (await a<Check>('POST', `/checks/${c.id}/talk`, { text, spoken: false, ...(drawing && { drawing }) })).body;
+      return { a, g, id: c.id, say, first: await say(SPOKEN) };
+    };
+    const BOARD = { image: 'data:image/jpeg;base64,/9j/4AAQ', labels: ['orders', 'payments'], arrows: [{ from: 'orders', to: 'payments', label: '' }], shapes: 3 };
+
+    it('states a mistake, hides that it is one, and then asks for a real situation', async () => {
+      const { a, id, say, first } = await started();
+      expect(first).toMatchObject({ asks: 'reply', status: 'talk' });
+      expect(first.turns.at(-1)!.text).toMatch(/right\?$/);
+      const seen = JSON.stringify([first, (await a('GET', '/checks')).body, (await a('GET', '/runs')).body]);
+      expect(seen).not.toMatch(/mistake|does not matter\.|twist|decides what the later/i);
+      const second = await say(FIX);
+      expect(second).toMatchObject({ asks: 'apply', status: 'talk', draw: 'The two tables and how the rows match' });
+      const done = await say(USE);
+      // Explained 1 of 3 counts 3, corrected counts 1, applied in part counts 1: (1 + 1 + 0.5) / 5.
+      expect(done).toMatchObject({ status: 'finished', talkScore: 50, draw: null });
+      expect(done.review!.corrected).toMatchObject({ wrong: MISTAKEN, covered: 'yes', quote: FIX });
+      expect(done.review!.applied).toMatchObject({ covered: 'partly', quote: USE, byDrawing: false });
+      expect(done.gaps.map((x) => x.about)).toContain('Using it in a real situation');
+      expect((await a('POST', `/checks/${id}/talk`, { text: USE, spoken: false })).status).toBe(409);
+    });
+
+    it.each(['Yes, that is right, you have understood it well.', 'Exactly, the first step is not needed at all... yes'.replace(' not needed', ' unneeded'), 'हाँ, बिल्कुल सही, पहला step ज़रूरी है ही क्या'])('gives nothing for agreeing: %s', async (reply) => {
+      const { say } = await started();
+      await say(reply);
+      // The simulated marker wrongly says "yes" with a real quote.
+      const done = await say(USE);
+      expect(done.review!.corrected).toMatchObject({ covered: 'no', quote: null });
+      expect(done.gaps.find((x) => x.about === 'Putting a mistake right')?.detail).toContain('In fact');
+    });
+
+    it('never plants a statement that a second model finds true', async () => {
+      sim.plausible = 0.9;
+      const { first } = await started();
+      expect(first.turns.at(-1)!.text).toBe('What happens if you skip the first step?');
+    });
+
+    it('accepts proof only from the answer it was asked for', async () => {
+      const { say } = await started();
+      await say(FIX);
+      sim.judged = { corrected: { covered: 'yes', quote: USE }, applied: { covered: 'yes', quote: FIX } };
+      const done = await say(USE);
+      expect([done.review!.corrected!.covered, done.review!.applied!.covered]).toEqual(['no', 'no']);
+    });
+
+    it('lets a drawing raise a mark, never lower one, and works when the picture cannot be read', async () => {
+      const one = await started();
+      await one.say(FIX);
+      sim.judged = { drawing: { covered: 'yes', label: 'Orders' } };
+      const up = await one.say(USE, BOARD);
+      expect(up.review!.applied).toMatchObject({ covered: 'yes', byDrawing: true });
+      expect(up.review!.drawing).toMatchObject({ labels: ['orders', 'payments'], seen: 'Two boxes, orders and payments, joined by an arrow.' });
+
+      const two = await started();
+      await two.say(FIX);
+      Object.assign(sim, { imageDown: true, judged: { drawing: { covered: 'no', label: 'orders' } } });
+      const same = await two.say(USE, BOARD);
+      expect(same.review!.applied).toMatchObject({ covered: 'partly', byDrawing: false });
+      expect(same.review!.drawing!.seen).toBeNull();
+
+      const three = await started();
+      await three.say(FIX);
+      sim.judged = { drawing: { covered: 'yes', label: 'a label nobody wrote' } };
+      expect((await three.say(USE, BOARD)).review!.applied!.byDrawing).toBe(false);
+      for (const image of ['data:image/svg+xml;base64,AAAA', 'https://example.com/a.jpg', `data:image/jpeg;base64,${'A'.repeat(900_001)}`])
+        expect((await three.a('POST', `/checks/${three.id}/talk`, { text: USE, spoken: false, drawing: { ...BOARD, image } })).status).toBe(400);
+    });
+
+    it('lets one other person decide the marks, once', async () => {
+      const { a, id, say } = await started();
+      expect((await a('POST', `/checks/${id}/review`, { on: true })).status).toBe(409);
+      await say(FIX);
+      await say(USE);
+      const asked = (await a<Check>('POST', `/checks/${id}/review`, { on: true })).body;
+      expect(asked.human).toMatchObject({ state: 'waiting' });
+      const path = asked.human!.path!.replace('/review/', '/reviews/');
+      const marks = { points: ['yes', 'yes', 'yes'], corrected: 'yes', applied: 'yes', note: 'Well explained.' };
+      expect((await a('POST', path, marks)).status).toBe(403);
+      const b = await learner();
+      expect((await b('GET', '/reviews/unknown')).status).toBe(404);
+      expect((await b('GET', path)).body).toMatchObject({ mine: false, done: false });
+      expect((await b('POST', path, { ...marks, points: ['yes'] })).status).toBe(400);
+      expect((await b('POST', path, marks)).status).toBe(200);
+      expect((await b('POST', path, marks)).status).toBe(409);
+      const [after] = (await a<{ items: Check[] }>('GET', '/checks')).body.items;
+      expect(after).toMatchObject({ talkScore: 100, score: 100, passed: true, human: { state: 'done', note: 'Well explained.', aiScore: 75, changed: 3, path: null } });
+      expect((await a<{ goal: Goal }>('GET', '/goal')).body.goal.topics[0]!.passed).toBe(true);
+      expect((await a('POST', `/checks/${id}/review`, { on: false })).status).toBe(409);
+      const { body } = await a<{ items: { state: string }[] }>('GET', '/learner/concepts');
+      expect(body.items.every((x) => x.state === 'strong')).toBe(true);
+    });
+
+    it('closes a review link the learner takes back', async () => {
+      const { a, id, say } = await started();
+      await say(FIX);
+      await say(USE);
+      const path = (await a<Check>('POST', `/checks/${id}/review`, { on: true })).body.human!.path!.replace('/review/', '/reviews/');
+      await a('POST', `/checks/${id}/review`, { on: false });
+      expect((await (await learner())('GET', path)).status).toBe(404);
+    });
   });
 
   it('translates texts one by one, in order, and records the cost', async () => {

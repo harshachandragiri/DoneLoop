@@ -9,6 +9,7 @@ import { AssistantController, AssistantService } from './assistant/assistant.ts'
 import { AuthController, AuthService } from './session/auth.ts';
 import { TestController, TestService } from './checks/tests.ts';
 import { CheckController, CheckService } from './checks/checks.ts';
+import { ReviewController, ReviewService } from './checks/review.ts';
 import { LearnerController, LearnerService } from './learner/learner.ts';
 import { CONFIG, ROOT, type Config } from './config.ts';
 import { DB, openDb, type Db } from './db/db.ts';
@@ -45,8 +46,8 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
   const { db, close } = await openDb(config);
 
   @Module({
-    controllers: [HealthController, MeController, SarvamController, RunController, GoalController, DocumentController, AssistantController, CheckController, TestController, AuthController, SpeechController, TranslateController, ReminderController, SampleController, LearnerController],
-    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService, AssistantService, CheckService, TestService, AuthService, SpeechService, TranslateService, ReminderService, SampleService, LearnerService],
+    controllers: [HealthController, MeController, SarvamController, RunController, GoalController, DocumentController, AssistantController, CheckController, ReviewController, TestController, AuthController, SpeechController, TranslateController, ReminderController, SampleController, LearnerController],
+    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService, AssistantService, CheckService, ReviewService, TestService, AuthService, SpeechService, TranslateService, ReminderService, SampleService, LearnerService],
   })
   class AppModule {
     constructor(
@@ -63,6 +64,8 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'] });
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  // Room for a drawing. Every field has its own, smaller limit.
+  app.useBodyParser('json', { limit: '1mb' });
   app.useBodyParser('raw', { type: 'audio/wav', limit: MAX_AUDIO });
   app.use((req: Request, res: Response, next: NextFunction) => {
     const id = correlationId(req);

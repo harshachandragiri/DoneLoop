@@ -203,18 +203,40 @@ export type ReplanPreview = z.infer<typeof ReplanPreview>;
 export const SURE = { 1: 'Guessing', 2: 'Fairly sure', 3: 'Certain' } as const;
 export const QuizAnswers = z.strictObject({ answers: z.array(z.strictObject({ choice: z.number().int().min(0).max(3), sure: z.union([z.literal(1), z.literal(2), z.literal(3)]) })).min(1).max(10) });
 export type QuizAnswers = z.infer<typeof QuizAnswers>;
-export const Talk = z.strictObject({ text: z.string().trim().min(20, 'Say a little more, at least a sentence or two').max(6000), spoken: z.boolean() });
+/** A drawing for the last question. The picture is a JPEG, and the words and arrows are read from the board itself. */
+export const Drawing = z.strictObject({
+  image: z.string().max(900_000, 'That drawing is too large').regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/, 'The drawing could not be read').nullable(),
+  labels: z.array(z.string().trim().min(1).max(120)).max(60),
+  arrows: z.array(z.strictObject({ from: z.string().max(120), to: z.string().max(120), label: z.string().max(120) })).max(60),
+  shapes: z.number().int().min(0).max(5000),
+});
+export type Drawing = z.infer<typeof Drawing>;
+export const Talk = z.strictObject({ text: z.string().trim().min(20, 'Say a little more, at least a sentence or two').max(6000), spoken: z.boolean(), drawing: Drawing.optional() });
 export type Talk = z.infer<typeof Talk>;
 export const Turn = z.object({ from: z.enum(['you', 'student']), text: z.string(), spoken: z.boolean() });
 export type Turn = z.infer<typeof Turn>;
 export const Gap = z.object({ kind: z.enum(['sure_wrong', 'wrong', 'missing', 'unclear', 'guess']), about: z.string(), detail: z.string() });
 export type Gap = z.infer<typeof Gap>;
 export const CheckQuestion = z.object({ about: z.string(), question: z.string(), options: z.array(z.string()) });
+const Covered = z.enum(['yes', 'partly', 'no']);
+export type Covered = z.infer<typeof Covered>;
+/** What the check asks for now. `reply` never says whether the student is right. */
+export const Asks = z.enum(['explain', 'reply', 'apply']);
 export const CheckReview = z.object({
   questions: z.array(CheckQuestion.extend({ correct: z.number(), choice: z.number(), sure: z.number(), why: z.string(), citation: Citation.nullable() })),
   points: z.array(z.object({ point: z.string(), covered: z.enum(['yes', 'partly', 'no']), quote: z.string().nullable(), /** How likely a second model finds it that the idea was explained, 0 to 1. Missing when it was not asked. */ sure: z.number().min(0).max(1).nullish() })),
   feedback: z.string(),
+  /** The deliberate mistake of the AI student, and whether the learner put it right. Missing in checks from before it existed. */
+  corrected: z.object({ wrong: z.string(), right: z.string(), covered: Covered, quote: z.string().nullable() }).nullish(),
+  /** Using the topic in one real situation. */
+  applied: z.object({ situation: z.string(), covered: Covered, quote: z.string().nullable(), /** The drawing earned this mark. */ byDrawing: z.boolean() }).nullish(),
+  /** What the AI read in the drawing. */
+  drawing: z.object({ labels: z.array(z.string()), arrows: z.array(z.object({ from: z.string(), to: z.string(), label: z.string() })), seen: z.string().nullable() }).nullish(),
 });
+/** A person who looked at the marks. Their decision is final. */
+export const HumanReview = z.object({ state: z.enum(['waiting', 'done']), /** The page to send to that person, while waiting. */ path: z.string().nullable(), by: z.string().nullable(), on: Day.nullable(), note: z.string().nullable(), /** The score the AI marks gave. */ aiScore: z.number().nullable(), changed: z.number() });
+export type HumanReview = z.infer<typeof HumanReview>;
+export const AskReview = z.strictObject({ on: z.boolean() });
 export type CheckReview = z.infer<typeof CheckReview>;
 export const Check = z.object({
   id: z.string(),
@@ -229,6 +251,10 @@ export const Check = z.object({
   passed: z.boolean().nullable(),
   gaps: z.array(Gap),
   review: CheckReview.nullable(),
+  asks: Asks,
+  /** What to draw, when the last question suits a drawing. */
+  draw: z.string().nullable(),
+  human: HumanReview.nullable(),
   /** Questions came from the learner's own documents. */
   fromDocuments: z.boolean(),
   createdAt: z.string(),
@@ -236,6 +262,14 @@ export const Check = z.object({
 });
 export type Check = z.infer<typeof Check>;
 export const CheckList = z.object({ items: z.array(Check) });
+/** What the reviewing person sees. The quiz is marked by its key, so only the explaining half is theirs to judge. */
+export const ReviewSheet = z.object({
+  learner: z.string(), topic: z.string(), objective: z.string(), passMark: z.number(), quizScore: z.number(), score: z.number(), done: z.boolean(), mine: z.boolean(),
+  turns: z.array(Turn), review: CheckReview,
+});
+export type ReviewSheet = z.infer<typeof ReviewSheet>;
+export const SaveReview = z.strictObject({ points: z.array(Covered).max(10), corrected: Covered.nullable(), applied: Covered.nullable(), note: z.string().trim().max(600) });
+export type SaveReview = z.infer<typeof SaveReview>;
 /** What the learner wants every plan, lesson and answer to take into account. */
 export const Preferences = z.strictObject({
   about: z.string().trim().max(400),

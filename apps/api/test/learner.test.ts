@@ -49,6 +49,7 @@ async function active(call: Call) {
 }
 /** `right` says, for each question, whether to answer it correctly. */
 async function finish(call: Call, topicId: string, right: (i: number) => boolean) {
+  Object.assign(sim, { mistakeDown: true, sceneDown: true });
   const c = (await call<Check>('POST', '/checks', { topicId })).body;
   const [row] = await db.select().from(checks).where(eq(checks.id, c.id));
   await call('POST', `/checks/${c.id}/quiz`, { answers: row!.questions.map((q, i) => ({ choice: right(i) ? q.correct : (q.correct + 1) % 4, sure: 3 })) });

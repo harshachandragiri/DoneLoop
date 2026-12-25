@@ -11,6 +11,13 @@ export interface Study {
   minutes: number;
   done: boolean;
 }
+const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60);
+/** The readable part of a topic's address, such as "sql-joins". Two topics that would share one get their number. */
+export function slugOf(goal: Goal, id: string): string {
+  const i = goal.topics.findIndex((t) => t.id === id);
+  const own = slug(goal.topics[i]?.title ?? '');
+  return own && goal.topics.findIndex((t) => slug(t.title) === own) === i ? own : `${own || 'topic'}-${i + 1}`;
+}
 /** The planner works in blocks of up to 90 minutes. To a learner, two blocks of one topic on one day are one thing to do. */
 export function studies(goal: Goal): Study[] {
   const out = new Map<string, Study>();

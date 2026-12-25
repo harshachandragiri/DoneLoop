@@ -7,6 +7,8 @@ import { Button, ErrorNote, Icon } from '../ui/kit.tsx';
 import { Terrain } from '../ui/Terrain.tsx';
 
 /** A full reload drops everything cached for whoever was here before. */
+/** Someone sent here to review a check goes on to that page once they are signed in. */
+const landing = () => (window.location.pathname.startsWith('/review/') ? window.location.pathname : '/');
 const enter = () => window.location.assign('/');
 const FIELD = 'h-12 w-full rounded-xl border border-line bg-well px-4 font-normal';
 
@@ -41,7 +43,7 @@ export function Welcome() {
         if (now?.sample) await api.closeSample();
         await api.register({ email, password, displayName: name });
       }
-      return want ? start(want) : '/';
+      return want ? start(want) : landing();
     },
     onSuccess: (to) => window.location.assign(to),
   });

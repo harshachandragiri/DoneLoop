@@ -74,10 +74,10 @@ export function attempt(a: (typeof CHECKS)[number], cite: (document: number, pag
   const given = a.questions.map((q, i) => ({ choice: (q.choice + questions[i]!.correct) % 4, sure: q.sure }));
   const points = a.points.map(([point, covered, quote]) => ({ point, covered, quote }));
   const quiz = quizScore(questions, given);
-  const talk = talkScore(points);
+  const talk = talkScore({ points });
   const score = total(quiz, talk);
   return {
-    questions, answers: given, points: points.map((p) => p.point), results: { points, feedback: a.feedback }, quizScore: quiz, talkScore: talk, score, passed: score >= PASS_MARK, gaps: gaps(questions, given, points),
+    questions, answers: given, points: points.map((p) => p.point), results: { points, feedback: a.feedback }, quizScore: quiz, talkScore: talk, score, passed: score >= PASS_MARK, gaps: gaps(questions, given, { points }),
     turns: [{ from: 'you' as const, text: a.explain, spoken: a.spoken }, { from: 'student' as const, text: a.asked, spoken: false }, { from: 'you' as const, text: a.reply, spoken: a.spoken }],
   };
 }

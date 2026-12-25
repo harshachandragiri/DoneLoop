@@ -8,6 +8,7 @@ import { Overview } from './pages/Overview.tsx';
 import { Documents } from './pages/Documents.tsx';
 import { GoalPage } from './pages/Goal.tsx';
 import { CheckPage } from './pages/Check.tsx';
+import { ReviewPage } from './pages/Review.tsx';
 import { Stop } from './pages/Stop.tsx';
 import { NotFound } from './pages/NotFound.tsx';
 import { Tower } from './pages/Tower.tsx';
@@ -39,7 +40,8 @@ function App() {
         <Route path="progress" element={<Progress />} />
         <Route path="documents" element={<Documents />} />
         <Route path="plan" element={<GoalPage />} />
-        <Route path="prove" element={<CheckPage />} />
+        <Route path="prove/:topic?/:step?" element={<CheckPage />} />
+        <Route path="review/:token" element={<ReviewPage />} />
         <Route path="practice-test" element={<TestPage />} />
         <Route path="sample" element={<SamplePage />} />
         <Route path="stop" element={<Stop />} />

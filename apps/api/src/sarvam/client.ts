@@ -16,7 +16,7 @@ export class SarvamError extends Error {
 }
 
 export interface CallRecord {
-  capability: 'chat' | 'embedding' | 'document' | 'listen' | 'speak' | 'decide' | 'translate';
+  capability: 'chat' | 'embedding' | 'document' | 'listen' | 'speak' | 'decide' | 'translate' | 'look';
   model: string;
   attempt: number;
   status: 'ok' | 'error';
@@ -86,7 +86,7 @@ const LISTEN_COST_PER_SECOND = (0.49 / 60) * GST;
 const SPEAK_COST_PER_CHARACTER = (2 / 1000) * GST;
 const TRANSLATE_COST_PER_CHARACTER = (2 / 1000) * GST;
 function costOf(capability: CallRecord['capability'], input = 0, output = 0): number {
-  return ((capability === 'chat' ? input * 10 + output * 25 : input * (capability === 'decide' ? 4 : 2)) / 1e6) * GST;
+  return ((capability === 'chat' || capability === 'look' ? input * 10 + output * 25 : input * (capability === 'decide' ? 4 : 2)) / 1e6) * GST;
 }
 export const EMBEDDING_DIMENSIONS = 768;
 
@@ -145,6 +145,14 @@ export class SarvamClient {
       }
     }
     throw last;
+  }
+
+  /** Describes one picture. A separate model, because the main one reads text only. */
+  async look(ask: string, image: string, opts: ChatOptions = {}): Promise<string> {
+    const model = this.config.SARVAM_IMAGE_MODEL;
+    const body = { model, max_tokens: opts.maxTokens ?? 300, messages: [{ role: 'user', content: [{ type: 'text', text: ask }, { type: 'image_url', image_url: { url: image } }] }] };
+    const reply = await this.post('look', model, '/v2/chat/completions', body, ChatReply, opts, (r) => (r.choices[0]!.message.content?.trim() ? undefined : new SarvamError('model', 'The model returned an empty reply')));
+    return reply.choices[0]!.message.content!.trim();
   }
 
   async embed(kind: 'query' | 'passage', texts: string[], opts: CallOptions = {}): Promise<number[][]> {
@@ -278,7 +286,7 @@ export class SarvamClient {
         errorClass: bad?.errorClass,
         inputTokens: input,
         outputTokens: usage?.completion_tokens,
-        costInr: cost ?? (['chat', 'embedding', 'decide'].includes(capability) ? costOf(capability, input, usage?.completion_tokens) : 0),
+        costInr: cost ?? (['chat', 'embedding', 'decide', 'look'].includes(capability) ? costOf(capability, input, usage?.completion_tokens) : 0),
       });
       if (bad) throw bad;
       return reply;

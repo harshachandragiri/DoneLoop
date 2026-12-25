@@ -257,7 +257,14 @@ export const checks = pgTable(
     conceptIds: jsonb('concept_ids').$type<string[]>().notNull().default([]),
     answers: jsonb('answers').$type<{ choice: number; sure: 1 | 2 | 3 }[]>(),
     turns: jsonb('turns').$type<Turn[]>().notNull().default([]),
-    results: jsonb('results').$type<{ points: CheckReview['points']; feedback: string }>(),
+    /** The student's deliberate mistake. It stays secret until the check is finished. */
+    twist: jsonb('twist').$type<{ point: number; wrong: string; right: string }>(),
+    /** The real situation asked about last. */
+    scene: jsonb('scene').$type<{ situation: string; draw: string | null }>(),
+    results: jsonb('results').$type<Omit<CheckReview, 'questions'>>(),
+    /** Lets one other person open the review page. Present only while a review is asked for. */
+    reviewToken: text('review_token').unique(),
+    reviewer: jsonb('reviewer').$type<{ id: string; name: string; on: string; note: string; aiScore: number; before: Omit<CheckReview, 'questions'> }>(),
     gaps: jsonb('gaps').$type<Gap[]>().notNull().default([]),
     quizScore: integer('quiz_score'),
     talkScore: integer('talk_score'),

@@ -13,10 +13,24 @@ import { RunService } from '../runs/runs.ts';
 import { SarvamError } from '../sarvam/client.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
 import { SessionService } from '../session/session.ts';
-import { askBack, markTalk, secondOpinion, teach, writeCheck } from './examiner.ts';
+import { askBack, markTalk, plantMistake, readDrawing, secondOpinion, setScene, teach, writeCheck, type Drawn } from './examiner.ts';
+import type { Result } from '../learner/understanding.ts';
 import { gaps, quizScore, talkScore, total } from './score.ts';
 
 type Row = typeof checks.$inferSelect;
+type Results = NonNullable<Row['results']>;
+export const humanOf = (c: Row): Check['human'] =>
+  c.reviewer ? { state: 'done', path: null, by: c.reviewer.name, on: c.reviewer.on, note: c.reviewer.note || null, aiScore: c.reviewer.aiScore, changed: changes(c.reviewer.before, c.results!) }
+    : c.reviewToken ? { state: 'waiting', path: `/review/${c.reviewToken}`, by: null, on: null, note: null, aiScore: null, changed: 0 } : null;
+const changes = (a: Results, b: Results) => a.points.filter((p, i) => p.covered !== b.points[i]?.covered).length + Number(a.corrected?.covered !== b.corrected?.covered) + Number(a.applied?.covered !== b.applied?.covered);
+/** What each part of the explaining half showed about its concept. */
+export const fromTalk = (c: Pick<Row, 'conceptIds' | 'twist'>, r: Results) => {
+  const result = { yes: 'shown', partly: 'partly', no: 'missing' } as const;
+  return [
+    ...r.points.map((p, i) => ({ conceptId: c.conceptIds[i], source: 'teach' as const, result: result[p.covered] as Result, quote: p.quote })),
+    ...(r.corrected && c.twist ? [{ conceptId: c.conceptIds[c.twist.point], source: 'teach' as const, result: result[r.corrected.covered] as Result, quote: r.corrected.quote }] : []),
+  ];
+};
 /** Everything that would give an answer away stays out until the check is finished. */
 export function toCheck(c: Row): Check {
   const over = c.status === 'finished';
@@ -24,6 +38,7 @@ export function toCheck(c: Row): Check {
     id: c.id, topicId: c.topicId, status: c.status, passMark: c.passMark, turns: c.turns, createdAt: c.createdAt.toISOString(), finishedOn: c.finishedOn,
     questions: c.questions.map(({ about, question, options }) => ({ about: over ? about : '', question, options })),
     quizScore: over ? c.quizScore : null, talkScore: c.talkScore, score: c.score, passed: c.passed, gaps: over ? c.gaps : [],
+    asks: !c.turns.length ? 'explain' : c.scene ? 'apply' : 'reply', draw: over ? null : (c.scene?.draw ?? null), human: humanOf(c),
     fromDocuments: c.questions.some((q) => q.citation),
     review: over && c.answers && c.results ? { questions: c.questions.map((q, i) => ({ ...q, choice: c.answers![i]!.choice, sure: c.answers![i]!.sure })), ...c.results } : null,
   };
@@ -100,8 +115,8 @@ export class CheckService {
     return toCheck(row);
   }
 
-  /** The first explanation gets one question back. The answer to it finishes the check. */
-  talk(userId: string, id: string, { text, spoken }: Talk): Promise<Check> {
+  /** The learner explains, then answers a student who has got something wrong, then uses the topic in a real situation. */
+  talk(userId: string, id: string, { text, spoken, drawing }: Talk): Promise<Check> {
     return this.alone(id, async () => {
       const c = await this.mine(userId, id);
       if (c.status !== 'talk') throw new AppError(409, 'INVALID_STATE', c.status === 'quiz' ? 'Finish the quiz first.' : 'This check is already finished.');
@@ -110,28 +125,58 @@ export class CheckService {
       const turns: Turn[] = [...c.turns, { from: 'you', text, spoken }];
       const save = async (v: Partial<Row>) => toCheck((await this.db.update(checks).set({ turns, ...v }).where(eq(checks.id, id)).returning())[0]!);
       if (!c.turns.length) {
-        const question = await this.runs.run(userId, 'AI student', (ctx) => ctx.step('Ask one question back', () => askBack(this.sarvam.client, subject, c.points, turns, { onCall: ctx.onCall }))).catch((e: unknown) => {
-          // The learner's explanation is worth more than a perfect question, so a plain one stands in.
-          if (e instanceof SarvamError) return 'Can you give me one real example, and say what could go wrong?';
+        const reply = await this.runs.run(userId, 'AI student', async (ctx) => {
+          // The name of this step must not give the game away while the check is open.
+          const planted = await ctx.step('Answer back as a student', () => plantMistake(this.sarvam.client, subject, c.points, turns, { onCall: ctx.onCall })).catch((e: unknown) => {
+            if (e instanceof SarvamError) return null;
+            throw e;
+          });
+          if (planted) return planted;
+          const says = await ctx.step('Ask one question back', () => askBack(this.sarvam.client, subject, c.points, turns, { onCall: ctx.onCall })).catch((e: unknown) => {
+            // The learner's explanation is worth more than a perfect question, so a plain one stands in.
+            if (e instanceof SarvamError) return 'Can you give me one real example, and say what could go wrong?';
+            throw e;
+          });
+          return { says, twist: null };
+        });
+        turns.push({ from: 'student', text: reply.says.trim().slice(0, 400), spoken: false });
+        return save({ twist: reply.twist });
+      }
+      if (!c.scene) {
+        const scene = await this.runs.run(userId, 'AI student', (ctx) => ctx.step('Think of a real situation', () => setScene(this.sarvam.client, subject, turns, { onCall: ctx.onCall }))).catch((e: unknown) => {
+          // Without a situation the check ends here, and the score leaves that part out.
+          if (e instanceof SarvamError) return null;
           throw e;
         });
-        turns.push({ from: 'student', text: question.trim().slice(0, 400), spoken: false });
-        return save({});
+        if (scene) {
+          turns.push({ from: 'student', text: scene.situation.trim(), spoken: false });
+          return save({ scene: { situation: scene.situation.trim(), draw: scene.draw?.trim() || null } });
+        }
       }
+      const situation = c.scene?.situation ?? null;
       const results = await this.runs.run(userId, 'Review an explanation', async (ctx) => {
-        const sure = await ctx.step('Ask a second model how sure it is', () => secondOpinion(this.sarvam.client, subject, c.points, turns, { onCall: ctx.onCall }), (r) => r.map((n) => `${Math.round(n * 100)}%`).join(', ')).catch((e: unknown) => {
+        let drawn: Drawn | null = null;
+        if (situation && drawing?.shapes) {
+          // The words and arrows come from the board itself, so a drawing still counts when the picture cannot be read.
+          const seen = drawing.image ? await ctx.step('Look at the drawing', () => readDrawing(this.sarvam.client, situation, drawing.image!, { onCall: ctx.onCall }), (s) => s.slice(0, 300)).catch((e: unknown) => {
+            if (e instanceof SarvamError) return null;
+            throw e;
+          }) : null;
+          drawn = { labels: drawing.labels, arrows: drawing.arrows, seen };
+        }
+        const sure = await ctx.step('Ask a second model how sure it is', () => secondOpinion(this.sarvam.client, subject, c.points, turns, c.twist, { onCall: ctx.onCall }), (r) => r.map((n) => `${Math.round(n * 100)}%`).join(', ')).catch((e: unknown) => {
           // The review stands on the learner's own words, so it goes on without this.
           if (e instanceof SarvamError) return null;
           throw e;
         });
-        return ctx.step('Find each idea in the learner\'s words', () => markTalk(this.sarvam.client, subject, c.points, turns, sure, { onCall: ctx.onCall }), (r) => `${r.points.filter((p) => p.covered === 'yes').length} of ${r.points.length} ideas shown`);
+        return ctx.step('Find each idea in the learner\'s words', () => markTalk(this.sarvam.client, subject, c.points, turns, { twist: c.twist, situation, drawing: drawn }, sure, { onCall: ctx.onCall }), (r) => `${r.points.filter((p) => p.covered === 'yes').length} of ${r.points.length} ideas shown`);
       });
-      const talked = talkScore(results.points);
+      const talked = talkScore(results);
       const score = total(c.quizScore!, talked);
-      const saved = await save({ status: 'finished', results, talkScore: talked, score, passed: score >= c.passMark, gaps: gaps(c.questions, c.answers!, results.points), finishedOn: goal.today });
+      const saved = await save({ status: 'finished', results, talkScore: talked, score, passed: score >= c.passMark, gaps: gaps(c.questions, c.answers!, results), finishedOn: goal.today });
       await this.learner.record(userId, id, goal.today, [
         ...fromQuiz(c.questions, c.answers!, 'quiz'),
-        ...results.points.map((p, i) => ({ conceptId: c.conceptIds[i], source: 'teach' as const, result: p.covered === 'yes' ? 'shown' as const : p.covered === 'partly' ? 'partly' as const : 'missing' as const, quote: p.quote })),
+        ...fromTalk(c, results),
       ]);
       return saved;
     });

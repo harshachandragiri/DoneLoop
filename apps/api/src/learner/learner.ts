@@ -88,12 +88,12 @@ export class LearnerService {
   }
 
   /** Saves what an attempt showed about each concept. */
-  async record(userId: string, attemptId: string, day: string, rows: { conceptId: string | undefined; source: 'quiz' | 'teach' | 'practice'; result: Result; quote?: string | null; misconception?: string | null }[]) {
+  async record(userId: string, attemptId: string, day: string, rows: { conceptId: string | undefined; source: 'quiz' | 'teach' | 'practice'; result: Result; quote?: string | null; misconception?: string | null }[], at?: Date) {
     const ids = [...new Set(rows.flatMap((r) => r.conceptId ?? []))];
     if (!ids.length) return;
     // Topics can be edited while a test is open, and their concepts go with them.
     const alive = new Set((await this.db.select({ id: concepts.id }).from(concepts).where(and(eq(concepts.userId, userId), inArray(concepts.id, ids)))).map((c) => c.id));
-    const values = rows.flatMap((r) => (r.conceptId && alive.has(r.conceptId) ? [{ userId, attemptId, day, conceptId: r.conceptId, source: r.source, result: r.result, quote: r.quote ?? null, misconception: r.misconception ?? null }] : []));
+    const values = rows.flatMap((r) => (r.conceptId && alive.has(r.conceptId) ? [{ userId, attemptId, day, conceptId: r.conceptId, source: r.source, result: r.result, quote: r.quote ?? null, misconception: r.misconception ?? null, ...(at && { createdAt: at }) }] : []));
     if (values.length) await this.db.insert(evidence).values(values);
   }
 
