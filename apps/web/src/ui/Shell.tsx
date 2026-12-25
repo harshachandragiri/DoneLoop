@@ -1,4 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { api } from '../api.ts';
 import { Assistant } from './Assistant.tsx';
 import { Edge } from './Edge.tsx';
 import { useAssist } from '../assist.tsx';
@@ -13,6 +15,7 @@ interface Item {
   short: string;
   icon: IconName;
 }
+const SAMPLE: Item = { to: '/sample', label: 'Sample learner', short: 'Sample', icon: 'person' };
 export const NAV: Item[] = [
   { to: '/', label: 'Overview', short: 'Home', icon: 'home' },
   { to: '/schedule', label: 'My Schedule', short: 'Plan', icon: 'calendar' },
@@ -49,8 +52,13 @@ function ThemeButton() {
 const link = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-11 items-center gap-3 rounded-[11px] px-3 text-[15px] ${isActive ? 'bg-tint font-semibold text-ink' : 'font-medium text-mute hover:text-ink'}`;
 
+/** The sample is offered until it is open. Its banner then leads back. */
+function useNav() {
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me });
+  return me.data?.sample ? NAV : [...NAV, SAMPLE];
+}
 function Links() {
-  return NAV.map((n) => (
+  return useNav().map((n) => (
     <NavLink key={n.to} to={n.to} end={n.to === '/'} className={link}>
       <Icon name={n.icon} size={19} />
       {n.label}
@@ -81,6 +89,7 @@ export function Shell() {
   const { pathname } = useLocation();
   const { chat: chatOpen, setChat } = useAssist();
   const wide = useWide();
+  const nav = useNav();
   // Wide screens dock the chat beside the page. Narrower ones show it on top.
   useEffect(() => {
     if (chatOpen && !wide) chat.current?.showModal();
@@ -90,7 +99,7 @@ export function Shell() {
     menu.current?.close();
     if (!matchMedia(WIDE).matches) setChat(false);
     window.scrollTo(0, 0);
-    document.title = `${NAV.find((n) => n.to === pathname)?.label ?? (pathname === '/goal' ? 'Your goal' : pathname === '/stop' ? 'Stop reminders' : 'Page not found')} | DoneLoop`;
+    document.title = `${NAV.find((n) => n.to === pathname)?.label ?? (pathname === '/goal' ? 'Your goal' : pathname === '/stop' ? 'Stop reminders' : pathname === '/sample' ? 'Sample learner' : 'Page not found')} | DoneLoop`;
   }, [pathname, setChat]);
 
   return (
@@ -102,7 +111,7 @@ export function Shell() {
       <div className="flex flex-col gap-5 p-4 pb-40 lg:flex-row lg:items-start lg:gap-0 lg:p-0">
         <nav aria-label="Main" className="side sticky top-0 hidden h-dvh w-[92px] shrink-0 flex-col items-stretch gap-1 overflow-y-auto p-2 lg:flex print:hidden!">
           <NavLink to="/" aria-label="DoneLoop, overview" className="mx-auto mt-1 mb-2 grid size-12 place-items-center"><Icon name="vessel" size={30} /></NavLink>
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => `rail flex min-h-15 flex-col items-center justify-center gap-1 rounded-2xl text-center text-[13px] leading-tight font-semibold ${isActive ? 'rail-on' : ''}`}>
               <Icon name={n.icon} size={21} />
               {n.short}

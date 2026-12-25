@@ -55,8 +55,8 @@ export function Overview() {
     return (
       <>
         <PageHeader title="Finished isn't the same as understood">Set a goal. DoneLoop plans it, then checks what you can prove you understand.</PageHeader>
-        <GoalForm />
         <Panel aria-label="Sample" className="flex flex-wrap items-center justify-between gap-4"><p className="min-w-0 flex-[1_1_300px] text-mute">Want to look around first? Open a made-up learner with three and a half weeks of study, checks and documents.</p><OpenSample /></Panel>
+        <GoalForm />
       </>
     );
   if (goal.status === 'draft')

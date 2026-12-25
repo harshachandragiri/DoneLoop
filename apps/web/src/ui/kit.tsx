@@ -20,6 +20,7 @@ const PATHS = {
   chat: 'M4 5h16v11H11l-5 4v-4H4zM8 9h8M8 12.5h5',
   chart: 'M4 20h16M7 20v-7M12 20V5M17 20v-11',
   download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+  person: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21a8 8 0 0116 0',
   stop: 'M7 7h10v10H7z',
   sound: 'M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11',
   left: 'M15 5l-7 7 7 7',

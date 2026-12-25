@@ -14,6 +14,7 @@ import { Progress } from './pages/Progress.tsx';
 import { Schedule } from './pages/Schedule.tsx';
 import { Settings } from './pages/Settings.tsx';
 import { AssistProvider } from './assist.tsx';
+import { SamplePage } from './ui/Sample.tsx';
 import { Shell } from './ui/Shell.tsx';
 
 const client = new QueryClient({
@@ -30,6 +31,7 @@ function App() {
         <Route path="documents" element={<Documents />} />
         <Route path="goal" element={<GoalPage />} />
         <Route path="check" element={<CheckPage />} />
+        <Route path="sample" element={<SamplePage />} />
         <Route path="stop" element={<Stop />} />
         <Route path="control-tower" element={<Planned title="Control Tower" will="Every AI run, step by step, including retries and failures." />} />
         <Route path="settings" element={<Settings />} />

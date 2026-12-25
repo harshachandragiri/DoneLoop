@@ -9,7 +9,7 @@
 - Understanding graph, confidence against correctness, a list of checks, and check results as a download.
 - Microphone in the chat, and "Read aloud".
 - Daily reminders by email and WhatsApp, with a confirmed address, one message a day and a stop link.
-- Sample learner with three and a half weeks of history, kept apart from the learner's own work.
+- Sample learner with three and a half weeks of history, kept apart from the learner's own work. Opens from the sidebar, Home, Settings or `/sample`.
 - Progress page: hours against the plan, daily and weekly charts, streak, and study by topic, each with a table.
 - Downloads: progress report (PDF through printing), study log (CSV), calendar (ICS), answers (Markdown), all data (JSON) and original files.
 - Chat opens from the sidebar or from a handle that slides along the right edge.
