@@ -28,6 +28,8 @@ D-001 to D-015 were **approved** by the owner on 2026-12-25. D-016 was requested
 | D-022 | Our own described query layer over eight kinds of records, plus the plan as a whole. No outside query engine | The model picks tables and fields, code checks and runs the choice for one learner, and no SQL is written. Streaks, missed work and proven topics are computed in code, not stored. drizzle-cube (MIT) was the closest fit. WrenAI and QueryWeaver need their own service, QueryWeaver is AGPL, and Vanna is archived. exto-go is proprietary and was not used | Reports across many learners. Then drizzle-cube |
 | D-023 | Practice tests over one to five topics never mark a topic as proven | Only a check, which includes explaining it back, shows understanding | Learners ask for it |
 | D-024 | Planned failures replace one reply from Sarvam, in one learner's next run only | The recovery shown is the everyday code, so the demo is honest. Nobody else is affected | Never remove the label on the run |
+| D-025 | Sarvam Prism gives a second opinion on each explained idea. Below 35% it lowers a full mark to a part mark | In live samples real explanations scored 63% to 97% and wrong or vague ones mostly under 30%. It ignored a request to be marked as perfect. It costs almost nothing and takes under a second. Exact quotes stay the main proof | Real learners are marked down wrongly |
+| D-026 | Mayura in everyday style translates on request, sentence by sentence | It keeps technical terms in English, as learners say them. The original stays the source. It costs about ₹2.36 for 1,000 characters | A formal style is wanted |
 
 ## Conflicts found in the blueprint
 

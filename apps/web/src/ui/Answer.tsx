@@ -1,8 +1,10 @@
-import type { Answer, Citation } from '@doneloop/shared';
+import type { Answer, Citation, Language } from '@doneloop/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.ts';
 import { Icon, Pill, Skeleton } from './kit.tsx';
+import { ReadIn, useTranslated } from './ReadIn.tsx';
+import { ReadAloud } from './Voice.tsx';
 
 const GROUNDING: Record<Answer['grounding'], { label: string; tone: 'ok' | 'warn' }> = {
   grounded: { label: 'From your documents', tone: 'ok' },
@@ -13,6 +15,8 @@ const GROUNDING: Record<Answer['grounding'], { label: string; tone: 'ok' | 'warn
 /** The answer without its question: sentences, each with the page that supports it. */
 export function AnswerBody({ answer }: { answer: Answer }) {
   const [open, setOpen] = useState<Citation | null>(null);
+  const [language, setLanguage] = useState<Language | null>(null);
+  const shown = useTranslated(answer.parts.map((p) => p.text), language);
   const g = GROUNDING[answer.grounding];
   return (
       <div className="flex flex-col items-start gap-2">
@@ -23,7 +27,7 @@ export function AnswerBody({ answer }: { answer: Answer }) {
           <p className="leading-relaxed">
             {answer.parts.map((p, i) => (
               <span key={i}>
-                {p.text}{' '}
+                {shown.texts[i]}{' '}
                 <button type="button" aria-label={`Source: ${p.citation.documentName}, page ${p.citation.page}`} className="mr-1 rounded-lg bg-tint px-2 py-0.5 text-sm font-bold text-accent" onClick={() => setOpen(p.citation)}>
                   {`p. ${p.citation.page}`}
                 </button>{' '}
@@ -32,6 +36,12 @@ export function AnswerBody({ answer }: { answer: Answer }) {
           </p>
         )}
         {answer.grounding === 'partial' && <p className="text-sm text-mute">Some of the answer had no exact support, so it was left out.</p>}
+        {answer.parts.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-4">
+            <ReadIn language={language} onChange={setLanguage} status={shown.status} />
+            <ReadAloud key={shown.texts[0]} text={shown.texts.join(' ')} language={shown.done ? language! : undefined} />
+          </div>
+        )}
         {open && <PageView at={open} onClose={() => setOpen(null)} />}
       </div>
   );

@@ -12,7 +12,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'nume
 const WHY: Record<string, string> = {
   transient: 'The service did not respond', validation: 'The reply failed its check', model: 'The reply was empty or cut off', permanent: 'The request was refused', permission: 'The key was refused', interrupted: 'The server restarted', internal: 'Something broke in DoneLoop',
 };
-const CALL: Record<string, string> = { chat: 'Reasoning', embedding: 'Search by meaning', document: 'Reading a document', listen: 'Listening', speak: 'Speaking' };
+const CALL: Record<string, string> = { chat: 'Reasoning', embedding: 'Search by meaning', document: 'Reading a document', listen: 'Listening', speak: 'Speaking', decide: 'Second opinion', translate: 'Translating' };
 const icon = (name: string): IconName => (/think/i.test(name) ? 'chat' : /search|look|find/i.test(name) ? 'search' : /guide|read|document/i.test(name) ? 'doc' : /write|draft|solve/i.test(name) ? 'doc' : /speech/i.test(name) ? 'sound' : /prepare|understand/i.test(name) ? 'sliders' : 'check');
 /** The trace each planned failure leaves. Without it, the failure never happened in that run. */
 const TRACE: Record<Fault, [string, string]> = { outage: ['chat', 'transient'], nonsense: ['chat', 'validation'], search: ['embedding', 'permanent'] };

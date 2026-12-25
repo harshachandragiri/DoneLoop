@@ -16,7 +16,9 @@ Last updated: 2026-12-25
 
 **Control Tower:** built on 25 December, with the flow of steps, live view and failure recovery. Email is connected on the owner's machine; no message has been sent yet.
 
-**Checked:** 105 automated tests; 26 assistant requests against live Sarvam; the full journey in Chrome against live Sarvam with a 2-page PDF; phone widths; both themes on the schedule.
+**Prism, Mayura and Odia:** added on 25 December for a second opinion on explanations and for reading answers and quiz questions in ten Indian languages.
+
+**Checked:** 107 automated tests; 26 assistant requests against live Sarvam; the full journey in Chrome against live Sarvam with a 2-page PDF; phone widths; both themes on the schedule.
 
 **Not verified:** a real person's voice and microphone (voice mode was run in Chrome with simulated speech), password reset (not built), reminders to a real inbox or phone (tested against local stand-ins only), quiz quality beyond two live topics, scanned or handwritten documents, long PDFs against live Sarvam, answers in Indian languages other than Hindi, hosted Postgres.
 

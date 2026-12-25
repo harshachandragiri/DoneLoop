@@ -220,6 +220,7 @@ Per user unless stated. Initial values, configurable.
 - `PATCH /goals/{id}/pass-mark` sets the mark for later checks.
 - `GET /checks`, `POST /checks`, `POST /checks/{id}/quiz`, `POST /checks/{id}/talk` and `POST /checks/explain`. Correct answers appear only in a finished check.
 - `POST /speech/listen` takes a 16 kHz mono WAV of up to 30 seconds. `POST /speech/say` returns MP3 as base64. Audio is not stored.
+- `POST /translate` with `{texts, language}` takes up to 12 texts of 1,000 characters and returns them in the same order. Translations are not stored on the server.
 - `GET` and `PUT /reminders`, `POST /reminders/code`, `/confirm` and `/stop`.
 - `GET /me/current` returns `{me}`, or null when the browser has no session. `POST /auth/register`, `/auth/login` and `/auth/logout`. Registering turns the current guest into an account. A wrong password and an unknown email get the same answer.
 - `GET /tests`, `POST /tests` with `{topicIds, perTopic}` and `POST /tests/{id}/answers`. Practice only. Correct answers appear only in a finished test.

@@ -168,7 +168,7 @@ export function useRecorder(onText: (text: string) => void, onEnd?: (text: strin
   return { state, seconds, level, error, start, stop: () => stopRef.current?.() };
 }
 
-const SCRIPTS: [RegExp, Say['language']][] = [[/[\u0900-\u097F]/, 'hi-IN'], [/[\u0C00-\u0C7F]/, 'te-IN'], [/[\u0B80-\u0BFF]/, 'ta-IN'], [/[\u0C80-\u0CFF]/, 'kn-IN'], [/[\u0D00-\u0D7F]/, 'ml-IN'], [/[\u0980-\u09FF]/, 'bn-IN'], [/[\u0A80-\u0AFF]/, 'gu-IN'], [/[\u0A00-\u0A7F]/, 'pa-IN']];
+const SCRIPTS: [RegExp, Say['language']][] = [[/[\u0900-\u097F]/, 'hi-IN'], [/[\u0C00-\u0C7F]/, 'te-IN'], [/[\u0B80-\u0BFF]/, 'ta-IN'], [/[\u0C80-\u0CFF]/, 'kn-IN'], [/[\u0D00-\u0D7F]/, 'ml-IN'], [/[\u0980-\u09FF]/, 'bn-IN'], [/[\u0A80-\u0AFF]/, 'gu-IN'], [/[\u0A00-\u0A7F]/, 'pa-IN'], [/[\u0B00-\u0B7F]/, 'od-IN']];
 export const languageOf = (text: string): Say['language'] => SCRIPTS.find(([r]) => r.test(text))?.[1] ?? 'en-IN';
 
 let playing: HTMLAudioElement | null = null;

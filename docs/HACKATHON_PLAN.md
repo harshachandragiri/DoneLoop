@@ -11,7 +11,7 @@ From the official [FAQ](https://www.sarvam.ai/year-end-hackathon/faq) and [event
 
 - Judges' review is 90% of the score. The leaderboard is 10%.
 - At least one Sarvam product is required. Criteria for the judges' review are not published there.
-- Leaderboard points need a public GitHub repository, and count Sarvam products used and days with commits.
+- Leaderboard points need a public GitHub repository. They count progress, Sarvam products used, days with commits, Indian languages, live link, demo video, README, posts and a feedback form. The 100-point limit was removed on 25 December.
 - Final submission details are announced on Discord, separately from the leaderboard form.
 
 ## The story

@@ -32,7 +32,7 @@ export type DemoId = keyof typeof DEMOS;
 
 export const SarvamStatus = z.object({
   configured: z.boolean(),
-  models: z.object({ chat: z.string(), embedding: z.string(), stt: z.string(), tts: z.string() }),
+  models: z.object({ chat: z.string(), embedding: z.string(), stt: z.string(), tts: z.string(), decisions: z.string(), translate: z.string() }),
   lastCheck: z
     .object({ ok: z.boolean(), at: z.string(), latencyMs: z.number(), detail: z.string() })
     .nullable(),
@@ -155,8 +155,14 @@ export type DocumentPage = z.infer<typeof DocumentPage>;
 
 export const LANGUAGES = {
   'en-IN': 'English', 'hi-IN': 'Hindi', 'te-IN': 'Telugu', 'ta-IN': 'Tamil', 'kn-IN': 'Kannada', 'ml-IN': 'Malayalam',
-  'mr-IN': 'Marathi', 'bn-IN': 'Bengali', 'gu-IN': 'Gujarati', 'pa-IN': 'Punjabi',
+  'mr-IN': 'Marathi', 'bn-IN': 'Bengali', 'gu-IN': 'Gujarati', 'pa-IN': 'Punjabi', 'od-IN': 'Odia',
 } as const;
+export const Language = z.enum(Object.keys(LANGUAGES) as [keyof typeof LANGUAGES, ...(keyof typeof LANGUAGES)[]]);
+export type Language = z.infer<typeof Language>;
+/** Short texts, each translated by itself and returned in the same order. */
+export const Translate = z.strictObject({ texts: z.array(z.string().trim().min(1).max(1000)).min(1).max(12), language: Language });
+export type Translate = z.infer<typeof Translate>;
+export const Translated = z.object({ texts: z.array(z.string()) });
 
 export const PassMark = z.strictObject({ passMark: z.number().int().min(50, 'At least 50%').max(100).multipleOf(5) });
 /** A change to a plan that is already running. `extra` adds study time to topics that need it. */
@@ -197,7 +203,7 @@ export type Gap = z.infer<typeof Gap>;
 export const CheckQuestion = z.object({ about: z.string(), question: z.string(), options: z.array(z.string()) });
 export const CheckReview = z.object({
   questions: z.array(CheckQuestion.extend({ correct: z.number(), choice: z.number(), sure: z.number(), why: z.string(), citation: Citation.nullable() })),
-  points: z.array(z.object({ point: z.string(), covered: z.enum(['yes', 'partly', 'no']), quote: z.string().nullable() })),
+  points: z.array(z.object({ point: z.string(), covered: z.enum(['yes', 'partly', 'no']), quote: z.string().nullable(), /** How likely a second model finds it that the idea was explained, 0 to 1. Missing when it was not asked. */ sure: z.number().min(0).max(1).nullish() })),
   feedback: z.string(),
 });
 export type CheckReview = z.infer<typeof CheckReview>;
@@ -241,7 +247,7 @@ export const TopicTest = z.object({
 export type TopicTest = z.infer<typeof TopicTest>;
 export const TestList = z.object({ items: z.array(TopicTest) });
 export const StartCheck = z.strictObject({ topicId: z.uuid() });
-export const Explain = z.strictObject({ topicId: z.uuid(), about: z.string().trim().max(300).nullable(), language: z.enum(['en-IN', 'hi-IN', 'te-IN', 'ta-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'bn-IN', 'gu-IN', 'pa-IN']) });
+export const Explain = z.strictObject({ topicId: z.uuid(), about: z.string().trim().max(300).nullable(), language: Language });
 export type Explain = z.infer<typeof Explain>;
 export const Lesson = z.object({
   text: z.string(),

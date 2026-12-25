@@ -143,6 +143,7 @@ describe('proving a topic', () => {
     // One idea of three has real proof. The invented quote earns nothing.
     expect(two.body).toMatchObject({ status: 'finished', quizScore: 100, talkScore: 33, score: 67, passMark: 70, passed: false });
     expect(two.body.review!.points.map((p) => p.covered)).toEqual(['yes', 'no', 'no']);
+    expect(two.body.review!.points.map((p) => p.sure)).toEqual([0.93, 0.08, 0.04]);
     expect(two.body.gaps.length).toBe(2);
     expect((await a<{ goal: Goal }>('GET', '/goal')).body.goal.topics[0]).toMatchObject({ passed: false, best: 67 });
 
@@ -161,6 +162,38 @@ describe('proving a topic', () => {
     await active(b);
     expect((await b('POST', `/checks/${c.id}/quiz`, { answers })).status).toBe(404);
     expect((await b('POST', '/checks', { topicId })).status).toBe(404);
+  });
+
+  it('lets a doubting second opinion lower a mark, never raise one, and does without it', async () => {
+    const a = await learner();
+    const g = await active(a);
+    const finish = async (sure: number[] | null) => {
+      sim.sure = sure;
+      const c = (await a<Check>('POST', '/checks', { topicId: g.topics[0]!.id })).body;
+      await a('POST', `/checks/${c.id}/quiz`, { answers: await answered(c.id, 5) });
+      await a('POST', `/checks/${c.id}/talk`, { text: SPOKEN, spoken: true });
+      return (await a<Check>('POST', `/checks/${c.id}/talk`, { text: 'You would have to begin again from the start.', spoken: false })).body;
+    };
+    try {
+      expect((await finish([0.1, 0.99, 0.99])).review!.points.map((p) => p.covered)).toEqual(['partly', 'no', 'no']);
+      const without = await finish(null);
+      expect(without.status).toBe('finished');
+      expect(without.review!.points.map((p) => [p.covered, p.sure])).toEqual([['yes', null], ['no', null], ['no', null]]);
+    } finally {
+      sim.sure = [0.93, 0.08, 0.04];
+    }
+  });
+
+  it('translates texts one by one, in order, and records the cost', async () => {
+    const a = await learner();
+    const r = await a<{ texts: string[] }>('POST', '/translate', { texts: ['First', 'Second'], language: 'od-IN' });
+    expect(r.body.texts).toEqual(['[od-IN] First', '[od-IN] Second']);
+    expect((await a('POST', '/translate', { texts: ['x'.repeat(1001)], language: 'hi-IN' })).status).toBe(400);
+    expect((await a('POST', '/translate', { texts: ['Hi'], language: 'fr-FR' })).status).toBe(400);
+    const me = (await a<Me>('GET', '/me')).body.id;
+    const calls = await db.select({ c: modelCalls.capability, inr: modelCalls.costInr }).from(modelCalls).where(eq(modelCalls.userId, me));
+    expect(calls.map((c) => c.c)).toEqual(['translate', 'translate']);
+    expect(calls.every((c) => c.inr > 0)).toBe(true);
   });
 
   it('does not use a quiz that is mostly wrong or off topic', async () => {

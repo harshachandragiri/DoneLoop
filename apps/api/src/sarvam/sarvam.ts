@@ -37,7 +37,7 @@ export class SarvamService {
     const c = this.config;
     return {
       configured: this.client.configured,
-      models: { chat: c.SARVAM_CHAT_MODEL, embedding: c.SARVAM_EMBEDDING_MODEL, stt: c.SARVAM_STT_MODEL, tts: c.SARVAM_TTS_MODEL },
+      models: { chat: c.SARVAM_CHAT_MODEL, embedding: c.SARVAM_EMBEDDING_MODEL, stt: c.SARVAM_STT_MODEL, tts: c.SARVAM_TTS_MODEL, decisions: c.SARVAM_DECISION_MODEL, translate: c.SARVAM_TRANSLATE_MODEL },
       lastCheck: this.lastCheck,
     };
   }

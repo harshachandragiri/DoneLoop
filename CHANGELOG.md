@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- Second opinion from Sarvam Prism: how sure it is that each idea was explained. It can lower a full mark to a part mark, and never raises one. If it is not reachable, the check goes on without it.
+- "Read in" another language for cited answers and quiz questions, with Mayura. Each sentence keeps its source.
+- Odia, and "Read aloud" on cited answers.
 - Control Tower: every AI run drawn as a flow of steps, with time, cost, retries and what happened inside each step. It updates while a run is going.
 - "Break the AI": adds one real failure to the learner's own next run, and shows the ordinary recovery.
 - Chat shows each step as it happens and links to its flow. On wide screens its width can be dragged.

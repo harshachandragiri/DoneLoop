@@ -102,8 +102,18 @@ const words = (turns: Turn[]) => turns.filter((t) => t.from === 'you').map((t) =
 export const askBack = (client: SarvamClient, subject: Subject, points: string[], turns: Turn[], opts: CallOptions) =>
   client.chat([{ role: 'system', content: STUDENT }, { role: 'user', content: `${about(subject)}\nIdeas:\n${points.map((p) => `- ${safe(p)}`).join('\n')}\n<explanation>\n${safe(words(turns))}\n</explanation>` }], { ...opts, maxTokens: 200, timeoutMs: 20_000 });
 
-/** An idea counts only when the learner's own words prove it. */
-export async function markTalk(client: SarvamClient, subject: Subject, points: string[], turns: Turn[], opts: CallOptions): Promise<{ points: CheckReview['points']; feedback: string }> {
+/** Below this, the second opinion does not believe an idea was fully explained. */
+const DOUBT = 0.35;
+/** A second model reads only the learner's words, and says how likely it is that each idea was explained. */
+export const secondOpinion = (client: SarvamClient, subject: Subject, points: string[], turns: Turn[], opts: CallOptions) =>
+  client.decide({ topic: subject.title, explanation: words(turns) }, points.map((p) => ({
+    ask: `Does the learner's explanation correctly explain this idea: "${p}"?`,
+    yes: 'The explanation states this idea correctly, in any words, language or mix of languages.',
+    no: 'The idea is missing, only named without being explained, or wrong.',
+  })), { ...opts, timeoutMs: 10_000 });
+
+/** An idea counts only when the learner's own words prove it. A doubting second opinion lowers a full mark to a part mark, and never raises one. */
+export async function markTalk(client: SarvamClient, subject: Subject, points: string[], turns: Turn[], sure: number[] | null, opts: CallOptions): Promise<{ points: CheckReview['points']; feedback: string }> {
   const said = safe(words(turns));
   const talk = turns.map((t) => `${t.from === 'you' ? 'Learner' : 'Student asked'}: ${safe(t.text)}`).join('\n');
   const marked = await client.json('marked', Marked, [{ role: 'system', content: MARK }, { role: 'user', content: `${about(subject)}\nIdeas:\n${points.map((p, i) => `${i + 1}. ${safe(p)}`).join('\n')}\n<explanation>\n${talk}\n</explanation>` }], { ...opts, maxTokens: 1500 });
@@ -111,7 +121,9 @@ export async function markTalk(client: SarvamClient, subject: Subject, points: s
     points: points.map((point, i) => {
       const m = marked.points.find((x) => x.number === i + 1);
       const proof = m?.quote && quoted(m.quote, said) ? m.quote.trim() : null;
-      return { point, covered: m && proof ? m.covered : 'no', quote: m?.covered === 'no' ? null : proof };
+      const covered = m && proof ? m.covered : 'no';
+      const chance = sure?.[i] ?? null;
+      return { point, covered: covered === 'yes' && chance !== null && chance < DOUBT ? 'partly' : covered, quote: m?.covered === 'no' ? null : proof, sure: chance };
     }),
     feedback: marked.feedback.trim(),
   };

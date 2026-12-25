@@ -1,4 +1,4 @@
-import { type Check, type Explain, type Gap, type Goal, LANGUAGES, type QuizAnswers, resources, SURE, type Topic } from '@doneloop/shared';
+import { type Check, type Explain, type Gap, type Goal, type Language, LANGUAGES, type QuizAnswers, resources, SURE, type Topic } from '@doneloop/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -7,6 +7,7 @@ import { duration, shortDay } from '../format.ts';
 import { speak } from '../speech.ts';
 import { progress } from '../study.ts';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
+import { ReadIn, useTranslated } from '../ui/ReadIn.tsx';
 import { ReplanPreview } from '../ui/Replan.tsx';
 import { Num } from '../ui/SessionRow.tsx';
 import { Mic, ReadAloud } from '../ui/Voice.tsx';
@@ -90,6 +91,8 @@ export function Quiz<T>({ check, submit, onSaved, label = 'Finish the quiz' }: {
   }, [at]);
   const q = check.questions[at]!;
   const a = given[at]!;
+  const [language, setLanguage] = useState<Language | null>(null);
+  const shown = useTranslated([q.question, ...q.options], language);
   const set = (v: Partial<QuizAnswers['answers'][number]>) => setGiven((all) => all.map((x, i) => (i === at ? { ...x, ...v } : x)));
   const last = at === check.questions.length - 1;
   const ready = a.choice !== undefined && a.sure !== undefined;
@@ -99,13 +102,14 @@ export function Quiz<T>({ check, submit, onSaved, label = 'Finish the quiz' }: {
         <p className="text-sm text-mute">{`Question ${at + 1} of ${check.questions.length}${q.topic ? `, ${q.topic}` : ''}`}</p>
         <span aria-hidden="true" className="flex flex-1 gap-1">{check.questions.map((_, i) => <span key={i} className={`h-1.5 flex-1 rounded-full ${i <= at ? 'bg-accent' : 'bg-(--planned)'}`} />)}</span>
       </div>
-      <h2 ref={heading} tabIndex={-1} className="mt-4 text-[21px] leading-snug font-semibold outline-none">{q.question}</h2>
+      <h2 ref={heading} tabIndex={-1} className="mt-4 text-[21px] leading-snug font-semibold outline-none">{shown.texts[0]}</h2>
+      <div className="mt-2"><ReadIn language={language} onChange={setLanguage} status={shown.status} /></div>
       <fieldset className="m-0 mt-4 flex flex-col gap-2.5 border-0 p-0">
         <legend className="sr-only">Choose one answer</legend>
         {q.options.map((o, i) => (
           <label key={`${at}-${i}`} className="flex min-h-13 cursor-pointer items-center gap-3 rounded-xl border border-line bg-well px-4 py-3 has-checked:border-accent has-checked:bg-tint has-focus-visible:outline-3 has-focus-visible:outline-accent">
             <input type="radio" name={`q${at}`} className="size-5 shrink-0 accent-(--accent)" checked={a.choice === i} onChange={() => set({ choice: i })} />
-            <span>{o}</span>
+            <span>{shown.texts[i + 1] ?? o}</span>
           </label>
         ))}
       </fieldset>
@@ -274,6 +278,17 @@ function Prepare({ goal, topic, gaps, onStart, starting, label }: { goal: Goal; 
   );
 }
 
+/** Never 0% or 100%: the model is an opinion, not a proof. */
+function Second({ sure }: { sure: number }) {
+  const n = Math.min(99, Math.max(1, Math.round(sure * 100)));
+  return (
+    <div className="mt-2 flex items-center gap-3 text-sm text-mute">
+      <span aria-hidden="true" className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-(--planned)"><span className="block h-full rounded-full bg-accent" style={{ width: `${n}%` }} /></span>
+      {`Second opinion: ${n}% sure you explained this`}
+    </div>
+  );
+}
+
 function Result({ check, goal, topic, next }: { check: Check; goal: Goal; topic: Topic; next: ReactNode }) {
   const [free, setFree] = useState(false);
   const r = check.review!;
@@ -306,6 +321,7 @@ function Result({ check, goal, topic, next }: { check: Check; goal: Goal; topic:
               <li key={i} className="border-t border-line py-3 first:border-0">
                 <p className="flex flex-wrap items-start justify-between gap-2 font-semibold"><span className="min-w-0 flex-1">{p.point}</span><Pill tone={p.covered === 'yes' ? 'ok' : p.covered === 'partly' ? 'accent' : 'warn'}>{{ yes: 'Shown', partly: 'Partly', no: 'Missing' }[p.covered]}</Pill></p>
                 {p.quote && <p className="mt-1 text-[15px] text-mute">{`You said: “${p.quote}”`}</p>}
+                {typeof p.sure === 'number' && <Second sure={p.sure} />}
               </li>
             ))}
           </ul>

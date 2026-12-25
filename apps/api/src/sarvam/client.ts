@@ -16,7 +16,7 @@ export class SarvamError extends Error {
 }
 
 export interface CallRecord {
-  capability: 'chat' | 'embedding' | 'document' | 'listen' | 'speak';
+  capability: 'chat' | 'embedding' | 'document' | 'listen' | 'speak' | 'decide' | 'translate';
   model: string;
   attempt: number;
   status: 'ok' | 'error';
@@ -59,6 +59,8 @@ const EmbeddingReply = z.object({
 
 const TranscriptReply = z.object({ transcript: z.string().nullish(), language_code: z.string().nullish() });
 const SpeechReply = z.object({ audios: z.array(z.string().min(1)).min(1) });
+const TranslationReply = z.object({ translated_text: z.string().trim().min(1) });
+const DecisionReply = z.object({ answers: z.record(z.string(), z.object({ noul: z.number().min(0).max(1) })), usage: z.object({ input_tokens: z.number() }).nullish() });
 const JobReply = z.object({ job_id: z.string(), status: z.string() });
 const ParseReply = z.object({
   documents: z.array(
@@ -82,8 +84,9 @@ const GST = 1.18;
 export const PAGE_COST = 0.5 * GST;
 const LISTEN_COST_PER_SECOND = (0.49 / 60) * GST;
 const SPEAK_COST_PER_CHARACTER = (2 / 1000) * GST;
+const TRANSLATE_COST_PER_CHARACTER = (2 / 1000) * GST;
 function costOf(capability: CallRecord['capability'], input = 0, output = 0): number {
-  return ((capability === 'chat' ? input * 10 + output * 25 : input * 2) / 1e6) * GST;
+  return ((capability === 'chat' ? input * 10 + output * 25 : input * (capability === 'decide' ? 4 : 2)) / 1e6) * GST;
 }
 export const EMBEDDING_DIMENSIONS = 768;
 
@@ -213,6 +216,22 @@ export class SarvamClient {
     return reply.audios[0]!;
   }
 
+  /** Yes or no questions about one text. Returns how likely "yes" is for each, from 0 to 1, in the same order. */
+  async decide(state: object, questions: { ask: string; yes: string; no: string }[], opts: CallOptions = {}): Promise<number[]> {
+    const model = this.config.SARVAM_DECISION_MODEL;
+    const body = { model, state, questions: Object.fromEntries(questions.map((q, i) => [`q${i + 1}`, { type: 'noul', instructions: q.ask, criteria: { true: q.yes, false: q.no } }])) };
+    const reply = await this.post('decide', model, '/v2/systemone', body, DecisionReply, opts, (r) => (questions.every((_, i) => r.answers[`q${i + 1}`]) ? undefined : new SarvamError('model', 'Not every question was answered')));
+    return questions.map((_, i) => reply.answers[`q${i + 1}`]!.noul);
+  }
+
+  /** At most 1,000 characters. Everyday style, which leaves technical terms in English as people say them. */
+  async translate(text: string, language: string, opts: CallOptions = {}): Promise<string> {
+    const model = this.config.SARVAM_TRANSLATE_MODEL;
+    const body = { model, input: text, source_language_code: 'auto', target_language_code: language, mode: 'modern-colloquial' };
+    const reply = await this.attempt('translate', model, TranslationReply, opts, () => ['/translate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }], { cost: text.length * TRANSLATE_COST_PER_CHARACTER });
+    return reply.translated_text;
+  }
+
   private async complete(messages: Message[], format: object | undefined, opts: ChatOptions, check?: (text: string) => SarvamError | undefined): Promise<string> {
     const model = this.config.SARVAM_CHAT_MODEL;
     const body = { model, messages, max_tokens: opts.maxTokens ?? 2000, reasoning_effort: opts.think ? 'low' : 'none', ...(format && { response_format: format }) };
@@ -251,14 +270,15 @@ export class SarvamClient {
         continue;
       }
       // Outside the try: a failure to save the record must not repeat a paid call.
-      const usage = (reply as { usage?: { prompt_tokens?: number; completion_tokens?: number } | null }).usage;
+      const usage = (reply as { usage?: { prompt_tokens?: number; input_tokens?: number; completion_tokens?: number } | null }).usage;
+      const input = usage?.prompt_tokens ?? usage?.input_tokens;
       const bad = judge?.(reply);
       await record({
         status: bad ? 'error' : 'ok',
         errorClass: bad?.errorClass,
-        inputTokens: usage?.prompt_tokens,
+        inputTokens: input,
         outputTokens: usage?.completion_tokens,
-        costInr: cost ?? (capability === 'chat' || capability === 'embedding' ? costOf(capability, usage?.prompt_tokens, usage?.completion_tokens) : 0),
+        costInr: cost ?? (['chat', 'embedding', 'decide'].includes(capability) ? costOf(capability, input, usage?.completion_tokens) : 0),
       });
       if (bad) throw bad;
       return reply;

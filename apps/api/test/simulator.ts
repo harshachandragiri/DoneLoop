@@ -72,6 +72,9 @@ export interface Simulator {
   /** Question numbers the second solver finds off topic. */
   offTopic: number[];
   speechDown: boolean;
+  /** How sure the second opinion is of each idea, in order. Null when it is not reachable. */
+  sure: number[] | null;
+  translateDown: boolean;
   /** Twilio requests, and the error code to answer with. */
   whatsapp: URLSearchParams[];
   whatsappError: number;
@@ -97,6 +100,8 @@ export function simulator(): Simulator {
     disputed: [],
     offTopic: [],
     speechDown: false,
+    sure: [0.93, 0.08, 0.04],
+    translateDown: false,
     whatsapp: [],
     whatsappError: 0,
     fetch: (async (url: string, init: RequestInit): Promise<Response> => {
@@ -107,6 +112,14 @@ export function simulator(): Simulator {
       }
       if (url.endsWith('/speech-to-text')) return sim.speechDown ? json({}, 400) : json({ request_id: 'r', transcript: sim.heard.shift() ?? SPOKEN, language_code: 'en-IN' });
       if (url.endsWith('/text-to-speech')) return sim.speechDown ? json({}, 400) : json({ request_id: 'r', audios: [MP3] });
+      if (url.endsWith('/v2/systemone')) {
+        const { questions } = JSON.parse(String(init.body)) as { questions: object };
+        return sim.sure ? json({ answers: Object.fromEntries(Object.keys(questions).map((k, i) => [k, { type: 'noul', noul: sim.sure![i] ?? 0.5 }])), usage: { input_tokens: 180, output_tokens: 0 } }) : json({}, 400);
+      }
+      if (url.endsWith('/translate')) {
+        const t = JSON.parse(String(init.body)) as { input: string; target_language_code: string };
+        return sim.translateDown ? json({}, 400) : json({ request_id: 'r', translated_text: `[${t.target_language_code}] ${t.input}`, source_language_code: 'en-IN' });
+      }
       if (url.endsWith('/job/parse')) return json({ job_id: 'j1', status: 'pending' });
       if (url.endsWith('/status')) return json({ job_id: 'j1', status: 'completed' });
       if (url.endsWith('/results')) return json({ documents: [{ pages: [{ page_num: 1, blocks: [{ text: 'Chunking', layout_tag: 'section-title', reading_order: 1 }, { text: SENTENCE, layout_tag: 'paragraph', reading_order: 2 }] }] }] });

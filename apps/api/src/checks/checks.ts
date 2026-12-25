@@ -11,7 +11,7 @@ import { RunService } from '../runs/runs.ts';
 import { SarvamError } from '../sarvam/client.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
 import { SessionService } from '../session/session.ts';
-import { askBack, markTalk, teach, writeCheck } from './examiner.ts';
+import { askBack, markTalk, secondOpinion, teach, writeCheck } from './examiner.ts';
 import { gaps, quizScore, talkScore, total } from './score.ts';
 
 type Row = typeof checks.$inferSelect;
@@ -114,8 +114,14 @@ export class CheckService {
         turns.push({ from: 'student', text: question.trim().slice(0, 400), spoken: false });
         return save({});
       }
-      const results = await this.runs.run(userId, 'Review an explanation', (ctx) =>
-        ctx.step('Find each idea in the learner\'s words', () => markTalk(this.sarvam.client, subject, c.points, turns, { onCall: ctx.onCall }), (r) => `${r.points.filter((p) => p.covered === 'yes').length} of ${r.points.length} ideas shown`));
+      const results = await this.runs.run(userId, 'Review an explanation', async (ctx) => {
+        const sure = await ctx.step('Ask a second model how sure it is', () => secondOpinion(this.sarvam.client, subject, c.points, turns, { onCall: ctx.onCall }), (r) => r.map((n) => `${Math.round(n * 100)}%`).join(', ')).catch((e: unknown) => {
+          // The review stands on the learner's own words, so it goes on without this.
+          if (e instanceof SarvamError) return null;
+          throw e;
+        });
+        return ctx.step('Find each idea in the learner\'s words', () => markTalk(this.sarvam.client, subject, c.points, turns, sure, { onCall: ctx.onCall }), (r) => `${r.points.filter((p) => p.covered === 'yes').length} of ${r.points.length} ideas shown`);
+      });
       const talked = talkScore(results.points);
       const score = total(c.quizScore!, talked);
       return save({ status: 'finished', results, talkScore: talked, score, passed: score >= c.passMark, gaps: gaps(c.questions, c.answers!, results.points), finishedOn: goal.today });

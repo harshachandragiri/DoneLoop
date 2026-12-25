@@ -1,12 +1,48 @@
 # DoneLoop
 
-An adaptive AI learning and mastery platform. It turns a learning goal into a plan, checks what the learner actually understands, and adapts the plan until they reach their target.
+**You finished it. But can you prove it?**
 
-**Status:** early build for the Sarvam Year-End Hackathon. See the [plan](docs/HACKATHON_PLAN.md) for what works today.
+DoneLoop is a study planner that checks understanding, in Indian languages. Finishing a video or a chapter does not mark a topic as done. You pass a short quiz, then explain the topic aloud to an AI student. What you could not explain goes back into your plan.
+
+Built for the **Sarvam Year-End Hackathon**, track **Learn a New Skill**.
+
+![Home page of a sample learner: test tubes show studied and proven topics](docs/images/home.jpg)
+
+## What it does
+
+1. **Say your goal** by voice or typing: "SQL in 4 weeks, 2 hours on weekdays". You get a day-by-day plan, or an honest "this does not fit" with choices.
+2. **Upload your notes.** Every answer shows the exact quote and page, or says your documents do not cover it.
+3. **Prove a topic.** Answer up to five questions and say how sure you are. Then teach the topic to an AI student, who asks one question back.
+4. **See your real gaps.** "Certain, but wrong" comes first, because nobody looks up what they are sure of.
+5. **The plan changes** when you accept it: more practice for weak topics, less time for topics you proved early.
+6. **Break the AI on purpose** in the Control Tower and watch it recover. Every run is drawn step by step, with time and cost.
+
+Speak in Hindi, Telugu, Hinglish or another mix. Ideas count, never grammar, accent or language.
+
+## How it uses Sarvam
+
+| Sarvam product | What it does here | Code |
+|---|---|---|
+| **Sarvam 105B** | Plans, questions, reviews, the AI student, and an assistant that looks things up in steps | [client.ts](apps/api/src/sarvam/client.ts), [agent.ts](apps/api/src/assistant/agent.ts), [examiner.ts](apps/api/src/checks/examiner.ts) |
+| **Sarvam Prism** | Second opinion on each spoken explanation: how likely it is that you really explained each idea. It can lower a mark, never raise one | [examiner.ts](apps/api/src/checks/examiner.ts) |
+| **Saaras** | Hears explanations and commands, including mixed languages | [speech.ts](apps/api/src/speech/speech.ts) |
+| **Bulbul** | Voice of the AI student, voice mode and "Read aloud" | [speech.ts](apps/api/src/speech/speech.ts) |
+| **Mayura** | "Read in" your language, for cited answers and quiz questions. Technical terms stay in English | [translate.ts](apps/api/src/language/translate.ts) |
+| **Document AI** | Reads PDFs and photos, page by page | [documents.ts](apps/api/src/documents/documents.ts) |
+
+**Languages:** Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi and Odia, plus English.
+
+## Why you can trust a mark
+
+- A question is used only if a second pass, without the answer key, solves it the same way.
+- An idea counts only if your own words, quoted exactly, show it.
+- The answer key stays on the server until the check is finished.
+- The AI only suggests. Nothing in your plan changes until you accept the preview.
+- Progress figures come from your records through code. The model does not add them up.
 
 ## Run it
 
-Needs Node 22.12 or later. No Docker or database setup.
+You need Node 22.12 or later and a [Sarvam API key](https://indus.sarvam.ai/key-management). The database is built in, so there is nothing else to install.
 
 ```bash
 corepack enable pnpm
@@ -15,21 +51,20 @@ cp .env.example .env    # then set SARVAM_API_KEY
 pnpm dev
 ```
 
-Open http://localhost:55173. Run `pnpm test` and `pnpm typecheck` to check the code. `pnpm dev:offline` runs the app with a simulated Sarvam, so it needs no key and spends no credits.
+Open http://localhost:55173, continue as a guest, and choose **See a sample learner** to look around with made-up data.
 
-## Start here
+- No key yet? `pnpm dev:offline` runs the app with a simulated Sarvam and spends nothing.
+- AI spending stops at ₹600. Change `SARVAM_BUDGET_INR` in `.env` to move the limit.
+- `pnpm test` and `pnpm typecheck` check the code. The tests never call Sarvam.
 
-1. [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
-2. [System architecture](docs/SYSTEM_ARCHITECTURE.md)
-3. [Roadmap and risks](docs/IMPLEMENTATION_ROADMAP.md)
-4. [Decisions and resolved conflicts](docs/DECISION_LOG.md)
+## Built with
 
-## Reference
+TypeScript, React 19, NestJS 12 and Postgres with pgvector (embedded during development).
 
-| Area | Documents |
-|---|---|
-| Data and API | [Database](docs/DATABASE_DESIGN.md), [API](docs/API_SPECIFICATION.md) |
-| AI | [Agents](docs/AGENT_ARCHITECTURE.md), [Workflows](docs/WORKFLOW_DESIGN.md), [Sarvam](docs/SARVAM_INTEGRATION.md), [Documents](docs/DOCUMENT_INTELLIGENCE.md) |
-| Experience | [UI and UX](docs/UI_UX_SPECIFICATION.md), [Notifications and reports](docs/NOTIFICATION_AND_REPORTING.md) |
-| Operations | [Security](docs/SECURITY_AND_RELIABILITY.md), [Observability](docs/OBSERVABILITY_SPECIFICATION.md), [Environment](docs/ENVIRONMENT_AND_DEPLOYMENT.md), [Tests](docs/TEST_PLAN.md) |
-| Tracking | [Tasks](TASK_TRACKER.md), [Features](FEATURE_MATRIX.md), [APIs](API_TRACKER.md), [Agents](AGENT_TRACKER.md), [Integrations](INTEGRATION_TRACKER.md), [Bugs](BUG_TRACKER.md), [Changes](CHANGELOG.md), [Demo](DEMO_CHECKLIST.md) |
+## Limits today
+
+No password reset, no Word or PowerPoint files, and long or handwritten documents are not well tested. Reminders by email or WhatsApp need your own mail or Twilio account.
+
+## More
+
+[Plan and status](docs/HACKATHON_PLAN.md) · [Architecture](docs/SYSTEM_ARCHITECTURE.md) · [Sarvam integration](docs/SARVAM_INTEGRATION.md) · [Security](docs/SECURITY_AND_RELIABILITY.md) · [Decisions](docs/DECISION_LOG.md) · [Changes](CHANGELOG.md)

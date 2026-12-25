@@ -80,7 +80,7 @@ function Sarvam() {
       {s && (
         <>
           <dl className="mt-4">
-            {([['Reasoning', s.models.chat], ['Document search', s.models.embedding], ['Listening', s.models.stt], ['Speaking', s.models.tts]] as const).map(([k, v]) => (
+            {([['Reasoning', s.models.chat], ['Document search', s.models.embedding], ['Listening', s.models.stt], ['Speaking', s.models.tts], ['Second opinion', s.models.decisions], ['Translating', s.models.translate]] as const).map(([k, v]) => (
               <div key={k} className="flex flex-wrap justify-between gap-x-4 border-t border-line py-2.5">
                 <dt className="text-mute">{k}</dt>
                 <dd className="font-medium break-all">{v}</dd>

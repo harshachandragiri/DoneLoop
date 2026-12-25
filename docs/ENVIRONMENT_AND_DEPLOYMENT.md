@@ -1,20 +1,8 @@
 # Environment and Deployment
 
-## 1. Development machine, checked 2026-12-25
+## 1. What you need
 
-| Item | Found | Needed | Action |
-|---|---|---|---|
-| Node | 22.22.2 | 22.22+ | None |
-| pnpm | Missing | Current | Install in Stage 1 |
-| Docker and Compose | **Missing** | Required | **Install before Stage 1 finishes** |
-| Python | 3.10.12 | 3.11+ for FastAPI and Langfuse | Use the 3.12 container |
-| PostgreSQL | 14, port 5432 in use | 17 with pgvector | Container on 55432 |
-| Redis | 6.0.16, port 6379 in use | 6.2+ recommended by BullMQ | Container on 56379 |
-| Memory, disk | 38 GB, 182 GB free | – | Sufficient |
-
-The existing local Postgres and Redis belong to other work and are not used or changed.
-
-The folder name `DONE LOOP` contains a space. All scripts must quote paths. Renaming it to `DoneLoop` is recommended but not required.
+Node 22.12 or later and pnpm. The hackathon build needs no Docker, Postgres or Redis: the database runs inside the app. Section 2 describes the full product.
 
 ## 2. Local services
 
@@ -50,9 +38,3 @@ Target for the MVP is one Linux server running Docker Compose:
 **Release order:** back up → run migrations as a separate job → start the new version → readiness check → switch. Migrations are backward compatible for one release, so rollback means running the previous image.
 
 Hosting provider, domain and region are undecided. They are needed by Stage 12.
-
-## 6. Git access
-
-This repository uses its own credential, stored in `.git/project-auth.config` (readable only by the owner, never committed) and loaded through a local `include.path`. It is sent as a request header scoped to `https://github.com/`.
-
-A credential helper is not enough on this machine, because `~/.netrc` holds another account's GitHub token and Git sends that first. The header takes priority over it. Keep the remote on HTTPS: a global rule rewrites `git@github.com:` URLs to use the other token. Global Git settings and `~/.netrc` are unchanged.
