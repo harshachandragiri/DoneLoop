@@ -6,11 +6,12 @@ import { api } from '../api.ts';
 import { duration, shortDay, WEEKDAYS } from '../format.ts';
 import { monday, progress, step, studies, weekday } from '../study.ts';
 import { Bars, Legend } from '../ui/Charts.tsx';
-import { ErrorNote, PageHeader, Panel, Skeleton } from '../ui/kit.tsx';
+import { Greeting, NextUp, today as summary } from '../ui/HomeTop.tsx';
+import { ErrorNote, Panel, Skeleton } from '../ui/kit.tsx';
 import { Num, SessionRow } from '../ui/SessionRow.tsx';
 import { Vessels } from '../ui/Vessels.tsx';
 import { useMark } from '../useMark.ts';
-import { ReadyToProve, standing } from './Check.tsx';
+import { standing } from './Check.tsx';
 import { OpenSample } from '../ui/Sample.tsx';
 import { GoalForm } from './Goal.tsx';
 
@@ -54,17 +55,18 @@ export function Overview() {
   if (!goal)
     return (
       <>
-        <PageHeader title="Finished isn't the same as understood">Set a goal. DoneLoop plans it, then checks what you can prove you understand.</PageHeader>
-        <Panel aria-label="Sample" className="flex flex-wrap items-center justify-between gap-4"><p className="min-w-0 flex-[1_1_300px] text-mute">Want to look around first? Open a made-up learner with three and a half weeks of study, checks and documents.</p><OpenSample /></Panel>
+        <Greeting>What do you want to learn? Set a goal, get a day-by-day plan, then prove what you understand.</Greeting>
         <GoalForm />
+        <Panel aria-label="Sample" className="flex flex-wrap items-center justify-between gap-4"><p className="min-w-0 flex-[1_1_300px] text-mute">Want to look around first? Open a made-up learner with three and a half weeks of study, checks and documents.</p><OpenSample /></Panel>
       </>
     );
   if (goal.status === 'draft')
     return (
       <>
-        <PageHeader title="Your plan is ready to review">{goal.title}</PageHeader>
+        <Greeting>Your plan is ready to review.</Greeting>
         <Panel>
-          <p className="text-mute">Nothing is scheduled until you approve it.</p>
+          <h2 className="text-xl font-semibold break-words first-letter:uppercase">{goal.title}</h2>
+          <p className="mt-1 text-mute">Nothing is scheduled until you approve it.</p>
           <Link to="/plan" className={`${LINK} mt-4`}>Review the plan</Link>
         </Panel>
       </>
@@ -78,9 +80,8 @@ export function Overview() {
   const start = monday(goal.today);
   return (
     <>
-      <PageHeader title={goal.title}>{`Deadline ${shortDay(goal.deadline)}. The plan finishes ${shortDay(goal.feasibility.finish)}.`}</PageHeader>
-      <Rack goal={goal} />
-      <ReadyToProve goal={goal} />
+      <Greeting>{summary(goal, all)}</Greeting>
+      <NextUp goal={goal} p={p} all={all} />
       {mark.error && <ErrorNote error={mark.error} />}
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-5">
@@ -121,6 +122,7 @@ export function Overview() {
           <Link to="/schedule" className={MORE}>See the whole schedule</Link>
         </Panel>
       </div>
+      <Rack goal={goal} />
     </>
   );
 }
