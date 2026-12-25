@@ -28,3 +28,7 @@ A feature is Completed only when its interface, backend, persistence and live in
 | FR-22 | Inject failures and show recovery or termination | 10 | No | No | – | No | Not Started |
 | FR-23 | In-app and email notifications, configurable | 11 | No | No | No | No | Not Started |
 | FR-24 | Downloadable PDF reports | 11 | No | No | – | No | Not Started |
+| FR-25 | Teach back by voice (proposed) | 8 | No | No | No | No | Not Started |
+| FR-26 | Confidence check (proposed) | 7 | No | No | – | No | Not Started |
+| FR-27 | What-if planning (proposed) | 3 | No | No | – | No | Not Started |
+| FR-28 | Shareable proof page (proposed) | 11 | No | No | – | No | Not Started |

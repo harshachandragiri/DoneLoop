@@ -1,6 +1,6 @@
 # Product Requirements
 
-Status: Stage 0 draft, awaiting approval. Source: DoneLoop master blueprint.
+Status: Stage 0 approved on 2026-12-25. FR-25 to FR-28 are proposed. Source: DoneLoop master blueprint.
 
 ## 1. Product
 
@@ -78,6 +78,17 @@ Stage numbers follow the [roadmap](IMPLEMENTATION_ROADMAP.md).
 | FR-22 | Inject failures and show recovery or termination | 10 |
 | FR-23 | In-app and email notifications, configurable | 11 |
 | FR-24 | Downloadable PDF reports | 11 |
+
+### Proposed additions
+
+These strengthen the central claim, "finished is not the same as understood". They await approval.
+
+| ID | Requirement | Stage |
+|---|---|---|
+| FR-25 | Teach back: the learner explains a topic by voice to an AI student, in an Indian language, English or a mix. Scored on ideas, never on language | 8 |
+| FR-26 | Confidence check: ask how sure the learner is before an answer, then compare with the result | 7 |
+| FR-27 | What-if planning: change daily time and see the new finish date at once, calculated by the scheduler | 3 |
+| FR-28 | Proof page: a read-only page the learner chooses to share, where each mastery score opens its evidence | 11 |
 
 ## 5. Primary user journeys
 

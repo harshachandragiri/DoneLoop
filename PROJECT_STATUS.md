@@ -2,11 +2,11 @@
 
 Last updated: 2026-12-25
 
-**Current stage:** 0, Documentation and architecture. **Status:** Needs Review.
+**Current stage:** 0 is approved. The visual design is under review; Stage 1 starts after that.
 
 | Stage | Status |
 |---|---|
-| 0 Documentation and architecture | Needs Review |
+| 0 Documentation and architecture | Completed |
 | 1 Frontend foundation | Not Started |
 | 2 Authentication and onboarding | Not Started |
 | 3 Goals, syllabus, scheduling | Not Started |
@@ -24,7 +24,7 @@ Last updated: 2026-12-25
 
 | Blocker | Blocks | Owner |
 |---|---|---|
-| Stage 0 approval | Stage 1 | Project owner |
+| Approval of the visual design and FR-25 to FR-28 | Stage 1 | Project owner |
 | Docker is not installed | End of Stage 1 | Project owner |
 | Sarvam API key | Stage 2 onboarding | Project owner |
 | Sarvam training opt-out | Processing real learner documents | Project owner |

@@ -6,8 +6,9 @@ Statuses: Not Started, In Progress, Blocked, Completed, Needs Review.
 |---|---|---|---|---|---|---|---|---|---|
 | T-001 | 0 | Inspect repository and machine | Completed | – | PROJECT_STATUS.md, docs/ENVIRONMENT_AND_DEPLOYMENT.md | Existing state recorded | Folder was empty | Docker missing | Yes |
 | T-002 | 0 | Research integrations and versions | Completed | T-001 | docs/SARVAM_INTEGRATION.md, docs/DECISION_LOG.md | Official sources read; gaps listed | Documentation only | No live calls made | Yes |
-| T-003 | 0 | Write documentation pack and trackers | Needs Review | T-002 | docs/, trackers | Consistent; owner approves | 16 documents | – | Link and coverage check |
-| T-101 | 1 | Workspace, TypeScript, lint and build setup | Not Started | T-003 | – | Clean install, type check, lint and build pass | – | – | No |
+| T-003 | 0 | Write documentation pack and trackers | Completed | T-002 | docs/, trackers | Consistent; owner approves | 16 documents | – | Link and coverage check |
+| T-004 | 0 | Visual design in dark and light, desktop and phone | Needs Review | T-003 | docs/UI_UX_SPECIFICATION.md, design canvas | Owner approves the look | Contrast and markup checked by script | Not yet viewed in a browser | No |
+| T-101 | 1 | Workspace, TypeScript, lint and build setup | Not Started | T-004 | – | Clean install, type check, lint and build pass | – | – | No |
 | T-102 | 1 | Compose file for local services | Not Started | T-101 | – | All services healthy on documented ports | – | – | No |
 | T-103 | 1 | API, worker and AI service skeletons with health checks | Not Started | T-102 | – | Readiness reflects real dependencies | – | – | No |
 | T-104 | 1 | Design tokens and themes | Not Started | T-101 | – | Contrast passes in both themes | – | – | No |

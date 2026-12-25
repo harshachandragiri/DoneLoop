@@ -1,6 +1,6 @@
 # Decision Log
 
-Status is `Proposed` until the owner approves the Stage 0 pack.
+D-001 to D-015 were **approved** by the owner on 2026-12-25. D-016 was requested by the owner; its details are proposed in the design canvas.
 
 | ID | Decision | Reason | Alternatives rejected |
 |---|---|---|---|
@@ -19,6 +19,7 @@ Status is `Proposed` until the owner approves the Stage 0 pack.
 | D-013 | Sequential harness core in Stage 2; PDF syllabus moved to Stage 5 | Removes two dependency problems | Moving all of Stage 4 earlier |
 | D-014 | `gemma4` for image questions | `sarvam-105b` accepts text only. Provisional until compared | Extracted text only |
 | D-015 | Five topic states instead of three | "Not started" and "mastered" also need states | Three states |
+| D-016 | Glassmorphism in dark and light themes; Anek typeface; contour-line background | Owner request. Anek covers Latin and Indian scripts in one family | Flat dark interface with Inter |
 
 ## Conflicts found in the blueprint
 

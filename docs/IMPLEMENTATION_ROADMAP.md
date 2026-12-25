@@ -2,7 +2,7 @@
 
 Each stage starts only on explicit instruction and ends with a working application, updated trackers and a report.
 
-## 1. Changes proposed to the blueprint
+## 1. Approved changes to the blueprint
 
 Followed literally, the blueprint's order has two dependency problems.
 
