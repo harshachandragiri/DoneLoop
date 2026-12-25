@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- Day 1 application: API, database, guest sessions, Sarvam client, app shell, themes, Overview and Settings.
+- Hackathon plan with reduced scope (D-017 to D-019).
 - Stage 0 documentation pack: 16 documents in `docs/`, project trackers, `.env.example` and `.gitignore`.
 - Visual design: 11 screens in dark and light, desktop and phone, with matching tokens (D-016).
 - Four proposed features, FR-25 to FR-28.

@@ -2,7 +2,20 @@
 
 An adaptive AI learning and mastery platform. It turns a learning goal into a plan, checks what the learner actually understands, and adapts the plan until they reach their target.
 
-**Status:** Stage 0, documentation. There is no application code yet. See [PROJECT_STATUS.md](PROJECT_STATUS.md).
+**Status:** early build for the Sarvam Year-End Hackathon. See the [plan](docs/HACKATHON_PLAN.md) for what works today.
+
+## Run it
+
+Needs Node 22.12 or later. No Docker or database setup.
+
+```bash
+corepack enable pnpm
+pnpm install
+cp .env.example .env    # then set SARVAM_API_KEY
+pnpm dev
+```
+
+Open http://localhost:55173. Run `pnpm test` and `pnpm typecheck` to check the code.
 
 ## Start here
 

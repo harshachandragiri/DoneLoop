@@ -1,0 +1,85 @@
+import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
+import { ApiError } from '../api.ts';
+
+const PATHS = {
+  home: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',
+  calendar: 'M4 6h16v15H4zM4 11h16M8 3v5M16 3v5',
+  doc: 'M6 3h8l5 5v13H6zM14 3v5h5',
+  check: 'M4 12l5 5L20 6',
+  mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3',
+  vessel: 'M7 3h10M8 3v15a4 4 0 008 0V3M8 12h8',
+  tower: 'M4 4h6v5H4zM14 4h6v5h-6zM9 15h6v5H9zM7 9v3h10V9M12 12v3',
+  sliders: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM8 14.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z',
+  sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
+  moon: 'M20 14A8 8 0 0110 4a8 8 0 1010 10z',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  close: 'M6 6l12 12M18 6L6 18',
+} as const;
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
+
+const BUTTON = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4.5 text-[15px] leading-none font-semibold transition-[filter] hover:brightness-110 disabled:opacity-60';
+const KINDS = {
+  primary: 'bg-accent text-on-accent',
+  secondary: 'border border-line bg-well text-ink',
+};
+export function Button({ kind = 'primary', busy = false, className = '', children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: keyof typeof KINDS; busy?: boolean }) {
+  return (
+    <button type="button" {...rest} disabled={busy || rest.disabled} aria-busy={busy} className={`${BUTTON} ${KINDS[kind]} ${className}`}>
+      {children}
+    </button>
+  );
+}
+
+export function Panel({ className = '', ...rest }: HTMLAttributes<HTMLElement>) {
+  return <section {...rest} className={`glass p-5 sm:p-6 ${className}`} />;
+}
+
+const TONES = {
+  accent: 'bg-tint text-accent',
+  ok: 'bg-ok-tint text-ok',
+  warn: 'bg-warn-tint text-warn',
+  bad: 'bg-bad-tint text-bad',
+};
+export function Pill({ tone, children }: { tone: keyof typeof TONES; children: ReactNode }) {
+  return <span className={`inline-flex items-center rounded-lg px-2.5 pt-1.5 pb-1 text-[13px] leading-tight font-semibold ${TONES[tone]}`}>{children}</span>;
+}
+
+export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <header>
+      <h1 className="m-0 text-[27px] leading-[1.1] font-bold tracking-[-0.01em] sm:text-[34px]">{title}</h1>
+      {children && <p className="mt-1.5 max-w-[68ch] text-mute">{children}</p>}
+    </header>
+  );
+}
+
+export function Skeleton({ className = 'h-24' }: { className?: string }) {
+  return (
+    <div role="status" className={`animate-pulse rounded-2xl bg-well ${className}`}>
+      <span className="sr-only">Loading</span>
+    </div>
+  );
+}
+
+export function ErrorNote({ error, onRetry }: { error: Error; onRetry?: () => void }) {
+  const ref = error instanceof ApiError ? error.correlationId : undefined;
+  return (
+    <div role="alert" className="rounded-xl bg-bad-tint p-4">
+      <p className="font-semibold text-bad">{error.message}</p>
+      {ref && <p className="mt-1 text-sm break-all text-mute">Reference: {ref}</p>}
+      {onRetry && (
+        <Button kind="secondary" className="mt-3" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+    </div>
+  );
+}

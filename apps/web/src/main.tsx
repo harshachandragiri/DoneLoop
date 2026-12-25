@@ -1,0 +1,44 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Route, Routes } from 'react-router';
+import { api, ApiError } from './api.ts';
+import './index.css';
+import { Overview } from './pages/Overview.tsx';
+import { NotFound, Planned } from './pages/Planned.tsx';
+import { Settings } from './pages/Settings.tsx';
+import { Shell } from './ui/Shell.tsx';
+
+const client = new QueryClient({
+  defaultOptions: { queries: { staleTime: 30_000, retry: (n, e) => n < 2 && e instanceof ApiError && e.retryable } },
+});
+
+function App() {
+  return (
+    <Routes>
+      <Route element={<Shell />}>
+        <Route index element={<Overview />} />
+        <Route path="schedule" element={<Planned title="My Schedule" will="Your approved study plan, and what changes when you study more or less each day." />} />
+        <Route path="documents" element={<Planned title="Documents" will="Upload a PDF and get answers that show the page they came from." />} />
+        <Route path="teach-back" element={<Planned title="Teach back" will="Explain a topic aloud to an AI student, in Hindi, English or a mix." />} />
+        <Route path="quiz" element={<Planned title="Quiz" will="Say how sure you are, then see how that compares with your answer." />} />
+        <Route path="control-tower" element={<Planned title="Control Tower" will="Every AI run, step by step, including retries and failures." />} />
+        <Route path="settings" element={<Settings />} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+  );
+}
+
+const root = createRoot(document.getElementById('root')!);
+// The first call creates the private guest session that every other call needs.
+await client.prefetchQuery({ queryKey: ['me'], queryFn: api.me });
+root.render(
+  <StrictMode>
+    <QueryClientProvider client={client}>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </QueryClientProvider>
+  </StrictMode>,
+);

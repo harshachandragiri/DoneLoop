@@ -26,3 +26,4 @@ Statuses: Not Started, In Progress, Blocked, Completed, Needs Review.
 | T-1000 | 10 | Control Tower (split into tasks when the stage is planned) | Not Started | T-900 | – | Roadmap exit criteria | – | – | No |
 | T-1100 | 11 | Notifications, settings, reports (split into tasks when the stage is planned) | Not Started | T-1000 | – | Roadmap exit criteria | – | – | No |
 | T-1200 | 12 | Integration, testing, deployment (split into tasks when the stage is planned) | Not Started | T-1100 | – | Roadmap exit criteria | – | – | No |
+| H-01 | Day 1 | App foundation, glass design, Sarvam connection | Needs Review | T-004 | apps/, packages/shared | Runs with one command; both themes; phone layout; live Sarvam reply | 22 tests pass; checked in Chrome at 390, 768 and 1360 px | Live Sarvam call not made, key missing | Partly |

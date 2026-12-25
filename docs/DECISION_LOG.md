@@ -20,6 +20,9 @@ D-001 to D-015 were **approved** by the owner on 2026-12-25. D-016 was requested
 | D-014 | `gemma4` for image questions | `sarvam-105b` accepts text only. Provisional until compared | Extracted text only |
 | D-015 | Five topic states instead of three | "Not started" and "mastered" also need states | Three states |
 | D-016 | Glassmorphism in dark and light themes; Anek typeface; contour-line background | Owner request. Anek covers Latin and Indian scripts in one family | Flat dark interface with Inter |
+| D-017 | Follow [HACKATHON_PLAN.md](HACKATHON_PLAN.md) until submission | Building ends at 12 AM IST on 30 December | The 12-stage roadmap |
+| D-018 | Embedded Postgres (PGlite) for development; no Redis, Python service or S3 for now | Docker is not installed, and each service adds setup and deployment risk. The schema is unchanged | Waiting for Docker |
+| D-019 | Guest sessions instead of accounts for now | Judges can start at once; isolation is unchanged | Registration and login |
 
 ## Conflicts found in the blueprint
 

@@ -2,12 +2,16 @@
 
 Last updated: 2026-12-25
 
-**Current stage:** 0 is approved. The visual design is under review; Stage 1 starts after that.
+**Current work:** [hackathon plan](docs/HACKATHON_PLAN.md), Day 1 of 5. The stages below resume afterwards.
+
+**Built on 25 December:** workspace, API, database with migrations, private guest sessions, Sarvam client with retries and output checking, app shell, dark and light themes, phone layout, Overview and Settings.
+
+**Not verified:** any live Sarvam call. No key has been added yet.
 
 | Stage | Status |
 |---|---|
 | 0 Documentation and architecture | Completed |
-| 1 Frontend foundation | Not Started |
+| 1 Frontend foundation | In Progress |
 | 2 Authentication and onboarding | Not Started |
 | 3 Goals, syllabus, scheduling | Not Started |
 | 4 Agent harness | Not Started |
@@ -24,9 +28,7 @@ Last updated: 2026-12-25
 
 | Blocker | Blocks | Owner |
 |---|---|---|
-| Approval of the visual design and FR-25 to FR-28 | Stage 1 | Project owner |
-| Docker is not installed | End of Stage 1 | Project owner |
-| Sarvam API key | Stage 2 onboarding | Project owner |
-| Sarvam training opt-out | Processing real learner documents | Project owner |
-
-No provider call has been made with an account. See [SARVAM_INTEGRATION.md](docs/SARVAM_INTEGRATION.md) section 9.
+| Sarvam key in `.env` | Live testing, and all of Day 2 | Project owner |
+| Public repository | Leaderboard points | Project owner |
+| Hosted Postgres and a hosting account | Deployment on 29 December | Project owner |
+| Sarvam training opt-out | Uploading private documents | Project owner |
