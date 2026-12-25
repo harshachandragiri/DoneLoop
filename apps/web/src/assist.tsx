@@ -1,6 +1,6 @@
-import type { AssistantReply, Goal, GoalDraft, Proposal, TopicInput } from '@doneloop/shared';
+import type { AssistantReply, ChatInfo, Goal, GoalDraft, Proposal, TopicInput } from '@doneloop/shared';
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { api } from './api.ts';
 import { daysUntil, duration, localDay, plural, roughly, shortDay, timezone } from './format.ts';
@@ -45,7 +45,13 @@ interface Assist {
   choose: (m: Message, p: Proposal) => Promise<string>;
   dismiss: (m: Message) => void;
   undo: (m: Message) => Promise<void>;
-  clear: () => void;
+  /** The kept chat on the screen. Null until something is said in a new one. */
+  talk: ChatInfo | null;
+  /** Starts an empty chat, opens the one of a topic, or opens a kept one. */
+  newChat: () => void;
+  topicChat: (topicId: string) => Promise<void>;
+  openChat: (id: string) => Promise<void>;
+  removeChat: (id: string) => Promise<void>;
   chat: boolean;
   setChat: (open: boolean) => void;
   /** The docked chat fills the window. */
@@ -97,6 +103,41 @@ export function AssistProvider({ children }: { children: ReactNode }) {
   /** A goal the assistant is still asking about. */
   const [pending, setPending] = useState<AssistantReply['asking']>(null);
   const next = useRef(1);
+  const [talk, setTalk] = useState<ChatInfo | null>(null);
+  /** The chat as an id that is on its way, so two lines at once do not start two chats. */
+  const room = useRef<Promise<string> | null>(null);
+  /** Lines are kept one after another, so they stay in order. */
+  const line = useRef<Promise<unknown>>(Promise.resolve());
+  const reset = () => {
+    setMessages([]);
+    setPending(null);
+  };
+  const enter = async (id: string) => {
+    const log = await api.openChat(id);
+    reset();
+    room.current = Promise.resolve(id);
+    setTalk(log);
+    setMessages(log.messages.map((m) => ({ id: next.current++, from: m.from, text: m.text, ...(m.basis && { links: m.basis.links, basis: m.basis }) })));
+  };
+  // Goes on with the last chat after a refresh. Something said before it has loaded wins.
+  const begun = useRef(false);
+  useEffect(() => {
+    if (begun.current) return;
+    begun.current = true;
+    api.chats().then(async ([last]) => {
+      if (last && !room.current) await enter(last.id);
+    }).catch(() => {});
+  }, []);
+  const chatId = () => (room.current ??= api.startChat(null).then((c) => {
+    setTalk(c);
+    return c.id;
+  }));
+  /** Keeping a chat must never get in the way of using it. */
+  const keep = (from: Message['from'], text: string) => {
+    line.current = line.current.then(async () => api.noteChat(await chatId(), [{ from, text: text.slice(0, 2000) }])).catch(() => {
+      room.current = null;
+    });
+  };
   const setGoal = (g: Goal) => qc.setQueryData(['goal'], g);
 
   const build = useMutation({
@@ -108,7 +149,11 @@ export function AssistProvider({ children }: { children: ReactNode }) {
       void go('/plan');
     },
   });
-  const add = (m: Omit<Message, 'id'>) => setMessages((all) => [...all, { ...m, id: next.current++ }]);
+  const show = (m: Omit<Message, 'id'>) => setMessages((all) => [...all, { ...m, id: next.current++ }]);
+  const add = (m: Omit<Message, 'id'>) => {
+    show(m);
+    if (!m.failed) keep(m.from, m.text);
+  };
   const patch = (id: number, change: Partial<Message>) => setMessages((all) => all.map((m) => (m.id === id ? { ...m, ...change } : m)));
   const setForm = (f: Partial<GoalDraft>) => {
     put((old) => ({ ...old, ...f }));
@@ -241,21 +286,30 @@ export function AssistProvider({ children }: { children: ReactNode }) {
 
   const send = async (text: string, aloud = false): Promise<string> => {
     const open = messages.findLast((m) => m.state === 'open');
-    add({ from: 'you', text });
-    if (open && agrees(text, open.proposal?.kind === 'open')) return accept(open, open.proposal?.kind === 'goal');
-    const keep = open?.options?.find((p) => p.kind === 'topics');
-    if (open && keep && /\b(keep|same) .*(deadline|date)\b|\bfirst \d+ topics?\b|\b(fewer|less) topics\b/i.test(text)) return choose(open, keep);
+    show({ from: 'you', text });
+    if (open && agrees(text, open.proposal?.kind === 'open')) {
+      keep('you', text);
+      return accept(open, open.proposal?.kind === 'goal');
+    }
+    const some = open?.options?.find((p) => p.kind === 'topics');
+    if (open && some && /\b(keep|same) .*(deadline|date)\b|\bfirst \d+ topics?\b|\b(fewer|less) topics\b/i.test(text)) {
+      keep('you', text);
+      return choose(open, some);
+    }
     if (pending && !open && /^(cancel|stop|never ?mind|forget it)[\s.!]*$/i.test(text)) {
       setPending(null);
+      keep('you', text);
       add({ from: 'assistant', text: 'Okay, no new goal for now.' });
       return 'Okay, no new goal for now.';
     }
     if (open && refuses(text)) {
       dismiss(open);
+      keep('you', text);
       add({ from: 'assistant', text: 'Left as it was.' });
       return 'Okay, I left it as it was.';
     }
     if (!open && messages.findLast((m) => m.from === 'assistant')?.state === 'done' && agrees(text, true)) {
+      keep('you', text);
       add({ from: 'assistant', text: 'That is already done.' });
       return 'That is already done.';
     }
@@ -268,13 +322,20 @@ export function AssistProvider({ children }: { children: ReactNode }) {
       const preview = open?.proposal?.kind === 'goal' ? open.proposal.form : null;
       const draft = preview ?? pending?.draft ?? (touched ? form : null);
       const asking = preview ? 'preview' as const : pending?.slot;
-      const r = await api.assistant({ message: text, page: pathname.slice(0, 40), timezone: timezone(), history, form: draft, ...(asking && { asking }), selected, voice: aloud });
+      // The chat is kept by the server with the answer. Without one, the answer still comes.
+      await line.current;
+      const id = await chatId().catch(() => {
+        room.current = null;
+        return undefined;
+      });
+      const r = await api.assistant({ message: text, ...(id && { chatId: id }), page: pathname.slice(0, 40), timezone: timezone(), history, form: draft, ...(asking && { asking }), selected, voice: aloud });
       if (r.answer) void qc.invalidateQueries({ queryKey: ['answers'] });
       // A side question keeps the goal that is being described. Anything new replaces it.
       if (r.asking || r.proposal) setPending(r.asking);
       // A newer preview or question replaces the older preview, so "yes" always means the last one.
       if (r.proposal || r.asking) setMessages((all) => all.map((m) => (m.state === 'open' ? { ...m, state: 'dismissed' } : m)));
-      add({ from: 'assistant', text: r.reply, links: r.links, ...(r.asking && { choices: r.asking.choices }), basis: { sources: r.sources, answer: r.answer, tables: r.tables, steps: r.steps, runId: r.runId }, ...(r.proposal && { proposal: r.proposal, state: 'open' as const }) });
+      void qc.invalidateQueries({ queryKey: ['chats'] });
+      show({ from: 'assistant', text: r.reply, links: r.links, ...(r.asking && { choices: r.asking.choices }), basis: { sources: r.sources, answer: r.answer, tables: r.tables, steps: r.steps, runId: r.runId }, ...(r.proposal && { proposal: r.proposal, state: 'open' as const }) });
       if (r.asking) return `${r.reply} For example: ${r.asking.choices.join(', ')}.`;
       if (!r.proposal || r.proposal.kind === 'open') return r.reply;
       return `${r.proposal.title}. ${r.proposal.rows.slice(0, 4).map((x) => `${x.label}: ${x.to}`).join('. ')}. ${r.proposal.note ?? ''} Shall I do it?`;
@@ -287,5 +348,14 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  return <Context value={{ form, setForm, filled, build, selected, setSelected, messages, busy, send, accept, choose, dismiss, undo, clear: () => { setMessages([]); setPending(null); }, chat, setChat, full, setFull, stage, setStage, voice, setVoice }}>{children}</Context>;
+  return <Context value={{ form, setForm, filled, build, selected, setSelected, messages, busy, send, accept, choose, dismiss, undo, talk,
+    newChat: () => { reset(); setTalk(null); room.current = null; },
+    openChat: enter,
+    topicChat: async (topicId) => { await enter((await api.startChat(topicId)).id); setChat(true); },
+    removeChat: async (id) => {
+      await api.deleteChat(id);
+      if (talk?.id === id) { reset(); setTalk(null); room.current = null; }
+      await qc.invalidateQueries({ queryKey: ['chats'] });
+    },
+    chat, setChat, full, setFull, stage, setStage, voice, setVoice }}>{children}</Context>;
 }

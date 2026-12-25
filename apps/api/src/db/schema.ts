@@ -1,4 +1,4 @@
-import type { CheckReview, Citation, Gap, Preferences, Turn } from '@doneloop/shared';
+import type { ChatLog, CheckReview, Citation, Gap, Preferences, Turn } from '@doneloop/shared';
 import { sql } from 'drizzle-orm';
 import { boolean, customType, date, foreignKey, index, doublePrecision, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid, vector } from 'drizzle-orm/pg-core';
 
@@ -338,6 +338,41 @@ export const tests = pgTable(
   (t) => [
     uniqueIndex('tests_one_open').on(t.goalId).where(sql`status = 'open'`),
     foreignKey({ name: 'tests_goal_fk', columns: [t.userId, t.goalId], foreignColumns: [goals.userId, goals.id] }).onDelete('cascade'),
+  ],
+);
+
+/** One chat for each topic, and general ones without a topic. A chat outlives its topic, so the link is not enforced. */
+export const chats = pgTable(
+  'chats',
+  {
+    id: id(),
+    userId: owner(),
+    topicId: uuid('topic_id'),
+    title: text('title').notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('chats_owner').on(t.userId, t.id),
+    unique('chats_topic').on(t.userId, t.topicId),
+    index('chats_user_updated').on(t.userId, t.updatedAt),
+  ],
+);
+export const chatMessages = pgTable(
+  'chat_messages',
+  {
+    id: id(),
+    seq: integer('seq').generatedAlwaysAsIdentity().notNull(),
+    userId: uuid('user_id').notNull(),
+    chatId: uuid('chat_id').notNull(),
+    from: text('from').$type<'you' | 'assistant'>().notNull(),
+    text: text('text').notNull(),
+    basis: jsonb('basis').$type<ChatLog['messages'][number]['basis']>(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('chat_messages_chat').on(t.chatId, t.seq),
+    foreignKey({ name: 'chat_messages_chat_fk', columns: [t.userId, t.chatId], foreignColumns: [chats.userId, chats.id] }).onDelete('cascade'),
   ],
 );
 

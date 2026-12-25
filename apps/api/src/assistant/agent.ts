@@ -51,6 +51,7 @@ The reply:
 - Take every number and date about the learner from a result, written the same way. Do not calculate.
 - Never say that something is saved, changed or opened. Never invent a feature, a source or a record. If you could not find it, say so.
 - Set own_knowledge to true whenever the reply contains subject knowledge that no result gave you.
+- <earlier_chats> is what they talked about before. Use it only when they refer to it, such as "what did we talk about last time". Figures in it may be old, so look those up again.
 Leave unused fields empty: queries [], text "", own_knowledge false.
 ${GUIDE(today)}
 ${state}
@@ -77,7 +78,8 @@ export async function answerAnything(client: SarvamClient, ask: AskAssistant, hi
   const sources = new Set<AssistantReply['sources'][number]>();
   let answer: Answer | null = null;
   let searched = false;
-  let seen = `${ask.message}\n${state}`;
+  // Figures from earlier chats may be old, so they do not count as known.
+  let seen = `${ask.message}\n${state.replace(/<earlier_chats>[\s\S]*<\/earlier_chats>/, '')}`;
   let rejected = false;
   let sent = false;
   const tables = () => looked.map((l) => l.result);

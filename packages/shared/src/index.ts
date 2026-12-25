@@ -387,6 +387,8 @@ export const AskAssistant = z.strictObject({
   /** What the assistant asked last, or that a goal preview is open, so a short answer such as "in 30 days" lands in the right place. */
   asking: z.enum([...Slot.options, 'preview']).optional(),
   selected: z.array(z.uuid()).max(50),
+  /** The kept chat this belongs to. */
+  chatId: z.uuid().optional(),
   /** The reply will be read aloud, so it should be short. */
   voice: z.boolean().optional(),
 });
@@ -468,3 +470,13 @@ export const AssistantReply = z.object({
   tables: z.array(z.object({ title: z.string(), columns: z.array(z.string()), rows: z.array(z.array(z.string())) })),
 });
 export type AssistantReply = z.infer<typeof AssistantReply>;
+export const ChatInfo = z.object({ id: z.string(), /** Null for a general chat. */ topicId: z.string().nullable(), title: z.string(), updatedAt: z.string() });
+export type ChatInfo = z.infer<typeof ChatInfo>;
+export const ChatInfoList = z.object({ items: z.array(ChatInfo) });
+export const ChatLog = ChatInfo.extend({
+  messages: z.array(z.object({ from: z.enum(['you', 'assistant']), text: z.string(), basis: AssistantReply.pick({ links: true, sources: true, answer: true, tables: true, steps: true, runId: true }).nullable(), at: z.string() })),
+});
+export type ChatLog = z.infer<typeof ChatLog>;
+export const StartChat = z.strictObject({ topicId: z.uuid().nullable() });
+export const ChatNote = z.strictObject({ lines: z.array(z.strictObject({ from: z.enum(['you', 'assistant']), text: z.string().trim().min(1).max(2000) })).min(1).max(2) });
+export type ChatNote = z.infer<typeof ChatNote>;

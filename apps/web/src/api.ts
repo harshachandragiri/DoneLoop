@@ -1,4 +1,4 @@
-import { ReviewSheet, type SaveReview, ConceptList, Preferences, Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, FolderList, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
+import { ChatInfo, ChatInfoList, ChatLog, type ChatNote, ReviewSheet, type SaveReview, ConceptList, Preferences, Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, FolderList, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
 import { z, type ZodType } from 'zod';
 
 export class ApiError extends Error {
@@ -94,6 +94,11 @@ export const api = {
   page: (id: string, page: number) => call(DocumentPage, 'GET', `/documents/${id}/pages/${page}`),
   updateDocument: (id: string, body: UpdateDocument) => call(DocumentInfo, 'PATCH', `/documents/${id}`, body),
   assistant: (body: AskAssistant) => call(AssistantReply, 'POST', '/assistant', body),
+  chats: async () => (await call(ChatInfoList, 'GET', '/chats')).items,
+  startChat: (topicId: string | null) => call(ChatInfo, 'POST', '/chats', { topicId }),
+  openChat: (id: string) => call(ChatLog, 'GET', `/chats/${id}`),
+  noteChat: (id: string, lines: ChatNote['lines']) => call(Empty, 'POST', `/chats/${id}/notes`, { lines }),
+  deleteChat: (id: string) => call(Empty, 'DELETE', `/chats/${id}`),
   answers: async () => (await call(AnswerList, 'GET', '/documents/answers')).items,
   ask: (body: Ask) => call(Answer, 'POST', '/documents/answers', body),
   me: () => call(Me, 'GET', '/me'),

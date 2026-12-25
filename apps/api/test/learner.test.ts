@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import type { AssistantReply, Check, ConceptInfo, Goal, Lesson, Preferences } from '@doneloop/shared';
+import type { AssistantReply, Check, ChatInfo, ChatLog, ConceptInfo, Goal, Lesson, Preferences } from '@doneloop/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
@@ -8,6 +8,7 @@ import { DB, type Db } from '../src/db/db.ts';
 import { checks, evidence } from '../src/db/schema.ts';
 import { leans } from '../src/learner/learner.ts';
 import { root, stand, type Seen } from '../src/learner/understanding.ts';
+import { repeats } from '../src/assistant/chats.ts';
 import { unmark } from '../src/documents/text.ts';
 import { account } from './account.ts';
 import { simulator, SPOKEN } from './simulator.ts';
@@ -152,4 +153,68 @@ describe('follow-ups', () => {
 
 it('removes formatting marks, and never the star in a query', () => {
   expect(unmark('## Joins\n**Left** join: `SELECT * FROM a`\n* one')).toBe('Joins\nLeft join: SELECT * FROM a\n- one');
+});
+
+describe('kept chats', () => {
+  const say = (call: Call, message: string, chatId?: string) => call<AssistantReply>('POST', '/assistant', { message, page: '/', timezone: 'UTC', history: [], form: null, selected: [], ...(chatId && { chatId }) });
+  const list = (call: Call) => call<{ items: ChatInfo[] }>('GET', '/chats').then((r) => r.body.items);
+
+  it('keeps a chat, one for each topic, and shows it to nobody else', async () => {
+    const a = await learner();
+    const g = await active(a);
+    const general = (await a<ChatInfo>('POST', '/chats', { topicId: null })).body;
+    expect((await a<ChatInfo>('POST', '/chats', { topicId: null })).body.id).toBe(general.id);
+    expect(await list(a)).toEqual([]);
+    await say(a, 'Is water a liquid?', general.id);
+    await a('POST', `/chats/${general.id}/notes`, { lines: [{ from: 'assistant', text: 'Left as it was.' }] });
+    const log = (await a<ChatLog>('GET', `/chats/${general.id}`)).body;
+    expect(log.title).toBe('Is water a liquid?');
+    expect(log.messages.map((m) => m.from)).toEqual(['you', 'assistant', 'assistant']);
+    expect(log.messages[1]!.basis!.steps.length).toBeGreaterThan(0);
+
+    const topic = (await a<ChatInfo>('POST', '/chats', { topicId: g.topics[2]!.id })).body;
+    expect((await a<ChatInfo>('POST', '/chats', { topicId: g.topics[2]!.id })).body.id).toBe(topic.id);
+    sim.thoughts = [];
+    await say(a, 'Is it hard?', topic.id);
+    const told = sim.thoughts[0]![0]!.content;
+    expect(told).toContain(`This chat is about topic 3, ${g.topics[2]!.title}`);
+    expect(told).toContain('Is water a liquid?');
+    expect((await list(a)).map((c) => c.id)).toEqual([topic.id, general.id]);
+
+    const b = await learner();
+    expect(await list(b)).toEqual([]);
+    for (const [method, path, body] of [['GET', ''], ['DELETE', ''], ['POST', '/notes', { lines: [{ from: 'you', text: 'x' }] }]] as const) expect((await b(method, `/chats/${topic.id}${path}`, body)).status).toBe(404);
+    expect((await say(b, 'Is water a liquid?', topic.id)).status).toBe(404);
+    expect((await b('POST', '/chats', { topicId: g.topics[0]!.id })).status).toBe(404);
+
+    expect((await a('DELETE', `/chats/${general.id}`)).status).toBe(200);
+    expect((await a('GET', `/chats/${general.id}`)).status).toBe(404);
+  });
+
+  it('gives a new learner only the last two chats as context', async () => {
+    const a = await learner();
+    for (const q of ['Is the first one old?', 'Is the second one here?', 'Is the third one here?']) {
+      const c = (await a<ChatInfo>('POST', '/chats', { topicId: null })).body;
+      await say(a, q, c.id);
+    }
+    sim.thoughts = [];
+    await say(a, 'Is it clear?');
+    const told = sim.thoughts[0]![0]!.content;
+    expect(told).toContain('Is the third one here?');
+    expect(told).toContain('Is the second one here?');
+    expect(told).not.toContain('Is the first one old?');
+  });
+
+  it('does not answer a question from an open quiz, and does once it is finished', async () => {
+    const a = await learner();
+    const g = await active(a);
+    const c = (await a<Check>('POST', '/checks', { topicId: g.topics[0]!.id })).body;
+    const spent = sim.thoughts.length;
+    const r = (await say(a, `help: ${c.questions[0]!.question.toUpperCase()} which one is it`)).body;
+    expect(r.reply).toContain('quiz you have open');
+    expect(r.links[0]!.to).toContain(g.topics[0]!.id);
+    expect(sim.thoughts.length).toBe(spent);
+    expect((await say(a, 'What is a left join?')).body.reply).not.toContain('quiz you have open');
+    expect(repeats('How do I join two tables?', 'Orders LEFT JOIN customers returns more rows than orders has. What does that tell you?')).toBe(false);
+  });
 });

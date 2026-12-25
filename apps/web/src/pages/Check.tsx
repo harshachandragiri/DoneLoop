@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Concepts } from '../ui/Learning.tsx';
 import { api } from '../api.ts';
+import { useAssist } from '../assist.tsx';
 import { duration, shortDay } from '../format.ts';
 import { speak } from '../speech.ts';
 import { progress, slugOf } from '../study.ts';
@@ -411,6 +412,17 @@ function Result({ check, goal, topic, next }: { check: Check; goal: Goal; topic:
   );
 }
 
+function TopicChat({ topicId }: { topicId: string }) {
+  const { topicChat, busy } = useAssist();
+  const open = useMutation({ mutationFn: topicChat });
+  return (
+    <>
+      <Button kind="secondary" className="mt-3" busy={open.isPending} disabled={Boolean(busy)} onClick={() => open.mutate(topicId)}><Icon name="chat" size={18} />Ask about this topic</Button>
+      {open.error && <div className="mt-3"><ErrorNote error={open.error} /></div>}
+    </>
+  );
+}
+
 function CheckTopic({ goal, topic }: { goal: Goal; topic: Topic }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['checks'], queryFn: api.checks });
@@ -438,6 +450,7 @@ function CheckTopic({ goal, topic }: { goal: Goal; topic: Topic }) {
       <div>
         <Link to="/prove" className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent"><Icon name="left" size={18} />All topics</Link>
         <PageHeader title={topic.title}>{topic.objective}</PageHeader>
+        <TopicChat topicId={topic.id} />
       </div>
       {start.error && <ErrorNote error={start.error} onRetry={go} />}
       {start.isPending && <p role="status" className="text-mute">Writing new questions, then solving them again to check the answers. This can take up to a minute.</p>}

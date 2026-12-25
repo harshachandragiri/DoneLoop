@@ -6,6 +6,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { sql } from 'drizzle-orm';
 import type { NextFunction, Request, Response } from 'express';
 import { AssistantController, AssistantService } from './assistant/assistant.ts';
+import { ChatController, ChatService } from './assistant/chats.ts';
 import { AuthController, AuthService } from './session/auth.ts';
 import { TestController, TestService } from './checks/tests.ts';
 import { CheckController, CheckService } from './checks/checks.ts';
@@ -46,8 +47,8 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
   const { db, close } = await openDb(config);
 
   @Module({
-    controllers: [HealthController, MeController, SarvamController, RunController, GoalController, DocumentController, AssistantController, CheckController, ReviewController, TestController, AuthController, SpeechController, TranslateController, ReminderController, SampleController, LearnerController],
-    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService, AssistantService, CheckService, ReviewService, TestService, AuthService, SpeechService, TranslateService, ReminderService, SampleService, LearnerService],
+    controllers: [HealthController, MeController, SarvamController, RunController, GoalController, DocumentController, AssistantController, ChatController, CheckController, ReviewController, TestController, AuthController, SpeechController, TranslateController, ReminderController, SampleController, LearnerController],
+    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService, AssistantService, ChatService, CheckService, ReviewService, TestService, AuthService, SpeechService, TranslateService, ReminderService, SampleService, LearnerService],
   })
   class AppModule {
     constructor(

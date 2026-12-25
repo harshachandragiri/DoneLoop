@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 import { api } from '../api.ts';
@@ -121,14 +121,43 @@ function useIdeas(): string[] {
   return ['How much did I study this week?', ...(open ? ["I finished today's first session"] : []), ...(missed ? ['I missed some days, spread the work out'] : []), ...(n ? [`Quiz me on topic ${n}`] : []), 'What should I work on next?', 'What if I study 2 hours a day?', 'How does a check work?'];
 }
 
+/** Every kept chat, newest first. */
+function Past({ onPick }: { onPick: () => void }) {
+  const { talk, busy, openChat, removeChat, newChat } = useAssist();
+  const list = useQuery({ queryKey: ['chats'], queryFn: api.chats, staleTime: 0 });
+  const [sure, setSure] = useState<string | null>(null);
+  const open = useMutation({ mutationFn: openChat, onSuccess: onPick });
+  const remove = useMutation({ mutationFn: removeChat, onSuccess: () => setSure(null) });
+  const failed = list.error ?? open.error ?? remove.error;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3">
+      <Button kind="secondary" className="self-start" disabled={Boolean(busy)} onClick={() => { newChat(); onPick(); }}>New chat</Button>
+      {failed && <p role="alert" className="rounded-xl bg-bad-tint p-3 text-bad">{failed.message}</p>}
+      {list.data && !list.data.length && <p className="text-mute">Nothing yet. What you ask is kept here.</p>}
+      <ul>
+        {list.data?.map((c) => (
+          <li key={c.id} className="flex items-center gap-2 border-t border-line py-1.5 first:border-0">
+            <button type="button" aria-current={c.id === talk?.id} disabled={Boolean(busy) || open.isPending} className="min-h-11 min-w-0 flex-1 rounded-xl px-2 text-left hover:bg-well aria-current:bg-tint" onClick={() => open.mutate(c.id)}>
+              <span className="line-clamp-2 font-semibold break-words">{c.title}</span>
+              <span className="text-sm text-mute">{`${c.topicId ? 'Topic, ' : ''}${new Date(c.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`}</span>
+            </button>
+            {sure === c.id ? <Button kind="secondary" className="text-bad!" busy={remove.isPending} onClick={() => remove.mutate(c.id)}>Delete it</Button> : <button type="button" aria-label={`Delete the chat ${c.title}`} disabled={Boolean(busy)} className="grid size-11 shrink-0 place-items-center rounded-xl text-mute hover:text-ink" onClick={() => setSure(c.id)}><Icon name="close" size={18} /></button>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 const STARTS = ['I want to learn SQL in 6 weeks, 1 hour on weekdays', 'Python शुरू से सीखना है, रोज़ 1 घंटा, 2 महीने में', 'Become a data analyst by March, I know Excel'];
 
 /** `stage` is the large version on the page itself, for making a plan. The docked one can fill the window. */
 export function Assistant({ autoFocus = false, stage = false, start = '' }: { autoFocus?: boolean; stage?: boolean; start?: string }) {
-  const { messages, busy, send, clear, selected, setSelected, setChat, setVoice, full, setFull } = useAssist();
+  const { messages, busy, send, talk, newChat, selected, setSelected, setChat, setVoice, full, setFull } = useAssist();
   const usual = useIdeas();
   const ideas = stage ? STARTS : usual;
   const [text, setText] = useState(start.slice(0, 600));
+  const [past, setPast] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (messages.length) end.current?.parentElement?.scrollTo({ top: end.current.parentElement.scrollHeight });
@@ -142,16 +171,19 @@ export function Assistant({ autoFocus = false, stage = false, start = '' }: { au
   };
   return (
     <div className={`flex h-full min-h-0 flex-col ${stage || full ? 'mx-auto w-full max-w-[860px]' : ''}`}>
-      <div className={`flex min-h-11 items-center justify-between gap-2 ${stage && !messages.length ? 'hidden' : ''}`}>
-        <h2 className="flex items-center gap-2.5 text-lg font-semibold"><span className="text-accent"><Icon name="chat" size={22} /></span>Chat</h2>
-        <span className="flex items-center gap-2">
-          <Button kind="secondary" className="px-3!" onClick={() => { setChat(false); setVoice(true); }}><Icon name="mic" size={18} />Voice mode</Button>
-          {messages.length > 0 && <button type="button" className="min-h-11 text-sm font-semibold text-mute hover:text-ink" onClick={clear}>Clear</button>}
+      <div className={`flex min-h-11 flex-wrap items-center justify-between gap-x-2 ${stage && !messages.length ? 'hidden' : ''}`}>
+        {/* A topic's name needs the whole width when the chat sits beside the page. */}
+        <h2 className={`flex min-w-0 items-center gap-2.5 text-lg font-semibold ${talk?.topicId && !past && !stage && !full ? 'order-last basis-full pb-1' : ''}`}><span className="text-accent"><Icon name="chat" size={22} /></span><span className="line-clamp-1 break-all">{past ? 'Your chats' : talk?.topicId ? talk.title : 'Chat'}</span></h2>
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          <Button kind="secondary" className="px-3!" onClick={() => { setChat(false); setVoice(true); }}><Icon name="mic" size={18} /><span className={stage || full ? '' : 'sr-only'}>Voice mode</span></Button>
+          {!stage && <button type="button" aria-pressed={past} className="min-h-11 text-sm font-semibold text-mute hover:text-ink" onClick={() => setPast(!past)}>{past ? 'Back' : 'Chats'}</button>}
+          {messages.length > 0 && !past && <button type="button" disabled={Boolean(busy)} className="min-h-11 text-sm font-semibold text-mute hover:text-ink disabled:opacity-50" onClick={newChat}>New chat</button>}
           {!stage && <button type="button" aria-pressed={full} className="hidden min-h-11 text-sm font-semibold text-mute hover:text-ink xl:block" onClick={() => setFull(!full)}>{full ? 'Beside the page' : 'Full screen'}</button>}
           {!stage && <button type="button" aria-label="Close chat" className="grid size-11 place-items-center rounded-xl text-mute hover:text-ink" onClick={() => { setChat(false); setFull(false); }}><Icon name="close" /></button>}
         </span>
       </div>
-      <div className="relative -mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1 py-3" role="log" aria-label="Conversation">
+      {past && <Past onPick={() => setPast(false)} />}
+      <div hidden={past} className="relative -mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1 py-3" role="log" aria-label="Conversation">
         {!messages.length && stage && (
           <div className="m-auto flex w-full flex-col items-center gap-4 py-2 text-center">
             <button type="button" aria-label="Talk to make your plan" className="grid size-20 place-items-center rounded-full bg-accent text-on-accent transition-transform hover:scale-105" onClick={() => setVoice(true)}><Icon name="mic" size={34} /></button>
@@ -194,13 +226,13 @@ export function Assistant({ autoFocus = false, stage = false, start = '' }: { au
         {busy && <Working fallback={busy} />}
         <div ref={end} />
       </div>
-      {selected.length > 0 && (
+      {selected.length > 0 && !past && (
         <p className="flex items-center justify-between gap-2 pt-2 text-sm text-mute">
           {`Asking about ${plural(selected.length, 'selected document')}`}
           <button type="button" className="min-h-9 font-semibold text-accent" onClick={() => setSelected([])}>Use all</button>
         </p>
       )}
-      <form onSubmit={submit} className="prompt relative mt-2 flex items-end gap-2 rounded-2xl border border-line p-1.5 pl-4 focus-within:border-accent">
+      <form hidden={past} onSubmit={submit} className="prompt relative mt-2 flex items-end gap-2 rounded-2xl border border-line p-1.5 pl-4 focus-within:border-accent">
         <textarea
           aria-label="Message the assistant" rows={1} maxLength={600} value={text} autoFocus={autoFocus}
           placeholder="Type or speak"
