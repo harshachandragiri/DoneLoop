@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- The AI student says something wrong on purpose, and the learner has to notice and correct it. A real situation follows, with an optional drawing board.
+- Every fail offers a next step that opens.
+- A person chosen by the learner can review the AI's marks through a private link. Their decision is final.
+- Saved chats, with one for each topic.
+- Recall checks on revision days, first against latest scores, a concept map, charts in lessons, questions about a photo, and the cost of each kind of AI work.
 - Understanding record: each topic has a few concepts, and every quiz answer and explanation is kept as evidence for one of them. A checked topic shows what is strong, what is weak, and which earlier idea to start with.
 - Preferences and references in Settings: about you, why you are learning, how ideas should be explained, and which documents to read first. New plans, lessons, quizzes and answers use them.
 - Follow-ups such as "explain that again" are read as a full question, shown under how the answer was found.
@@ -55,6 +60,7 @@
 - Four proposed features, FR-25 to FR-28.
 
 ### Fixed
+- 39 faults from building stages 2 to 6 and a full regression test, listed in docs/TEST_REPORT_2026-12-25.md.
 - Twelve faults from a full test run. See docs/TEST_REPORT_2026-12-25.md.
 - Home greets the learner by name and shows the one thing to do next, today's study, the goal and its figures. Before, its heading was only the goal's title.
 - Documents has a New folder button. A folder can be empty, stays when its last document leaves, and can be removed without deleting its documents.

@@ -21,10 +21,11 @@ const Paper = z.object({
     .max(8),
 });
 const Solved = z.object({ answers: z.array(z.object({ number: z.int(), option: z.int().min(0).max(4), on_topic: z.boolean() })) });
+const Shown = z.object({ covered: z.enum(['yes', 'partly', 'no']), quote: z.string().nullable() });
 const Marked = z.object({
   points: z.array(z.object({ number: z.int(), quote: z.string().nullable(), covered: z.enum(['yes', 'partly', 'no']) })),
-  corrected: z.object({ covered: z.enum(['yes', 'partly', 'no']), quote: z.string().nullable() }).nullish(),
-  applied: z.object({ covered: z.enum(['yes', 'partly', 'no']), quote: z.string().nullable() }).nullish(),
+  corrected: Shown.nullish(),
+  applied: Shown.nullish(),
   drawing: z.object({ covered: z.enum(['yes', 'partly', 'no']), label: z.string().nullable() }).nullish(),
   feedback: z.string().max(900),
 });
@@ -124,13 +125,22 @@ export const askBack = (client: SarvamClient, subject: Subject, points: string[]
 
 /** Below this, the second opinion does not believe an idea was fully explained. */
 const DOUBT = 0.35;
+/** Above this, the second opinion is trusted to say that the learner put the student right. */
+const SURE = 0.65;
 /** A second model reads only the learner's words, and says how likely it is that each idea was explained. */
-export const secondOpinion = (client: SarvamClient, subject: Subject, points: string[], turns: Turn[], twist: Twist | null, opts: CallOptions) =>
-  client.decide({ topic: subject.title, explanation: words(turns), ...(twist && { student_said: twist.wrong, learner_replied: turns.filter((t) => t.from === 'you')[1]?.text ?? '' }) }, [...points.map((p) => ({
-    ask: `Does the learner's explanation correctly explain this idea: "${p}"?`,
-    yes: 'The explanation states this idea correctly, in any words, language or mix of languages.',
-    no: 'The idea is missing, only named without being explained, or wrong.',
-  })), ...(twist ? [{ ask: 'What the student said is wrong. Does the reply of the learner reject it?', yes: 'The reply says that it is not so, or states the opposite, in any language.', no: 'The reply agrees, ignores it, or is unsure.' }] : [])], { ...opts, timeoutMs: 10_000 });
+export async function secondOpinion(client: SarvamClient, subject: Subject, points: string[], turns: Turn[], twist: Twist | null, opts: CallOptions): Promise<number[]> {
+  const ask = (state: object, questions: Parameters<SarvamClient['decide']>[1]) => client.decide({ topic: subject.title, ...state }, questions, { ...opts, timeoutMs: 10_000 });
+  // Two requests. With the student's wrong statement in front of it, the model doubted ideas that were explained well.
+  const [ideas, reply] = await Promise.all([
+    ask({ explanation: words(turns) }, points.map((p) => ({
+      ask: `Does the learner's explanation correctly explain this idea: "${p}"?`,
+      yes: 'The explanation states this idea correctly, in any words, language or mix of languages.',
+      no: 'The idea is missing, only named without being explained, or wrong.',
+    }))),
+    twist ? ask({ student_said: twist.wrong, learner_replied: turns.filter((t) => t.from === 'you')[1]?.text ?? '' }, [{ ask: 'What the student said is wrong. Does the reply of the learner reject it?', yes: 'The reply says that it is not so, or states the opposite, in any language.', no: 'The reply agrees, ignores it, or is unsure.' }]) : [],
+  ]);
+  return [...ideas, ...reply];
+}
 
 export interface Twist {
   point: number;
@@ -169,15 +179,21 @@ export async function markTalk(client: SarvamClient, subject: Subject, points: s
   const mine = turns.filter((t) => t.from === 'you').map((t) => t.text);
   const said = safe(words(turns));
   const talk = turns.map((t) => `${t.from === 'you' ? 'Learner' : 'Student asked'}: ${safe(t.text)}`).join('\n');
-  const marked = await client.json('marked', Marked, [{ role: 'system', content: MARK }, { role: 'user', content: `${about(subject)}\nIdeas:\n${points.map((p, i) => `${i + 1}. ${safe(p)}`).join('\n')}${twist ? `\n<mistake>${safe(twist.wrong)} In fact: ${safe(twist.right)}</mistake>` : ''}${situation ? `\n<situation>${safe(situation)}</situation>` : ''}${drawing ? `\n<drawing>\nLabels: ${safe(drawing.labels.join('; '))}\nArrows: ${safe(drawing.arrows.map((a) => `${a.from || '?'} -> ${a.to || '?'}${a.label ? ` (${a.label})` : ''}`).join('; '))}\n${safe(drawing.seen ?? '')}\n</drawing>` : ''}\n<explanation>\n${talk}\n</explanation>` }], { ...opts, maxTokens: 1800 });
+  // Left out, a part that was asked would count as a no, so a reply without it is not accepted.
+  const Needed = Marked.extend({ corrected: twist ? Shown : Shown.nullish(), applied: situation ? Shown : Shown.nullish() });
+  const marked = await client.json('marked', Needed, [{ role: 'system', content: MARK }, { role: 'user', content: `${about(subject)}\nIdeas:\n${points.map((p, i) => `${i + 1}. ${safe(p)}`).join('\n')}${twist ? `\n<mistake>${safe(twist.wrong)} In fact: ${safe(twist.right)}</mistake>` : ''}${situation ? `\n<situation>${safe(situation)}</situation>` : ''}${drawing ? `\n<drawing>\nLabels: ${safe(drawing.labels.join('; '))}\nArrows: ${safe(drawing.arrows.map((a) => `${a.from || '?'} -> ${a.to || '?'}${a.label ? ` (${a.label})` : ''}`).join('; '))}\n${safe(drawing.seen ?? '')}\n</drawing>` : ''}\n<explanation>\n${talk}\n</explanation>` }], { ...opts, maxTokens: 1800 });
   /** A mark needs the learner's words from the turn it was asked in. */
   const prove = (m: { covered: 'yes' | 'partly' | 'no'; quote: string | null } | null | undefined, from: string) => {
     const quote = m?.quote && quoted(m.quote, safe(from)) ? m.quote.trim() : null;
     return { covered: m && quote ? m.covered : ('no' as const), quote: m?.covered === 'no' ? null : quote };
   };
-  const fixed = twist && prove(marked.corrected, mine[1] ?? '');
-  const doubt = twist && sure ? (sure[points.length] ?? 1) : 1;
-  const right = fixed && (agreed(mine[1] ?? '') ? { covered: 'no' as const, quote: null } : fixed.covered === 'yes' && doubt < DOUBT ? { ...fixed, covered: 'partly' as const } : fixed);
+  const reply = mine[1] ?? '';
+  const rejects = twist && sure ? sure[points.length] : undefined;
+  const doubt = rejects ?? 1;
+  // The model sometimes quotes the student's line as well. When the second model is sure that the reply rejects the mistake, the reply itself is the proof.
+  const own = quoted(marked.corrected?.quote ?? '', safe(reply));
+  const fixed = twist && (!own && marked.corrected && marked.corrected.covered !== 'no' && (rejects ?? 0) >= SURE ? { covered: marked.corrected.covered, quote: reply.trim() } : prove(marked.corrected, reply));
+  const right = fixed && (agreed(reply) ? { covered: 'no' as const, quote: null } : fixed.covered === 'yes' && doubt < DOUBT ? { ...fixed, covered: 'partly' as const } : fixed);
   const spoken = situation ? prove(marked.applied, mine[2] ?? '') : null;
   const label = marked.drawing?.label?.trim().toLowerCase();
   const drew = drawing && label && drawing.labels.some((l) => l.toLowerCase() === label) ? marked.drawing!.covered : 'no';

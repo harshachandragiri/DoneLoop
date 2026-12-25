@@ -141,7 +141,7 @@ export function simulator(): Simulator {
       if (url.endsWith('/v2/systemone')) {
         const { questions, state } = JSON.parse(String(init.body)) as { questions: object; state: object };
         if ('statement' in state) return json({ answers: { q1: { type: 'noul', noul: sim.plausible } }, usage: { input_tokens: 90, output_tokens: 0 } });
-        return sim.sure ? json({ answers: Object.fromEntries(Object.keys(questions).map((k, i) => [k, { type: 'noul', noul: sim.sure![i] ?? 0.5 }])), usage: { input_tokens: 180, output_tokens: 0 } }) : json({}, 400);
+        return sim.sure ? json({ answers: Object.fromEntries(Object.keys(questions).map((k, i) => [k, { type: 'noul', noul: sim.sure!['student_said' in state ? 3 : i] ?? 0.5 }])), usage: { input_tokens: 180, output_tokens: 0 } }) : json({}, 400);
       }
       if (url.endsWith('/translate')) {
         const t = JSON.parse(String(init.body)) as { input: string; target_language_code: string };

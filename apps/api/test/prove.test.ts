@@ -242,6 +242,26 @@ describe('proving a topic', () => {
       expect([done.review!.corrected!.covered, done.review!.applied!.covered]).toEqual(['no', 'no']);
     });
 
+    it('takes the reply itself as proof when the quote also holds the words of the student, but only if a second model is sure', async () => {
+      for (const [sure, covered] of [[0.95, 'yes'], [0.5, 'no']] as const) {
+        const { say } = await started();
+        await say(FIX);
+        sim.sure = [0.93, 0.08, 0.04, sure];
+        sim.judged = { corrected: { covered: 'yes', quote: `${MISTAKEN} ${FIX}` } };
+        const done = await say(USE);
+        expect(done.review!.corrected).toMatchObject({ covered, quote: covered === 'yes' ? FIX : null });
+      }
+    });
+
+    it('does not accept a review that leaves out the correction', async () => {
+      const { id, say } = await started();
+      await say(FIX);
+      sim.judged = { corrected: null };
+      await say(USE).catch(() => null);
+      const [row] = await app.get<Db>(DB).select({ status: checks.status }).from(checks).where(eq(checks.id, id));
+      expect(row!.status).toBe('talk');
+    });
+
     it('lets a drawing raise a mark, never lower one, and works when the picture cannot be read', async () => {
       const one = await started();
       await one.say(FIX);

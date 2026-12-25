@@ -232,3 +232,9 @@ Per user unless stated. Initial values, configurable.
 - `POST /sample` takes `who` (`asha` or `ravi`), opens that sample learner, and `DELETE /sample` returns to the learner's own work.
 - `GET` and `PUT /learner/preferences` with `{about, purpose, style, references}`. `style` is `direct`, `examples` or `ask_first`, and `references` holds up to 10 document ids.
 - `GET /learner/concepts` returns the concepts of a topic that have evidence, whether each is strong or weak, the last misconception, and in `startsAt` the earliest weak concept it rests on.
+- `POST /checks/{id}/talk` is called up to three times: the explanation, the reply to the AI student, and what to do in a real situation, which may include a `drawing`. `asks` says which comes next.
+- `POST /checks/{id}/review` with `{on}` makes or takes back a private review link. `GET` and `POST /reviews/{token}` let another signed-in person see and decide the marks, once.
+- `GET /chats`, `POST /chats` with `{topicId}` (null for a general chat), `GET` and `DELETE /chats/{id}`, and `POST /chats/{id}/notes`.
+- `GET /learner/results` gives first and latest scores, recall and repeated misconceptions. `GET /runs/costs` gives the cost of each kind of work.
+- `POST /tests` accepts `recall: true` for a revision day. `POST /documents/{id}/look` answers a question about a photo.
+- `PATCH /sessions/{id}` answers 404 for a session of an older plan, and marking a finished one again keeps its date.

@@ -59,3 +59,65 @@ Three small runs used the real AI, for ₹2.40 in all. They are spot checks, not
 | Hours for a narrow goal (SQL reports, knows Excel) | 133 at first, 62 after the prompt was changed |
 | Hours for a new career (AI engineer, beginner) | 155 to 176, with topics from 4 to 20 |
 | A second AI pass over new plans | Removed. It added a topic the learner already knew, and dropped topics that were not repeats |
+
+## Full regression test, evening of 25 December
+
+What was tested: every endpoint with odd, oversized and simultaneous requests, and another learner's ids. The largest plan allowed (30 topics, 689 sessions, very long names) and the smallest (one topic, 30 minutes). Every page at 320, 390, 820 and 1440 pixels, in light and dark, in print and with text at 200%. Keyboard, offline, an ended session, downloads, voice and chat.
+
+After the fixes, all API and unit tests pass, no page is wider than its screen, and no accessibility findings are left on the pages checked.
+
+39 faults were found and fixed while building stages 2 to 6 and in this test. No feature was removed or changed in purpose.
+
+1. The star in `SELECT *` was removed from answers
+2. Drawing: words wrapped in a box were split ("payme nts")
+3. Drawing board asked an outside server for fonts (blocked by CSP, noisy, slow)
+4. Phone: opening the board made the page 17 px wider than the screen
+5. "Read aloud" sat crooked at the end of the student's text
+6. Account button: spoken name did not match the visible label (axe)
+7. Practise button left the learner on the list of tests, not in the test
+8. Chat beside the page: too many buttons, page 24 px too wide and the close button cut off
+9. Topic chat: the topic's name was cut to one or two letters
+10. Settings link to the reminders part opened at the top of the page
+11. Concept map: lines cut off at the top and running through names
+12. A lesson chart showed wrong figures. A chart may now only use figures the lesson states
+13. Serious: the largest allowed plan could be saved but then no page opened again (scheduler gave up after 5 years)
+14. Deeply nested JSON gave a 500
+15. A null character in an address gave a 500
+16. Half an emoji in preferences gave a 500
+17. Long words made nearly every page wider than a phone or tablet screen
+18. More than about 12 topics: test tubes and numbers ran into each other on a phone
+19. "Studying now" on Home showed a topic that was already proven
+20. Dates most of a year away had no year
+21. The deadline slider went past the latest date the server accepts
+22. A good password was refused when the email name was very short, such as ol@ with 'violet'
+23. "1 topics proven", "1 times", "1 hours", "1 days after" with a single item
+24. Progress chart: "Done" label on top of the date on short plans, and past the edge near the end of a plan
+25. Printing Home left out the test tubes
+26. Printing Control Tower left out the runs and the steps in the flow
+27. Topics named "Joins", "Joins" and "Joins 2" shared one address, so the third could not be opened
+28. Ticking a session in a tab that still showed an older plan "worked", but changed only the old plan
+29. Marking a finished session again moved its finish date to today
+30. Progress said 100% while a little work was still left
+31. Opening a topic chat at the chat limit could delete the oldest chat, even the one being opened
+32. Deleted documents kept using up places among the 10 references
+33. One learner's unreadable plan stopped all later reminders in that minute
+34. After a finished change, "ok, explain joins" was answered with "That is already done"
+35. "No, weekdays only" was taken as a plain no and the request was lost
+36. If the recorder could not start, the microphone stayed on and the button stayed stuck
+37. The marking model sometimes left out the correction, and that counted against the learner
+38. A right correction got no mark when the model's quote also held the student's line
+39. The second opinion doubted ideas that were explained well, so full marks became part marks
+
+**With the real AI**, on made-up explanations of one topic, for about ₹1.40:
+
+| What we looked at | Result |
+|---|---|
+| A learner puts the AI student right, in English | Accepted 9 of 9, after faults 37 to 39 were fixed |
+| A learner agrees with the mistake | Never earned the mark, 0 of 6 |
+| The same correction in mixed Telugu and English | Part marks, 3 of 3. It should be full marks. Not fixed |
+| "I am not sure about that" | No mark 2 of 3, part mark once |
+| A question about a picture | Right answer, and an honest "not shown" |
+
+These are spot checks on one topic, not a measurement. The comparison with a human marker still needs a person to fill in `apps/api/test/marking/sheet.csv`.
+
+**Not tested:** migrations 0010 to 0012 on the live PostgreSQL server (they pass on the embedded one), real phones, and browsers other than Chrome.

@@ -189,3 +189,5 @@ A purged document's citations keep only the document name and page number. The q
 **Added in migration 0007:** `run_steps.parent_id`, `model_calls.step_id`, `runs.about` (what started it) and `runs.fault` (a failure added on purpose).
 
 **Added in migration 0009:** `concepts` (a few for each topic, linked only to earlier ones), `evidence` (one row for each concept in each attempt, with the learner's words or the misconception), `checks.concept_ids` and `users.preferences`. Whether a concept is strong or weak is worked out from the evidence and never stored.
+
+**Added in migrations 0010 to 0012:** see the comments in `apps/api/src/db/schema.ts` for each column. They cover the AI student's mistake, the real situation and the human review of a check, `chats` and `chat_messages` (one chat for each topic, plus general ones), the name, prompt version and shortened input and output of an AI call, and `tests.recall`. Only one unfinished recall check per goal is allowed. Deleting a document clears the stored inputs and outputs.
