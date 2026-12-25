@@ -137,7 +137,7 @@ export async function secondOpinion(client: SarvamClient, subject: Subject, poin
       yes: 'The explanation states this idea correctly, in any words, language or mix of languages.',
       no: 'The idea is missing, only named without being explained, or wrong.',
     }))),
-    twist ? ask({ student_said: twist.wrong, learner_replied: turns.filter((t) => t.from === 'you')[1]?.text ?? '' }, [{ ask: 'What the student said is wrong. Does the reply of the learner reject it?', yes: 'The reply says that it is not so, or states the opposite, in any language.', no: 'The reply agrees, ignores it, or is unsure.' }]) : [],
+    twist ? ask({ student_said: twist.wrong, learner_replied: turns.filter((t) => t.from === 'you')[1]?.text ?? '' }, [{ ask: 'What the student said is wrong. Does the reply of the learner reject it?', yes: 'The reply says that it is not so, or states the opposite, in any language.', no: 'The reply agrees, ignores it, or is unsure.' }, { ask: `Does the reply of the learner say what is correct instead: "${twist.right}"?`, yes: 'The reply gives the main point of the correct idea, in any words, language or mix of languages.', no: 'The reply only says that the student is wrong, or gives no correct idea.' }]) : [],
   ]);
   return [...ideas, ...reply];
 }
@@ -174,7 +174,7 @@ export interface Asked {
   situation: string | null;
   drawing: Drawn | null;
 }
-/** An idea counts only when the learner's own words prove it. A doubting second opinion lowers a full mark to a part mark, and never raises one. */
+/** An idea counts only when the learner's own words prove it. For the ideas, a doubting second opinion lowers a full mark to a part mark and never raises one. For the reply to the student's mistake, it also decides between a part mark and a full one. */
 export async function markTalk(client: SarvamClient, subject: Subject, points: string[], turns: Turn[], { twist, situation, drawing }: Asked, sure: number[] | null, opts: CallOptions): Promise<Omit<CheckReview, 'questions'>> {
   const mine = turns.filter((t) => t.from === 'you').map((t) => t.text);
   const said = safe(words(turns));
@@ -189,11 +189,17 @@ export async function markTalk(client: SarvamClient, subject: Subject, points: s
   };
   const reply = mine[1] ?? '';
   const rejects = twist && sure ? sure[points.length] : undefined;
-  const doubt = rejects ?? 1;
+  const states = twist && sure ? sure[points.length + 1] : undefined;
   // The model sometimes quotes the student's line as well. When the second model is sure that the reply rejects the mistake, the reply itself is the proof.
   const own = quoted(marked.corrected?.quote ?? '', safe(reply));
   const fixed = twist && (!own && marked.corrected && marked.corrected.covered !== 'no' && (rejects ?? 0) >= SURE ? { covered: marked.corrected.covered, quote: reply.trim() } : prove(marked.corrected, reply));
-  const right = fixed && (agreed(reply) ? { covered: 'no' as const, quote: null } : fixed.covered === 'yes' && doubt < DOUBT ? { ...fixed, covered: 'partly' as const } : fixed);
+  const settle = (covered: 'yes' | 'partly' | 'no') => {
+    // Full marks need both halves: rejecting the mistake, and saying what is correct.
+    if (covered === 'yes') return (rejects ?? 1) < DOUBT || (states ?? 1) < DOUBT ? ('partly' as const) : covered;
+    if (covered === 'partly' && (rejects ?? 1) < DOUBT) return 'no' as const;
+    return covered === 'partly' && (rejects ?? 0) >= SURE && (states ?? 0) >= SURE ? ('yes' as const) : covered;
+  };
+  const right = fixed && (agreed(reply) || settle(fixed.covered) === 'no' ? { covered: 'no' as const, quote: null } : { ...fixed, covered: settle(fixed.covered) });
   const spoken = situation ? prove(marked.applied, mine[2] ?? '') : null;
   const label = marked.drawing?.label?.trim().toLowerCase();
   const drew = drawing && label && drawing.labels.some((l) => l.toLowerCase() === label) ? marked.drawing!.covered : 'no';

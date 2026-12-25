@@ -253,6 +253,17 @@ describe('proving a topic', () => {
       }
     });
 
+    it('gives full marks for a correction only when it also says what is correct', async () => {
+      // How sure the second model is that the reply rejects the mistake, and that it states the right idea.
+      for (const [marked, rejects, states, covered] of [['yes', 0.95, 0.05, 'partly'], ['partly', 0.95, 0.9, 'yes'], ['partly', 0.95, 0.5, 'partly'], ['partly', 0.2, 0.05, 'no'], ['yes', 0.95, 0.9, 'yes']] as const) {
+        const { say } = await started();
+        await say(FIX);
+        sim.sure = [0.93, 0.08, 0.04, rejects, states];
+        sim.judged = { corrected: { covered: marked, quote: FIX } };
+        expect((await say(USE)).review!.corrected!.covered).toBe(covered);
+      }
+    });
+
     it('does not accept a review that leaves out the correction', async () => {
       const { id, say } = await started();
       await say(FIX);

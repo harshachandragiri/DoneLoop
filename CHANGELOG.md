@@ -4,6 +4,7 @@
 
 ### Added
 - The sample learners have concepts, so their concept map and weak ideas can be seen.
+- Correcting the AI student earns full marks only when the reply also gives the right idea. A bare "no" earns part marks, and being unsure earns nothing.
 - Settings says in plain words when email or WhatsApp reminders are not available.
 - The AI student says something wrong on purpose, and the learner has to notice and correct it. A real situation follows, with an optional drawing board.
 - Every fail offers a next step that opens.

@@ -69,7 +69,7 @@ There is one API process and no agent framework. The agent loop is our own code,
 **Explaining it back.** Three safeguards apply to marking:
 
 - The model must copy the learner's exact words as evidence for each idea. Code checks the quote. With no real quote, the idea earns nothing.
-- Sarvam Prism separately estimates how likely it is that the idea was explained. Below 35%, a full mark becomes a part mark. It can never raise a mark. In a small number of live samples, real explanations scored 63% to 97%, and wrong or vague ones mostly under 30%.
+- Sarvam Prism separately estimates how likely it is that the idea was explained. Below 35%, a full mark becomes a part mark. It can never raise that mark. For the reply to the AI student's mistake, it also decides between part marks and full marks: a bare "no" is not enough. In a small number of live samples, real explanations scored 63% to 97%, and wrong or vague ones mostly under 30%.
 - Grammar, accent and language are never judged.
 
 **Score.** Code averages the quiz and the explanation. The pass mark is 70% by default, and the learner can change it.

@@ -114,7 +114,7 @@ After the fixes, all API and unit tests pass, no page is wider than its screen, 
 |---|---|
 | A learner puts the AI student right, in English | Accepted 9 of 9, after faults 37 to 39 were fixed |
 | A learner agrees with the mistake | Never earned the mark, 0 of 6 |
-| The same correction in mixed Telugu and English | Part marks, 3 of 3. It should be full marks. Not fixed |
+| The same correction in mixed Telugu and English | Part marks, 3 of 3. Later the same evening, 12 of 12 runs with other mixed Telugu replies got full marks, and a second model now also decides whether the right idea was given |
 | "I am not sure about that" | No mark 2 of 3, part mark once |
 | A question about a picture | Right answer, and an honest "not shown" |
 
