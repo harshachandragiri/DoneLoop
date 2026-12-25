@@ -1,11 +1,14 @@
 import type { Say } from '@doneloop/shared';
 import { useEffect, useState } from 'react';
+import type { api } from '../api.ts';
 import { hush, speak, useRecorder } from '../speech.ts';
 import { Button, Icon } from './kit.tsx';
 
 /** Speech goes into the text box, so the learner can correct it before sending. */
-export function Mic({ onText, compact = false, disabled }: { onText: (text: string) => void; compact?: boolean; disabled?: boolean }) {
-  const r = useRecorder(onText);
+export function Mic({ onText, compact = false, disabled, write, onActive }: { onText: (text: string) => void; compact?: boolean; disabled?: boolean; write?: typeof api.listen; onActive?: (on: boolean) => void }) {
+  const r = useRecorder(onText, undefined, write);
+  const active = r.state !== 'idle';
+  useEffect(() => onActive?.(active), [active, onActive]);
   const on = r.state === 'recording';
   const busy = r.state === 'starting' || r.state === 'writing';
   const act = () => (on ? r.stop() : void r.start());

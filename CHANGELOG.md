@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- "Speak a note" on the Documents page, with Sarvam Dictate: speech becomes clean text that can be corrected and saved as a document.
 - The sample learners have concepts, so their concept map and weak ideas can be seen.
 - Correcting the AI student earns full marks only when the reply also gives the right idea. A bare "no" earns part marks, and being unsure earns nothing.
 - Settings says in plain words when email or WhatsApp reminders are not available.

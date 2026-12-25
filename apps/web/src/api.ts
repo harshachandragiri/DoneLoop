@@ -1,4 +1,4 @@
-import { ChatInfo, ChatInfoList, ChatLog, type ChatNote, ReviewSheet, type SaveReview, ConceptList, Preferences, Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, FolderList, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe, LearningResults, PictureAnswer, RunCosts, type AskPicture } from '@doneloop/shared';
+import { ChatInfo, ChatInfoList, ChatLog, type ChatNote, ReviewSheet, type SaveReview, ConceptList, Preferences, Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, FolderList, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type NewNote, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe, LearningResults, PictureAnswer, RunCosts, type AskPicture } from '@doneloop/shared';
 import { z, type ZodType } from 'zod';
 
 export class ApiError extends Error {
@@ -59,6 +59,7 @@ export const api = {
   decideReview: (token: string, body: SaveReview) => call(ReviewSheet, 'POST', `/reviews/${encodeURIComponent(token)}`, body),
   explain: (body: Explain) => call(Lesson, 'POST', '/checks/explain', body),
   listen: (wav: Blob) => call(Transcript, 'POST', '/speech/listen', wav),
+  dictate: (wav: Blob) => call(Transcript, 'POST', '/speech/dictate', wav),
   translate: (body: Translate) => call(Translated, 'POST', '/translate', body),
   say: (body: Say) => call(Spoken, 'POST', '/speech/say', body),
   reminders: () => call(Reminders, 'GET', '/reminders'),
@@ -91,6 +92,7 @@ export const api = {
     form.append('file', file);
     return call(DocumentInfo, 'POST', '/documents', form);
   },
+  addNote: (body: NewNote) => call(DocumentInfo, 'POST', '/documents/notes', body),
   askPicture: (id: string, body: AskPicture) => call(PictureAnswer, 'POST', `/documents/${id}/look`, body),
   retryDocument: (id: string) => call(Empty, 'POST', `/documents/${id}/retry`),
   deleteDocument: (id: string) => call(Empty, 'DELETE', `/documents/${id}`),

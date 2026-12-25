@@ -46,13 +46,15 @@ const PATIENCE = 10;
  * Records the microphone and hands over text, piece by piece. The recording itself is never kept.
  * With `onEnd`, it stops by itself when the speaker pauses, then hands over everything that was said. Silence is never sent.
  */
-export function useRecorder(onText: (text: string) => void, onEnd?: (text: string) => void) {
+export function useRecorder(onText: (text: string) => void, onEnd?: (text: string) => void, write: typeof api.listen = api.listen) {
   const [state, setState] = useState<State>('idle');
   const [seconds, setSeconds] = useState(0);
   const [level, setLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const take = useRef(onText);
   take.current = onText;
+  const hear = useRef(write);
+  hear.current = write;
   const end = useRef(onEnd);
   end.current = onEnd;
   const stopRef = useRef<(() => void) | null>(null);
@@ -113,7 +115,7 @@ export function useRecorder(onText: (text: string) => void, onEnd?: (text: strin
       const wav = toWav(all, ctx.sampleRate);
       queue = queue.then(async () => {
         try {
-          const { text } = await api.listen(wav);
+          const { text } = await hear.current(wav);
           if (text) said.push(text);
           if (text && alive.current) take.current(text);
           if (!text && alive.current) setError('I did not hear any words. Try again closer to the microphone, or type.');

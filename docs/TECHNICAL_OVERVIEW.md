@@ -47,6 +47,7 @@ There is one API process and no agent framework. The agent loop is our own code,
 | Sarvam 105B | Plans, quizzes, marking, the AI student, the assistant |
 | Sarvam Prism | Second opinion on each explained idea, as a probability |
 | Saaras | Speech to text, including mixed languages |
+| Dictate | Turns spoken study notes into clean text |
 | Bulbul | Spoken replies |
 | Mayura | Translation of answers and quiz questions on request |
 | Document AI | Reads PDFs and photos, page by page |

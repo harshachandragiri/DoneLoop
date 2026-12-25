@@ -17,6 +17,7 @@ const Env = z.object({
   SARVAM_CHAT_MODEL: z.preprocess(blank, z.string().default('sarvam-105b')),
   SARVAM_EMBEDDING_MODEL: z.preprocess(blank, z.string().default('embeddinggemma-2')),
   SARVAM_STT_MODEL: z.preprocess(blank, z.string().default('saaras:v4')),
+  SARVAM_DICTATE_MODEL: z.preprocess(blank, z.string().default('dictate-v1')),
   SARVAM_TTS_MODEL: z.preprocess(blank, z.string().default('bulbul:v4-flash')),
   SARVAM_DECISION_MODEL: z.preprocess(blank, z.string().default('sarvam-prism')),
   SARVAM_IMAGE_MODEL: z.preprocess(blank, z.string().default('gemma4')),

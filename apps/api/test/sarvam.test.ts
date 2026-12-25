@@ -39,6 +39,13 @@ describe('failure classification', () => {
 });
 
 describe('SarvamClient', () => {
+  it('sends a note to Dictate in the shape the service accepts', async () => {
+    const { client, sent } = setup(reply(200, { text: ' A clean note. ', transcript: 'um, a clean note', language_code: 'en-IN', degraded: null }));
+    expect(await client.dictate(Buffer.alloc(44), 2, ['LEFT JOIN', 'LEFT JOIN'])).toEqual({ text: 'A clean note.', language: 'en-IN' });
+    const form = sent[0]!.init.body as FormData;
+    expect(sent[0]!.url).toMatch(/\/v2\/dictate$/);
+    expect([form.get('language_code'), form.get('vocabulary'), form.get('style')]).toEqual(['auto', '[{"word":"LEFT JOIN"}]', '{"preset":"clean"}']);
+  });
   it('retries transient failures, honours Retry-After and records every attempt', async () => {
     const { client, waits } = setup(reply(503, {}, { 'retry-after': '3' }), new TypeError('network'), chat('ready'));
     const calls: CallRecord[] = [];

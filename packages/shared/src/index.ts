@@ -145,6 +145,9 @@ const Folder = z.string().trim().max(40, 'Use a shorter folder name');
 export const UpdateDocument = z.strictObject({ name: z.string().trim().min(1).max(160).optional(), folder: Folder.optional() });
 export type UpdateDocument = z.infer<typeof UpdateDocument>;
 export const NewFolder = z.strictObject({ name: Folder.min(1, 'Give the folder a name') });
+/** Text the learner spoke or typed, kept as a document. */
+export const NewNote = z.strictObject({ name: z.string().trim().min(1, 'Give the note a name').max(160), text: z.string().trim().min(20, 'Say or write a little more first').max(20_000, 'Keep a note under 20,000 characters'), folder: Folder, language: z.string() });
+export type NewNote = z.infer<typeof NewNote>;
 export const FolderList = z.object({ items: z.array(z.string()) });
 export const DocumentList = z.object({ items: z.array(DocumentInfo) });
 

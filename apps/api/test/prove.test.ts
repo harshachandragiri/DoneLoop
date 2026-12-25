@@ -421,8 +421,12 @@ describe('speech', () => {
     expect((await a('POST', '/speech/listen', wav(2, 44_100))).status).toBe(400);
     expect((await a('POST', '/speech/listen', Buffer.from('not audio'))).status).toBe(400);
     expect((await a<{ audio: string }>('POST', '/speech/say', { text: 'Hello', language: 'en-IN' })).body.audio.length).toBeGreaterThan(100);
+    sim.heard = ['A clean note.'];
+    expect((await a<{ text: string }>('POST', '/speech/dictate', wav(2))).body.text).toBe('A clean note.');
+    expect((await a('POST', '/speech/dictate', wav(31))).status).toBe(400);
     sim.speechDown = true;
     expect((await a('POST', '/speech/listen', wav(2))).status).toBe(503);
+    expect((await a('POST', '/speech/dictate', wav(2))).status).toBe(503);
     const me = (await a<Me>('GET', '/me')).body.id;
     const costs = await db.select({ c: modelCalls.capability, inr: modelCalls.costInr, s: modelCalls.status }).from(modelCalls).where(eq(modelCalls.userId, me));
     expect(costs.filter((c) => c.s === 'ok').every((c) => c.inr > 0)).toBe(true);

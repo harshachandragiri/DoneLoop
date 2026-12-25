@@ -137,6 +137,9 @@ export function simulator(): Simulator {
         return sim.whatsappError ? json({ code: sim.whatsappError, message: 'no' }, 400) : json({ sid: 'SM1', status: 'queued' }, 201);
       }
       if (url.endsWith('/speech-to-text')) return sim.speechDown ? json({}, 400) : json({ request_id: 'r', transcript: sim.heard.shift() ?? SPOKEN, language_code: 'en-IN' });
+      // The real service refuses any other shape.
+      const words = url.endsWith('/v2/dictate') ? (JSON.parse(String((init.body as FormData).get('vocabulary') ?? '[]')) as { word?: string }[]) : [];
+      if (url.endsWith('/v2/dictate')) return sim.speechDown || words.some((w) => !w.word) ? json({}, 400) : json({ request_id: 'r', model: 'dictate-v1', transcript: `um, ${SPOKEN}`, text: sim.heard.shift() ?? SPOKEN, language_code: 'en-IN', corrections: [], degraded: null });
       if (url.endsWith('/text-to-speech')) return sim.speechDown ? json({}, 400) : json({ request_id: 'r', audios: [MP3] });
       if (url.endsWith('/v2/systemone')) {
         const { questions, state } = JSON.parse(String(init.body)) as { questions: object; state: object };

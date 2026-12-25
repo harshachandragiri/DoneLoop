@@ -220,6 +220,8 @@ Per user unless stated. Initial values, configurable.
 - `PATCH /goals/{id}/pass-mark` sets the mark for later checks.
 - `GET /documents/folders`, `POST /documents/folders` with `{name}`, `DELETE /documents/folders/{name}`. Each returns the folder names. Removing a folder keeps its documents.
 - `GET /checks`, `POST /checks`, `POST /checks/{id}/quiz`, `POST /checks/{id}/talk` and `POST /checks/explain`. Correct answers appear only in a finished check.
+- `POST /documents/notes` with `{name, text, folder, language}` saves a spoken or typed note of 20 to 20,000 characters as a document. The same text twice returns `409 DUPLICATE_DOCUMENT`.
+- `POST /speech/dictate` takes the same recording as `/speech/listen` and returns clean written text.
 - `POST /speech/listen` takes a 16 kHz mono WAV of up to 30 seconds. `POST /speech/say` returns MP3 as base64. Audio is not stored.
 - `POST /translate` with `{texts, language}` takes up to 12 texts of 1,000 characters and returns them in the same order. Translations are not stored on the server.
 - `GET` and `PUT /reminders`, `POST /reminders/code`, `/confirm` and `/stop`.

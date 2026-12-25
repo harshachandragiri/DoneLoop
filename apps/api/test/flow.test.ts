@@ -294,6 +294,24 @@ describe('assistant', () => {
   });
 });
 
+it('keeps a spoken note as a document that can be asked about', async () => {
+  const a = await learner();
+  const note = { name: 'My joins note', text: `${SENTENCE}\nA second line about joins.`, folder: 'Notes', language: 'en-IN' };
+  const made = await a<DocumentInfo>('POST', '/documents/notes', note);
+  expect(made.status).toBe(202);
+  const { id } = made.body;
+  await expect.poll(async () => (await a<{ items: DocumentInfo[] }>('GET', '/documents')).body.items[0]!.status).toBe('ready');
+  expect((await a<{ items: DocumentInfo[] }>('GET', '/documents')).body.items[0]).toMatchObject({ name: 'My joins note', folder: 'Notes', picture: false, pageCount: 1 });
+  expect((await a<{ blocks: { text: string }[] }>('GET', `/documents/${id}/pages/1`)).body.blocks.map((b) => b.text)).toEqual([SENTENCE, 'A second line about joins.']);
+  expect((await a<{ items: string[] }>('GET', '/documents/folders')).body.items).toContain('Notes');
+  expect((await a('POST', '/documents/notes', note)).status).toBe(409);
+  expect((await a('POST', '/documents/notes', { ...note, text: 'short' })).status).toBe(400);
+  expect((await a('POST', '/documents/notes', { ...note, language: 'xx' })).status).toBe(400);
+  expect((await a('POST', `/documents/${id}/look`, { question: 'What is it?', image: `data:image/png;base64,${'A'.repeat(200)}` })).status).toBeGreaterThanOrEqual(400);
+  expect((await (await learner())('GET', `/documents/${id}/pages/1`)).status).toBe(404);
+  expect((await a<Answer>('POST', '/documents/answers', { question: 'What does overlap do?', documentIds: [id] })).body).toMatchObject({ grounding: 'grounded', parts: [{ citation: { documentId: id, page: 1 } }] });
+});
+
 it('makes empty folders, keeps them, and never deletes documents with one', async () => {
   const a = await learner();
   const b = await learner();

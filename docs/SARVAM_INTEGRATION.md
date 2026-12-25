@@ -14,6 +14,7 @@ Documentation: [docs.sarvam.ai](https://docs.sarvam.ai), index at [llms.txt](htt
 | Embeddings | `POST /v2/embeddings` | `embeddinggemma-2`, 768 dimensions |
 | Live speech to text | WebSocket `/speech-to-text-realtime/ws` | `saaras:v4` |
 | Voice questions up to 30 s | `POST /speech-to-text` | `saaras:v4` |
+| Spoken notes as clean text, up to 30 s at a time | `POST /v2/dictate` | `dictate-v1` |
 | Text to speech | WebSocket `/text-to-speech/ws` | `bulbul:v4-flash` |
 | Document parsing | `POST /doc-ai/v1/job/parse` | `sarvam-vision-v1` |
 

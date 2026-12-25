@@ -66,6 +66,7 @@ const EmbeddingReply = z.object({
 });
 
 const TranscriptReply = z.object({ transcript: z.string().nullish(), language_code: z.string().nullish() });
+const DictateReply = z.object({ text: z.string(), language_code: z.string().nullish(), degraded: z.string().nullish() });
 const SpeechReply = z.object({ audios: z.array(z.string().min(1)).min(1) });
 const TranslationReply = z.object({ translated_text: z.string().trim().min(1) });
 const DecisionReply = z.object({ answers: z.record(z.string(), z.object({ noul: z.number().min(0).max(1) })), usage: z.object({ input_tokens: z.number() }).nullish() });
@@ -100,6 +101,7 @@ const withRule = (messages: Message[], rule: string): Message[] =>
 const GST = 1.18;
 export const PAGE_COST = 0.5 * GST;
 const LISTEN_COST_PER_SECOND = (0.49 / 60) * GST;
+const DICTATE_COST_PER_SECOND = (0.5 / 60) * GST;
 const SPEAK_COST_PER_CHARACTER = (2 / 1000) * GST;
 const TRANSLATE_COST_PER_CHARACTER = (2 / 1000) * GST;
 function costOf(capability: CallRecord['capability'], input = 0, output = 0): number {
@@ -233,6 +235,21 @@ export class SarvamClient {
       return ['/speech-to-text', { method: 'POST', body: form }];
     }, { cost: seconds * LISTEN_COST_PER_SECOND });
     return { text: reply.transcript?.trim() ?? '', language: reply.language_code ?? null };
+  }
+
+  /** Up to 30 seconds of speech as clean written text: without fillers, and with spoken corrections applied. */
+  async dictate(wav: Buffer, seconds: number, terms: string[], opts: CallOptions = {}): Promise<{ text: string; language: string | null }> {
+    // The dated model is chosen by Sarvam. This name is for our own records.
+    const reply = await this.attempt('listen', this.config.SARVAM_DICTATE_MODEL, DictateReply, opts, () => {
+      const form = new FormData();
+      form.append('file', new Blob([new Uint8Array(wav)], { type: 'audio/wav' }), 'note.wav');
+      form.append('language_code', 'auto');
+      form.append('mode', 'codemix');
+      form.append('style', JSON.stringify({ preset: 'clean' }));
+      if (terms.length) form.append('vocabulary', JSON.stringify([...new Set(terms.slice(0, 50).map((t) => t.slice(0, 64)))].map((word) => ({ word }))));
+      return ['/v2/dictate', { method: 'POST', body: form }];
+    }, { cost: seconds * DICTATE_COST_PER_SECOND });
+    return { text: reply.text.trim(), language: reply.language_code ?? null };
   }
 
   /** Returns MP3 audio as base64. */

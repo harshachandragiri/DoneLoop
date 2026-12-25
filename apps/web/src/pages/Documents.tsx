@@ -6,6 +6,7 @@ import { useAssist } from '../assist.tsx';
 import { plural } from '../format.ts';
 import { AnswerBody, PageView } from '../ui/Answer.tsx';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
+import { Mic } from '../ui/Voice.tsx';
 import { Picture } from '../ui/Picture.tsx';
 
 const STATUS: Record<DocumentInfo['status'], { label: string; tone: 'accent' | 'ok' | 'bad' }> = {
@@ -77,6 +78,39 @@ function EditDialog({ edit, folders, onFolder, onClose }: { edit: Edit; folders:
         <div className="flex gap-2">
           <Button type="submit" busy={save.isPending}>{edit.kind === 'delete' ? 'Delete' : edit.kind === 'folder' ? 'Create folder' : edit.kind === 'unfolder' ? 'Remove folder' : edit.kind === 'move' ? 'Create and move' : 'Save'}</Button>
           <Button kind="secondary" onClick={() => ref.current?.close()}>Cancel</Button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+/** Speak or type a note. Speech comes back as clean text, which can be corrected before it is saved. */
+function NoteDialog({ folder, language, onClose }: { folder: string; language: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const ref = useRef<HTMLDialogElement>(null);
+  const [name, setName] = useState('');
+  const [text, setText] = useState('');
+  const [speaking, setSpeaking] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => void ref.current?.showModal(), []);
+  const save = useMutation({ mutationFn: () => api.addNote({ name: name.trim(), text: text.trim(), folder, language }), onSuccess: () => ref.current?.close(), onSettled: () => qc.invalidateQueries({ queryKey: ['documents'] }) });
+  const leave = () => {
+    if ((text.trim() || speaking) && !leaving) setLeaving(true);
+    else ref.current?.close();
+  };
+  return (
+    <dialog ref={ref} aria-label="New note" onClose={onClose} onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); leave(); }} className="m-auto w-[min(36rem,calc(100vw-2rem))] rounded-3xl border border-line bg-solid p-5 text-ink backdrop:bg-black/60">
+      <h2 className="text-xl font-semibold">New note</h2>
+      <p className="mt-1 text-mute">Say what you learned. It is written down without the "um"s, and you can correct it before saving.</p>
+      <form className="mt-4 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <label className="flex flex-col gap-1.5 font-medium">Name<input className={CONTROL} value={name} required maxLength={160} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="flex flex-col gap-1.5 font-medium">Note<textarea className="min-h-44 rounded-xl border border-line bg-well p-3 font-normal" value={text} required minLength={20} maxLength={20_000} onChange={(e) => { setText(e.target.value); setLeaving(false); }} /></label>
+        <Mic write={api.dictate} onActive={setSpeaking} disabled={save.isPending} onText={(t) => { setText((old) => (old.trim() ? `${old.trimEnd()} ${t}` : t)); setLeaving(false); }} />
+        {save.error && <ErrorNote error={save.error} />}
+        {leaving && <p role="alert" className="text-warn">This note is not saved. Press Discard to close it anyway.</p>}
+        <div className="flex gap-2">
+          <Button type="submit" busy={save.isPending} disabled={speaking || !name.trim() || text.trim().length < 20}>Save note</Button>
+          <Button kind="secondary" onClick={leave}>{leaving ? 'Discard' : 'Cancel'}</Button>
         </div>
       </form>
     </dialog>
@@ -196,6 +230,7 @@ export function Documents() {
   const [sort, setSort] = useState<keyof typeof SORTS>('new');
   const [edit, setEdit] = useState<Edit | null>(null);
   const [open, setOpen] = useState<DocumentInfo | null>(null);
+  const [noting, setNoting] = useState(false);
   const [dropping, setDropping] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const upload = useMutation({
@@ -260,6 +295,7 @@ export function Documents() {
           }}
         />
         <Button busy={upload.isPending} onClick={() => file.current?.click()}><Icon name="upload" size={18} />{upload.isPending ? 'Uploading' : 'Upload'}</Button>
+        <Button kind="secondary" onClick={() => setNoting(true)}><Icon name="mic" size={18} />Speak a note</Button>
         <p className="w-full text-sm text-mute">{dropping ? 'Drop to upload.' : "Drop files anywhere here. PDF, PNG or JPG, up to 15 MB and 80 pages. Sarvam reads them, so don't upload anything confidential."}</p>
       </Panel>
       {error && <ErrorNote error={error} />}
@@ -297,6 +333,7 @@ export function Documents() {
         </Panel>
       )}
       <div className={chat ? 'xl:hidden' : ''}><Questions ready={ready} /></div>
+      {noting && <NoteDialog folder={current ?? ''} language={language} onClose={() => setNoting(false)} />}
       {edit && <EditDialog edit={edit} folders={folders} onFolder={setFolder} onClose={() => setEdit(null)} />}
       {open && <PageView at={{ documentId: open.id, documentName: open.name, page: 1 }} onClose={() => setOpen(null)}>{open.picture && <Picture doc={open} />}</PageView>}
     </div>

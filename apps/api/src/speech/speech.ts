@@ -24,14 +24,16 @@ export class SpeechService {
     @Inject(SarvamService) private readonly sarvam: SarvamService,
   ) {}
 
-  async listen(userId: string, wav: unknown) {
+  /** With `note`, the words come back as clean written text instead of exactly as spoken. */
+  async listen(userId: string, wav: unknown, note = false) {
     const seconds = Buffer.isBuffer(wav) ? wavSeconds(wav) : null;
     if (seconds === null || seconds < 0.3) throw new AppError(400, 'VALIDATION_FAILED', 'That recording is empty or not in a format we can hear.');
     if (seconds > 30) throw new AppError(400, 'VALIDATION_FAILED', 'Send at most 30 seconds at a time.');
     await this.runs.guard(userId);
     // Topic names are hints, so technical words are heard correctly. The audio is not stored.
     const terms = (await this.goals.current(userId))?.topics.map((t) => t.title) ?? [];
-    return this.runs.run(userId, 'Listen', (ctx) => ctx.step('Turn speech into text', () => this.sarvam.client.transcribe(wav as Buffer, seconds, terms, { onCall: ctx.onCall }), () => `${Math.round(seconds)} seconds`));
+    const { client } = this.sarvam;
+    return this.runs.run(userId, note ? 'Dictate a note' : 'Listen', (ctx) => ctx.step(note ? 'Turn speech into clean text' : 'Turn speech into text', () => (note ? client.dictate(wav as Buffer, seconds, terms, { onCall: ctx.onCall }) : client.transcribe(wav as Buffer, seconds, terms, { onCall: ctx.onCall })), () => `${Math.round(seconds)} seconds`));
   }
 
   async say(userId: string, { text, language }: Say) {
@@ -51,6 +53,11 @@ export class SpeechController {
   @HttpCode(200)
   async listen(@Req() req: Request, @Body() body: unknown) {
     return this.speech.listen((await this.sessions.require(req)).id, body);
+  }
+  @Post('dictate')
+  @HttpCode(200)
+  async dictate(@Req() req: Request, @Body() body: unknown) {
+    return this.speech.listen((await this.sessions.require(req)).id, body, true);
   }
   @Post('say')
   @HttpCode(200)
