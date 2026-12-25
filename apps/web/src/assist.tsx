@@ -193,7 +193,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     if (!m.proposal || m.state !== 'open') return '';
     patch(m.id, { state: 'saving' });
     if (alsoBuild && m.proposal.kind === 'goal') {
-      setBusy('Building your plan. This usually takes about 15 seconds');
+      setBusy('Building your plan. This can take up to a minute');
       try {
         const g = await build.mutateAsync(m.proposal.form);
         patch(m.id, { state: 'done' });

@@ -48,7 +48,7 @@ function think(messages: { content: string }[]): object {
 export const SPOKEN = 'An idea first becomes useful when you try it on real work.';
 let papers = 0;
 const WORDS = ['alpha', 'bravo', 'coral', 'delta', 'ember', 'fjord'];
-const questions = (paper = ++papers) => Array.from({ length: 6 }, (_, i) => ({ about: `Idea ${i + 1}`, question: `Simulated question ${i + 1}: ${WORDS[i]}${paper} ${WORDS[i]}x${paper} ${WORDS[i]}y${paper}?`, options: [`Right ${i + 1}`, `Wrong ${i + 1}a`, `Wrong ${i + 1}b`, `Wrong ${i + 1}c`], correct: 1, why: 'Because it is the first step.', source: 1, quote: SENTENCE }));
+const questions = (paper = ++papers) => Array.from({ length: 6 }, (_, i) => ({ about: `Idea ${i + 1}`, question: `Simulated question ${i + 1}: ${WORDS[i]}${paper} ${WORDS[i]}x${paper} ${WORDS[i]}y${paper}?`, idea: (i % 3) + 1, options: [`Right ${i + 1}`, `Wrong ${i + 1}a`, `Wrong ${i + 1}b`, `Wrong ${i + 1}c`], correct: 1, why: 'Because it is the first step.', source: 1, quote: SENTENCE }));
 /** Silent MP3 frames, enough for a browser to play. */
 const MP3 = Buffer.concat(Array.from({ length: 20 }, () => Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0xc4]), Buffer.alloc(413)]))).toString('base64');
 
@@ -67,6 +67,9 @@ export interface Simulator {
   /** The quick reply wrongly says there is no answer. Reasoning finds it. */
   hasty: boolean;
   stuck: number;
+  conceptsDown: boolean;
+  /** What a follow-up means in full. */
+  rewritten: string | null;
   flaky: boolean;
   enforced: number;
   delayMs: number;
@@ -98,6 +101,8 @@ export function simulator(): Simulator {
     stuck: 0,
     /** Every second enforced reply gets stuck, for browser checks. */
     flaky: false,
+    conceptsDown: false,
+    rewritten: null,
     enforced: 0,
     delayMs: 0,
     disputed: [],
@@ -144,6 +149,8 @@ export function simulator(): Simulator {
         return chat(JSON.stringify({ ...STEP, ...(sim.steps.shift() ?? (sim.intent ? { tool: 'do' } : think(body.messages))) }));
       }
       if (name === 'intent') return chat(JSON.stringify({ ...NOTHING, ...(sim.intent ?? guess(body.messages.at(-1)!.content)) }));
+      if (name === 'concepts') return sim.conceptsDown ? json({}, 400) : chat(JSON.stringify({ concepts: ['First idea', 'Second idea', 'Third idea'].map((name, i) => ({ name, idea: ['An idea is useful once it is tried on real work', 'The first step decides the rest', 'Mistakes show where to look'][i], builds_on: i ? [i] : [3], builds_on_earlier: [1, 99] })) }));
+      if (name === 'rewritten') return chat(JSON.stringify({ question: sim.rewritten ?? body.messages.at(-1)!.content.split('Last message: ').at(-1) }));
       if (name === 'check') return chat(JSON.stringify({ useful_sources: [1], questions: questions(), points: ['An idea is useful once it is tried on real work', 'The first step decides the rest', 'Mistakes show where to look'] }));
       if (name === 'solved') {
         const numbers = [...body.messages[1]!.content.matchAll(/^(\d+)\. .*\n((?: {3}\d\) .*\n?){4})/gm)];

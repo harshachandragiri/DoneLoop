@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api.ts';
+import { LearningPreferences } from '../ui/Learning.tsx';
 import { Reminders } from '../ui/Reminders.tsx';
 import { OpenSample } from '../ui/Sample.tsx';
 import { Button, ErrorNote, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
@@ -107,7 +108,10 @@ export function Settings() {
     <>
       <PageHeader title="Settings" />
       <div className="grid items-start gap-5 xl:grid-cols-2">
-        <Reminders sample={sample} />
+        <div className="flex min-w-0 flex-col gap-5">
+          <LearningPreferences />
+          <Reminders sample={sample} />
+        </div>
         <div className="flex min-w-0 flex-col gap-5">
           {me.data && !sample && <Account email={me.data.email} />}
           <Name />

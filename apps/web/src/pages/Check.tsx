@@ -2,6 +2,7 @@ import { type Check, type Explain, type Gap, type Goal, type Language, LANGUAGES
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { Concepts } from '../ui/Learning.tsx';
 import { api } from '../api.ts';
 import { duration, shortDay } from '../format.ts';
 import { speak } from '../speech.ts';
@@ -355,7 +356,7 @@ function CheckTopic({ goal, topic }: { goal: Goal; topic: Topic }) {
   const [unsure, setUnsure] = useState(false);
   const keep = (c: Check) => {
     qc.setQueryData<Check[]>(['checks'], (old) => [...(old ?? []).filter((x) => x.id !== c.id), c]);
-    if (c.status === 'finished') void qc.invalidateQueries({ queryKey: ['goal'] });
+    if (c.status === 'finished') for (const key of ['goal', 'concepts']) void qc.invalidateQueries({ queryKey: [key] });
     window.scrollTo(0, 0);
   };
   const start = useMutation({ mutationFn: () => api.startCheck(topic.id), onSuccess: keep });
@@ -378,6 +379,7 @@ function CheckTopic({ goal, topic }: { goal: Goal; topic: Topic }) {
       {!open && last && (
         <Result key={last.id} check={last} goal={goal} topic={topic} next={last.passed && !last.gaps.length ? <Button kind="secondary" className="self-start" busy={start.isPending} onClick={go}>Try new questions</Button> : <Prepare key={`p${last.id}`} goal={goal} topic={topic} gaps={last.gaps} onStart={go} starting={start.isPending} label="Try again with new questions" />} />
       )}
+      {!open && last && <Concepts topic={topic} />}
       {!open && !last && (
         <Panel aria-labelledby="ready" className="max-w-[860px]">
           <h2 id="ready" className="text-xl font-semibold">How ready do you feel?</h2>

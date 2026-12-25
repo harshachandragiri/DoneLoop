@@ -230,3 +230,5 @@ Per user unless stated. Initial values, configurable.
 - `POST /goals` accepts `openDeadline: true`: the deadline is then set to a week after the learning finishes, two years ahead at most. `feasibility.topicsThatFit` says how many of the first topics fit the deadline.
 - `GET /runs`, `GET /runs/live`, `GET /runs/{id}` return the learner's own runs with steps and AI calls. `POST /runs/fault` with `{fault}` (`outage`, `nonsense` or `search`) breaks one call in their next run, and `DELETE /runs/fault` takes it back.
 - `POST /sample` takes `who` (`asha` or `ravi`), opens that sample learner, and `DELETE /sample` returns to the learner's own work.
+- `GET` and `PUT /learner/preferences` with `{about, purpose, style, references}`. `style` is `direct`, `examples` or `ask_first`, and `references` holds up to 10 document ids.
+- `GET /learner/concepts` returns the concepts of a topic that have evidence, whether each is strong or weak, the last misconception, and in `startsAt` the earliest weak concept it rests on.

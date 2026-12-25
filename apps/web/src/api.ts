@@ -1,4 +1,4 @@
-import { Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, FolderList, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
+import { ConceptList, Preferences, Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, FolderList, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
 import { z, type ZodType } from 'zod';
 
 export class ApiError extends Error {
@@ -37,6 +37,9 @@ async function call<T>(schema: ZodType<T>, method: string, path: string, body?: 
 
 const Empty = z.object({});
 export const api = {
+  preferences: () => call(Preferences, 'GET', '/learner/preferences'),
+  savePreferences: (body: Preferences) => call(Preferences, 'PUT', '/learner/preferences', body),
+  concepts: async () => (await call(ConceptList, 'GET', '/learner/concepts')).items,
   goal: async () => (await call(MaybeGoal, 'GET', '/goal')).goal,
   createGoal: (body: CreateGoal) => call(Goal, 'POST', '/goals', body),
   updateGoal: (id: string, body: UpdateGoal) => call(Goal, 'PATCH', `/goals/${id}`, body),

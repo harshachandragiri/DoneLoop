@@ -18,6 +18,8 @@ Documents page: upload PDF, PNG or JPG files. PPTX and Word files are not suppor
 Chat: say what you want in English, an Indian language or a mix. Replies are in English for now. It shows a preview and changes nothing until you say yes. It also answers questions about your progress, your documents, DoneLoop and the subject itself, and shows where each answer came from.
 Voice: press the microphone to speak instead of typing, or start voice mode from the chat to talk hands-free. Before opening a page or changing anything, it asks, and you answer yes or no. Recordings are not stored.
 Reminders (Settings page): one message a day by email or WhatsApp at your chosen time, only when there is something to do. You confirm the address with a code first. They work only if this server has been connected to an email or WhatsApp account.
+Preferences and references (Settings page): say who you are, why you are learning and how you like things explained, and choose documents that lessons and quizzes should read first. Every new plan, lesson and answer uses this.
+Concepts: each topic is split into 4 to 5 concepts. After a check, the topic page shows which are strong or weak, and which earlier weak concept to begin with.
 Accounts: you need a free account with an email and password. Your work is saved to it, and you can sign in from any device. Log out is in the sidebar, and under More on a phone. There is no password reset yet.
 Demo learners: Asha, Ravi and Meera are made up, to look around with, and need no account. Your own work is not touched.
 Privacy: your work is visible only to you. Text you send to the AI goes to Sarvam AI.

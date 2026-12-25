@@ -5,8 +5,10 @@ import type { Request } from 'express';
 import { DB, type Db } from '../db/db.ts';
 import { checks } from '../db/schema.ts';
 import { DocumentService } from '../documents/documents.ts';
+import { unmark } from '../documents/text.ts';
 import { AppError, parse } from '../errors.ts';
 import { GoalService } from '../goals/goals.ts';
+import { fromQuiz, LearnerService } from '../learner/learner.ts';
 import { RunService } from '../runs/runs.ts';
 import { SarvamError } from '../sarvam/client.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
@@ -38,6 +40,7 @@ export class CheckService {
     @Inject(DocumentService) private readonly documents: DocumentService,
     @Inject(RunService) private readonly runs: RunService,
     @Inject(SarvamService) private readonly sarvam: SarvamService,
+    @Inject(LearnerService) private readonly learner: LearnerService,
   ) {}
 
   async list(userId: string): Promise<Check[]> {
@@ -67,15 +70,16 @@ export class CheckService {
   /** Continues an unfinished check, or writes a new one with different questions. */
   start(userId: string, topicId: string): Promise<Check> {
     return this.alone(topicId, async () => {
-      const { goal, subject } = await this.subject(userId, topicId);
+      const { goal, topic, subject } = await this.subject(userId, topicId);
       const before = await this.db.select().from(checks).where(and(eq(checks.userId, userId), eq(checks.topicId, topicId))).orderBy(asc(checks.createdAt));
       const open = before.find((c) => c.status !== 'finished');
       if (open) return toCheck(open);
       await this.runs.guard(userId);
       return this.runs.run(userId, 'Write a topic check', async (ctx) => {
-        const sources = await this.documents.passages(userId, `${subject.title}. ${subject.objective}`, ctx);
+        const [sources, concepts, known] = await Promise.all([this.documents.passages(userId, `${subject.title}. ${subject.objective}`, ctx), this.learner.of(userId, goal.title, goal.topics, topic, ctx), this.learner.standing(userId)]);
+        const weak = new Set(known.filter((c) => c.state === 'weak').map((c) => c.id));
         const used = before.flatMap((c) => c.questions).slice(-12);
-        const paper = await ctx.step('Write questions and solve them again without the key', () => writeCheck(this.sarvam.client, subject, sources, used, { onCall: ctx.onCall }), (p) => `${p.questions.length} questions agreed`);
+        const paper = await ctx.step('Write questions and solve them again without the key', () => writeCheck(this.sarvam.client, subject, sources, used, { onCall: ctx.onCall }, undefined, concepts.map(({ id, idea }) => ({ id, idea, weak: weak.has(id) }))), (p) => `${p.questions.length} questions agreed`);
         const [row] = await this.db.insert(checks).values({ userId, topicId, passMark: goal.passMark, ...paper }).returning();
         return toCheck(row!);
       });
@@ -124,7 +128,12 @@ export class CheckService {
       });
       const talked = talkScore(results.points);
       const score = total(c.quizScore!, talked);
-      return save({ status: 'finished', results, talkScore: talked, score, passed: score >= c.passMark, gaps: gaps(c.questions, c.answers!, results.points), finishedOn: goal.today });
+      const saved = await save({ status: 'finished', results, talkScore: talked, score, passed: score >= c.passMark, gaps: gaps(c.questions, c.answers!, results.points), finishedOn: goal.today });
+      await this.learner.record(userId, id, goal.today, [
+        ...fromQuiz(c.questions, c.answers!, 'quiz'),
+        ...results.points.map((p, i) => ({ conceptId: c.conceptIds[i], source: 'teach' as const, result: p.covered === 'yes' ? 'shown' as const : p.covered === 'partly' ? 'partly' as const : 'missing' as const, quote: p.quote })),
+      ]);
+      return saved;
     });
   }
 
@@ -132,10 +141,10 @@ export class CheckService {
     const { subject } = await this.subject(userId, topicId);
     await this.runs.guard(userId);
     return this.runs.run(userId, 'Explain a topic', async (ctx) => {
-      const sources = await this.documents.passages(userId, `${subject.title}. ${about ?? subject.objective}`, ctx);
-      const text = await ctx.step('Write the explanation', () => teach(this.sarvam.client, subject, about, LANGUAGES[language], sources, { onCall: ctx.onCall }));
+      const [sources, learner] = await Promise.all([this.documents.passages(userId, `${subject.title}. ${about ?? subject.objective}`, ctx), this.learner.context(userId)]);
+      const text = await ctx.step('Write the explanation', () => teach(this.sarvam.client, subject, about, LANGUAGES[language], sources, learner, { onCall: ctx.onCall }));
       const read = sources.slice(0, 3).map((s) => ({ documentId: s.documentId, documentName: s.documentName, page: s.page, quote: s.content.slice(0, 180) }));
-      return { text: text.replace(/[*#`]+/g, '').trim(), read };
+      return { text: unmark(text), read };
     });
   }
 }

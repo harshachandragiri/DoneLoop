@@ -76,3 +76,6 @@ export function quoted(quote: string, source: string): boolean {
   const q = normal(quote).replace(/^["'.\s]+|["'.\s]+$/g, '');
   return q.length >= 8 && normal(source).includes(q);
 }
+
+/** Takes formatting marks out of a reply, but leaves a star that belongs to a query or a sum. */
+export const unmark = (s: string) => s.replace(/\*\*|`+/g, '').replace(/^#{1,6}\s+/gm, '').replace(/^\*\s+/gm, '- ').trim();

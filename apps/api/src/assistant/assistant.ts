@@ -11,7 +11,8 @@ import { SarvamService } from '../sarvam/sarvam.ts';
 import { SessionService } from '../session/session.ts';
 import { CheckService } from '../checks/checks.ts';
 import { TestService } from '../checks/tests.ts';
-import { answerAnything, type Tools } from './agent.ts';
+import { answerAnything, honest, type Tools } from './agent.ts';
+import { LearnerService } from '../learner/learner.ts';
 import { records } from './records.ts';
 import { describe, direct, Intent, outline, plainAnswer, propose, SYSTEM } from './understand.ts';
 
@@ -26,6 +27,7 @@ export class AssistantService {
     @Inject(ReminderService) private readonly reminders: ReminderService,
     @Inject(RunService) private readonly runs: RunService,
     @Inject(SarvamService) private readonly sarvam: SarvamService,
+    @Inject(LearnerService) private readonly learner: LearnerService,
   ) {}
 
   async ask(userId: string, ask: AskAssistant): Promise<AssistantReply> {
@@ -35,7 +37,7 @@ export class AssistantService {
     const answered = ask.asking && plainAnswer({ goal: await this.goals.current(userId), today: todayIn(ask.timezone) }, ask);
     if (answered) return answered;
     await this.runs.guard(userId);
-    const [goal, documents] = await Promise.all([this.goals.current(userId), this.documents.list(userId)]);
+    const [goal, documents, learner] = await Promise.all([this.goals.current(userId), this.documents.list(userId), this.learner.context(userId)]);
     const state = { goal, documents, today: goal?.today ?? todayIn(ask.timezone) };
     const about = describe(state, ask);
     const history = ask.history.map((h): Message => ({ role: h.from === 'you' ? 'user' : 'assistant', content: h.text }));
@@ -61,7 +63,10 @@ export class AssistantService {
         documents: async (question) => (ready.size ? this.documents.ask(userId, { question, documentIds: picked }) : null),
         act: async (request) => prepare(await understand(request)),
       };
-      return { ...(await answerAnything(this.sarvam.client, ask, history, outline(state, ask), state.today, tools, ctx.step, opts)), runId: ctx.runId };
+      const knows = `${outline(state, ask)}\n<learner>\n${learner}\n</learner>`;
+      const full = await this.learner.rewrite(ask.message, history, ctx, (q) => honest(q, [ask.message, knows, ...history.map((h) => h.content)].join('\n')));
+      const reply = await answerAnything(this.sarvam.client, full ? { ...ask, message: `${ask.message}\nIn full: ${full}` } : ask, history, knows, state.today, tools, ctx.step, opts);
+      return { ...reply, steps: full ? [`Read your message as: ${full}`, ...reply.steps] : reply.steps, runId: ctx.runId };
     }, ask.message);
   }
 }

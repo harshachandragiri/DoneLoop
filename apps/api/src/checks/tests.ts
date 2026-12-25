@@ -7,6 +7,7 @@ import { checks, tests } from '../db/schema.ts';
 import { DocumentService } from '../documents/documents.ts';
 import { AppError, parse } from '../errors.ts';
 import { GoalService } from '../goals/goals.ts';
+import { fromQuiz, LearnerService } from '../learner/learner.ts';
 import { RunService } from '../runs/runs.ts';
 import { SarvamError } from '../sarvam/client.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
@@ -32,6 +33,7 @@ export class TestService {
     @Inject(DocumentService) private readonly documents: DocumentService,
     @Inject(RunService) private readonly runs: RunService,
     @Inject(SarvamService) private readonly sarvam: SarvamService,
+    @Inject(LearnerService) private readonly learner: LearnerService,
   ) {}
 
   async list(userId: string): Promise<TopicTest[]> {
@@ -56,8 +58,8 @@ export class TestService {
           const topic = t!;
           const used = [...oldChecks.filter((c) => c.topicId === topic.id).flatMap((c) => c.questions), ...oldTests.flatMap((x) => x.questions.filter((q) => q.topicId === topic.id))].slice(-12);
           try {
-            const sources = await this.documents.passages(userId, `${topic.title}. ${topic.objective}`, ctx);
-            const paper = await ctx.step(`Write and solve questions, topic ${topic.position + 1}`, () => writeCheck(this.sarvam.client, { title: topic.title, objective: topic.objective, goal: goal.title }, sources, used, { onCall: ctx.onCall }, perTopic), (p) => `${p.questions.length} questions agreed`);
+            const [sources, concepts] = await Promise.all([this.documents.passages(userId, `${topic.title}. ${topic.objective}`, ctx), this.learner.of(userId, goal.title, goal.topics, topic, ctx)]);
+            const paper = await ctx.step(`Write and solve questions, topic ${topic.position + 1}`, () => writeCheck(this.sarvam.client, { title: topic.title, objective: topic.objective, goal: goal.title }, sources, used, { onCall: ctx.onCall }, perTopic, concepts.map(({ id, idea }) => ({ id, idea, weak: false }))), (p) => `${p.questions.length} questions agreed`);
             return { id: topic.id, questions: paper.questions.map((q) => ({ ...q, topicId: topic.id })) };
           } catch (e) {
             // One topic that fails must not lose the others.
@@ -87,6 +89,7 @@ export class TestService {
     const goal = await this.goals.current(userId);
     const [row] = await this.db.update(tests).set({ answers, score: quizScore(t.questions, answers), status: 'finished', finishedOn: goal?.today }).where(and(mine, eq(tests.status, 'open'))).returning();
     if (!row) throw new AppError(409, 'INVALID_STATE', 'This test is already finished.');
+    if (goal) await this.learner.record(userId, id, goal.today, fromQuiz(t.questions, answers, 'practice'));
     return toTest(row);
   }
 }

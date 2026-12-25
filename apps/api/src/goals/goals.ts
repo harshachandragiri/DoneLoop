@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { DB, type Db } from '../db/db.ts';
-import { checks, goals, schedules, studySessions, topics } from '../db/schema.ts';
+import { checks, goals, schedules, studySessions, topics, users } from '../db/schema.ts';
 import { AppError, parse } from '../errors.ts';
 import { RunService } from '../runs/runs.ts';
 import { SarvamError } from '../sarvam/client.ts';
@@ -42,7 +42,7 @@ export class GoalService {
 
   async create(userId: string, input: CreateGoal): Promise<Goal> {
     // A second click would pay for the same plan twice.
-    if (this.building.has(userId)) throw new AppError(409, 'ALREADY_BUILDING', 'Your plan is already being built. It takes about 15 seconds.');
+    if (this.building.has(userId)) throw new AppError(409, 'ALREADY_BUILDING', 'Your plan is already being built. It can take up to a minute.');
     this.building.add(userId);
     try {
       return await this.build(userId, input);
@@ -54,13 +54,15 @@ export class GoalService {
     if (!isTimezone(input.timezone)) throw new AppError(400, 'VALIDATION_FAILED', 'timezone: unknown time zone');
     this.checkDeadline(input.deadline, input.timezone);
     await this.runs.guard(userId);
+    const [me] = await this.db.select({ p: users.preferences }).from(users).where(eq(users.id, userId));
+    const learner = { title: input.title, background: [input.background, me?.p.about, me?.p.purpose && `Reason for learning: ${me.p.purpose}`].filter(Boolean).join('\n') };
     const drafted = await this.runs.run(userId, 'Create syllabus', async (ctx) => {
       // Thinking gives a better plan. If it fails, the structured step can still work from the goal alone.
-      const outline = await ctx.step('Think through the goal', () => thinkThrough(this.sarvam.client, input, { onCall: ctx.onCall })).catch((e: unknown) => {
+      const outline = await ctx.step('Think through the goal', () => thinkThrough(this.sarvam.client, learner, { onCall: ctx.onCall })).catch((e: unknown) => {
         if (e instanceof SarvamError && (e.errorClass === 'model' || e.errorClass === 'transient')) return null;
         throw e;
       });
-      return ctx.step('Organise the topics', () => structure(this.sarvam.client, input, outline, { onCall: ctx.onCall }), (t) => `${t.length} topics`);
+      return ctx.step('Organise the topics', () => structure(this.sarvam.client, learner, outline, { onCall: ctx.onCall }), (t) => `${t.length} topics`);
     });
     if (openDeadline) {
       // A week to spare, because nobody studies exactly to plan.

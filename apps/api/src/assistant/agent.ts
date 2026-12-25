@@ -1,4 +1,5 @@
 import type { Answer, AskAssistant, AssistantReply } from '@doneloop/shared';
+import { unmark } from '../documents/text.ts';
 import { z } from 'zod';
 import { SarvamError, type CallOptions, type Message, type SarvamClient } from '../sarvam/client.ts';
 import { HELP } from './help.ts';
@@ -38,11 +39,14 @@ Choosing:
 - A command, such as "open my progress" or "make it 2 hours a day", goes straight to do. If the message has a question and a command, answer from the records first, then use do.
 - A short follow-up such as "in 30 days" or "2 hours a day" belongs to what was being discussed. If that was something new to learn, use do with the whole request, such as "new goal: become an AI engineer in 30 days", not a change to the current plan.
 - For their progress, time, schedule, scores, weak points, what is next, documents, reminders or plan, use records, even if you think you know.
+- "Explain", "why" and "give me an example" about a subject are subject questions. Answer them yourself. They are not a quiz, a test or a page, so never use do for them.
 - For a subject question, try documents first when they have any. If the documents do not answer it, finish from your own knowledge and set own_knowledge to true. Also do that when there are no documents.
 - For what DoneLoop is or can do, use guide.
 - Greetings and thanks need only finish. If something is unclear, finish with one short question.
 - Never repeat a step that already gave a result. Use as few steps as you can.
 The reply:
+- Fit subject explanations to <learner>: their background, how they like things explained, and what they are still weak on.
+- A message may end with "In full:", which is what it means together with the earlier messages.
 - Answer first, in ${voice ? 'one or two short spoken sentences, without lists or symbols' : 'one to four short sentences, in plain text'}. Always write simple English, whatever language the learner uses.
 - Take every number and date about the learner from a result, written the same way. Do not calculate.
 - Never say that something is saved, changed or opened. Never invent a feature, a source or a record. If you could not find it, say so.
@@ -64,7 +68,6 @@ export const honest = (reply: string, seen: string) => {
   const known = new Set(digits(seen));
   return digits(reply).every((d) => known.has(d));
 };
-const tidy = (s: string) => s.replace(/[*#`]+/g, '').trim();
 const wrap = (s: string) => `<result>\n${s.replace(/<\/?result>/g, ' ')}\n</result>`;
 
 export async function answerAnything(client: SarvamClient, ask: AskAssistant, history: Message[], state: string, today: string, tools: Tools, step: Traced, opts: CallOptions): Promise<AssistantReply> {
@@ -107,7 +110,7 @@ export async function answerAnything(client: SarvamClient, ask: AskAssistant, hi
     }
     let result: string;
     if (s.tool === 'finish') {
-      const reply = tidy(s.text);
+      const reply = unmark(s.text);
       if (!reply) result = 'The reply was empty. Finish again with the reply in text.';
       else if (!steps.length && !sent && (s.own_knowledge || !honest(reply, seen))) {
         // Nothing was looked up yet, so facts and figures would only be a guess.

@@ -187,3 +187,5 @@ A purged document's citations keep only the document name and page number. The q
 **Added in migration 0006:** `tests` (practice tests, one open per goal), `users.email` (unique, stored in lower case) and `users.password_hash`. Both are empty for a guest.
 
 **Added in migration 0007:** `run_steps.parent_id`, `model_calls.step_id`, `runs.about` (what started it) and `runs.fault` (a failure added on purpose).
+
+**Added in migration 0009:** `concepts` (a few for each topic, linked only to earlier ones), `evidence` (one row for each concept in each attempt, with the learner's words or the misconception), `checks.concept_ids` and `users.preferences`. Whether a concept is strong or weak is worked out from the evidence and never stored.

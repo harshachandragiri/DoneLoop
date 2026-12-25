@@ -81,7 +81,7 @@ export function GoalForm({ onChat }: { onChat: () => void }) {
         <div className="flex flex-wrap items-center gap-3 md:col-span-2">
           <Button type="submit" busy={create.isPending} disabled={!studyDays.length}>{create.isPending ? 'Building your plan' : 'Build my plan'}</Button>
           <Button kind="secondary" onClick={onChat}><Icon name="mic" size={18} />Say it instead</Button>
-          <span role="status" className="text-sm text-mute">{create.isPending ? 'Choosing topics and their order. This usually takes about 15 seconds.' : 'You review it before anything is scheduled.'}</span>
+          <span role="status" className="text-sm text-mute">{create.isPending ? 'Choosing topics and their order. This can take up to a minute.' : 'You review it before anything is scheduled.'}</span>
         </div>
       </form>
     </Panel>

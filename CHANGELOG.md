@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- Understanding record: each topic has a few concepts, and every quiz answer and explanation is kept as evidence for one of them. A checked topic shows what is strong, what is weak, and which earlier idea to start with.
+- Preferences and references in Settings: about you, why you are learning, how ideas should be explained, and which documents to read first. New plans, lessons, quizzes and answers use them.
+- Follow-ups such as "explain that again" are read as a full question, shown under how the answer was found.
+- Narrow goals get fewer topics and fewer hours, and topic hours differ by size.
+- The star in a query such as `SELECT *` is no longer removed from answers.
 - An account is needed to use DoneLoop. Signed out, every page shows the front page and the API answers 401. Only the made-up sample learners open without one. Work made earlier in a browser moves into the account created there.
 - "Log out" is always in the sidebar, and "Leave the sample" while looking around.
 - The assistant asks for the level, daily time and deadline, one at a time, before it makes a goal. Short follow-ups such as "in 30 days" belong to the goal being described.

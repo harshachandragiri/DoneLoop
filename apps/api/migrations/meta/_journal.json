@@ -64,6 +64,13 @@
       "when": 1798199407010,
       "tag": "0008_familiar_medusa",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798205288616,
+      "tag": "0009_lonely_moira_mactaggert",
+      "breakpoints": true
     }
   ]
 }

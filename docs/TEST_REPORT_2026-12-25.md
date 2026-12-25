@@ -45,3 +45,17 @@ All checks ran on a laptop with a simulated Sarvam and temporary databases, so t
 ## Accounts required
 
 128 API and unit tests pass. Browser journeys pass for signed-out pages, creating an account, signing in again, logging out, the back button, a session ended in another tab, and samples opened without an account. The guest limits described above now apply to samples.
+
+## Understanding record, preferences and follow-ups
+
+142 API and unit tests pass. The settings and concept panels pass on desktop and phone, and 64 page views have no accessibility findings.
+
+Three small runs used the real AI, for ₹2.40 in all. They are spot checks, not a measurement.
+
+| What we looked at | Result |
+|---|---|
+| Follow-ups read as a full question | 9 of 10 in the first run. The prompt was changed afterwards, and only a few were tried again. "Show me the query for it" was not rewritten, but was answered correctly |
+| "Explain that again" | Opened a quiz at first. Now it explains |
+| Hours for a narrow goal (SQL reports, knows Excel) | 133 at first, 62 after the prompt was changed |
+| Hours for a new career (AI engineer, beginner) | 155 to 176, with topics from 4 to 20 |
+| A second AI pass over new plans | Removed. It added a topic the learner already knew, and dropped topics that were not repeats |

@@ -1,4 +1,4 @@
-import type { CheckReview, Citation, Gap, Turn } from '@doneloop/shared';
+import type { CheckReview, Citation, Gap, Preferences, Turn } from '@doneloop/shared';
 import { sql } from 'drizzle-orm';
 import { boolean, customType, date, foreignKey, index, doublePrecision, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid, vector } from 'drizzle-orm/pg-core';
 
@@ -15,6 +15,7 @@ export const users = pgTable('users', {
   passwordHash: text('password_hash'),
   /** Folder names for documents. Kept here so that an empty folder can exist. */
   folders: text('folders').array().notNull().default([]),
+  preferences: jsonb('preferences').$type<Partial<Preferences>>().notNull().default({}),
   createdAt: createdAt(),
 });
 
@@ -237,6 +238,8 @@ export interface KeyedQuestion {
   correct: number;
   why: string;
   citation: Citation | null;
+  /** Missing on questions written before concepts existed. */
+  conceptId?: string;
 }
 /** One attempt at proving a topic: a quiz, then explaining it back. The answer key stays on the server until it is finished. */
 export const checks = pgTable(
@@ -250,6 +253,8 @@ export const checks = pgTable(
     passMark: integer('pass_mark').notNull(),
     questions: jsonb('questions').$type<KeyedQuestion[]>().notNull(),
     points: jsonb('points').$type<string[]>().notNull(),
+    /** The concept behind each point, in the same order. Empty when there are none. */
+    conceptIds: jsonb('concept_ids').$type<string[]>().notNull().default([]),
     answers: jsonb('answers').$type<{ choice: number; sure: 1 | 2 | 3 }[]>(),
     turns: jsonb('turns').$type<Turn[]>().notNull().default([]),
     results: jsonb('results').$type<{ points: CheckReview['points']; feedback: string }>(),
@@ -265,6 +270,46 @@ export const checks = pgTable(
     index('checks_user_topic').on(t.userId, t.topicId),
     uniqueIndex('checks_one_open').on(t.topicId).where(sql`status <> 'finished'`),
     foreignKey({ name: 'checks_topic_fk', columns: [t.userId, t.topicId], foreignColumns: [topics.userId, topics.id] }).onDelete('cascade'),
+  ],
+);
+
+/** What must be understood in a topic, and what each part rests on. */
+export const concepts = pgTable(
+  'concepts',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull(),
+    topicId: uuid('topic_id').notNull(),
+    position: integer('position').notNull(),
+    name: text('name').notNull(),
+    idea: text('idea').notNull(),
+    requires: uuid('requires').array().notNull(),
+  },
+  (t) => [
+    unique('concepts_owner').on(t.userId, t.id),
+    unique('concepts_place').on(t.topicId, t.position),
+    foreignKey({ name: 'concepts_topic_fk', columns: [t.userId, t.topicId], foreignColumns: [topics.userId, topics.id] }).onDelete('cascade'),
+  ],
+);
+/** One row each time a concept is tested. Rows are added and never changed, so progress can be compared over time. */
+export const evidence = pgTable(
+  'evidence',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull(),
+    conceptId: uuid('concept_id').notNull(),
+    attemptId: uuid('attempt_id').notNull(),
+    source: text('source').$type<'quiz' | 'teach' | 'practice'>().notNull(),
+    result: text('result').$type<'shown' | 'partly' | 'missing' | 'wrong'>().notNull(),
+    /** The learner's own words. */
+    quote: text('quote'),
+    misconception: text('misconception'),
+    day: date('day').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('evidence_concept').on(t.userId, t.conceptId, t.createdAt),
+    foreignKey({ name: 'evidence_concept_fk', columns: [t.userId, t.conceptId], foreignColumns: [concepts.userId, concepts.id] }).onDelete('cascade'),
   ],
 );
 

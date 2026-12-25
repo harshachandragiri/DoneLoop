@@ -176,7 +176,11 @@ export class DocumentService {
   /** The closest passages in the learner's ready documents, or none. */
   async passages(userId: string, about: string, ctx: RunContext): Promise<Source[]> {
     const ready = await this.db.select({ id: documents.id }).from(documents).where(and(eq(documents.userId, userId), eq(documents.status, 'ready')));
-    return ready.length ? this.search(userId, ready.map((d) => d.id), about, ctx) : [];
+    const [u] = await this.db.select({ p: users.preferences }).from(users).where(eq(users.id, userId));
+    // The learner's chosen references come first. Without any that are ready, everything is searched.
+    const chosen = ready.filter((d) => u?.p.references?.includes(d.id));
+    const from = chosen.length ? chosen : ready;
+    return from.length ? this.search(userId, from.map((d) => d.id), about, ctx) : [];
   }
 
   private async search(userId: string, ids: string[], question: string, ctx: RunContext): Promise<Source[]> {

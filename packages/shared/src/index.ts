@@ -236,6 +236,31 @@ export const Check = z.object({
 });
 export type Check = z.infer<typeof Check>;
 export const CheckList = z.object({ items: z.array(Check) });
+/** What the learner wants every plan, lesson and answer to take into account. */
+export const Preferences = z.strictObject({
+  about: z.string().trim().max(400),
+  purpose: z.string().trim().max(200),
+  style: z.enum(['direct', 'examples', 'ask_first']),
+  /** Documents that lessons and quizzes read first. */
+  references: z.array(z.uuid()).max(10, 'Choose at most 10 documents'),
+});
+export type Preferences = z.infer<typeof Preferences>;
+export const ConceptState = z.enum(['strong', 'weak']);
+export type ConceptState = z.infer<typeof ConceptState>;
+export const ConceptInfo = z.object({
+  id: z.string(),
+  topicId: z.string(),
+  name: z.string(),
+  idea: z.string(),
+  requires: z.array(z.string()),
+  state: ConceptState,
+  /** A wrong answer they were certain about. */
+  misconception: z.string().nullable(),
+  /** The earlier weak concept to begin with, when this one rests on it. */
+  startsAt: z.string().nullable(),
+});
+export type ConceptInfo = z.infer<typeof ConceptInfo>;
+export const ConceptList = z.object({ items: z.array(ConceptInfo) });
 /** Practice across one or several topics. It never marks a topic as done: that needs a check. */
 export const StartTest = z.strictObject({ topicIds: z.array(z.uuid()).min(1, 'Choose at least one topic').max(5, 'Choose at most five topics'), perTopic: z.union([z.literal(3), z.literal(5)]) });
 export type StartTest = z.infer<typeof StartTest>;

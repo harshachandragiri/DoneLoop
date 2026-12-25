@@ -1,0 +1,154 @@
+import type { INestApplication } from '@nestjs/common';
+import type { AssistantReply, Check, ConceptInfo, Goal, Lesson, Preferences } from '@doneloop/shared';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+import { loadConfig } from '../src/config.ts';
+import { DB, type Db } from '../src/db/db.ts';
+import { checks, evidence } from '../src/db/schema.ts';
+import { leans } from '../src/learner/learner.ts';
+import { root, stand, type Seen } from '../src/learner/understanding.ts';
+import { unmark } from '../src/documents/text.ts';
+import { account } from './account.ts';
+import { simulator, SPOKEN } from './simulator.ts';
+
+const sim = simulator();
+const sent: { messages: { content: string }[] }[] = [];
+const ORIGIN = 'http://localhost:55173';
+let app: INestApplication;
+let base: string;
+let db: Db;
+beforeAll(async () => {
+  const spy = (async (url: string, init: RequestInit) => {
+    if (typeof init.body === 'string' && init.body.includes('"messages"')) sent.push(JSON.parse(init.body) as (typeof sent)[number]);
+    return sim.fetch(url, init);
+  }) as typeof fetch;
+  app = await createApp({ ...loadConfig(), WEB_ORIGIN: ORIGIN, SARVAM_API_KEY: 'test-key' }, spy);
+  await app.listen(0, '127.0.0.1');
+  base = `${await app.getUrl()}/api/v1`;
+  db = app.get<Db>(DB);
+});
+afterAll(() => app.close());
+beforeEach(() => {
+  Object.assign(sim, { intent: null, steps: [], thoughts: [], conceptsDown: false, rewritten: null });
+  sent.length = 0;
+});
+
+async function learner() {
+  const { cookie, me } = await account(base, ORIGIN);
+  const call = async <T>(method: string, path: string, body?: unknown): Promise<{ status: number; body: T }> => {
+    const res = await fetch(base + path, { method, headers: { cookie, origin: ORIGIN, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, body: (await res.json()) as T };
+  };
+  return Object.assign(call, { id: me.id });
+}
+type Call = Awaited<ReturnType<typeof learner>>;
+async function active(call: Call) {
+  const { body: g } = await call<Goal>('POST', '/goals', { title: 'Learn retrieval well', background: '', dailyMinutes: 120, studyDays: [0, 1, 2, 3, 4, 5, 6], deadline: new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), timezone: 'UTC' });
+  return (await call<Goal>('POST', `/goals/${g.id}/approve`)).body;
+}
+/** `right` says, for each question, whether to answer it correctly. */
+async function finish(call: Call, topicId: string, right: (i: number) => boolean) {
+  const c = (await call<Check>('POST', '/checks', { topicId })).body;
+  const [row] = await db.select().from(checks).where(eq(checks.id, c.id));
+  await call('POST', `/checks/${c.id}/quiz`, { answers: row!.questions.map((q, i) => ({ choice: right(i) ? q.correct : (q.correct + 1) % 4, sure: 3 })) });
+  await call('POST', `/checks/${c.id}/talk`, { text: SPOKEN, spoken: true });
+  return (await call<Check>('POST', `/checks/${c.id}/talk`, { text: SPOKEN, spoken: true })).body;
+}
+const known = (call: Call) => call<{ items: ConceptInfo[] }>('GET', '/learner/concepts').then((r) => r.body.items);
+const ask = (call: Call, message: string, history: object[] = []) => call<AssistantReply>('POST', '/assistant', { message, page: '/', timezone: 'UTC', history, form: null, selected: [] }).then((r) => r.body);
+
+describe('rules', () => {
+  const seen = (attemptId: string, result: Seen['result'], misconception: string | null = null): Seen => ({ conceptId: 'c', attemptId, result, misconception });
+  it('judges a concept by the latest attempt', () => {
+    expect(stand([])).toBeNull();
+    expect(stand([seen('1', 'wrong', 'x'), seen('2', 'shown')])).toEqual({ state: 'strong', misconception: null });
+    expect(stand([seen('1', 'shown'), seen('2', 'shown'), seen('2', 'missing')])).toEqual({ state: 'weak', misconception: null });
+  });
+  it('finds the weak concept furthest back, and survives a loop', () => {
+    const requires = new Map([['rag', ['search']], ['search', ['vectors', 'words']], ['vectors', ['numbers']], ['numbers', ['rag']]]);
+    expect(root('rag', requires, new Set(['rag', 'search', 'vectors']))).toBe('vectors');
+    expect(root('rag', requires, new Set(['rag', 'numbers']))).toBe('numbers');
+    expect(root('rag', requires, new Set(['rag']))).toBeNull();
+  });
+  it.each([['explain that again', true], ['why?', true], ['And the second one?', true], ['open my progress', false], ['What is the difference between a left join and an inner join in SQL?', false]])('knows whether "%s" leans on earlier messages', (m, yes) => expect(leans(m)).toBe(yes));
+});
+
+it('keeps preferences for one learner, and refuses unknown fields', async () => {
+  const [a, b] = await Promise.all([learner(), learner()]);
+  const mine: Preferences = { about: 'I am an accountant', purpose: 'A data job', style: 'examples', references: [] };
+  expect((await a('PUT', '/learner/preferences', mine)).body).toEqual(mine);
+  expect((await a('GET', '/learner/preferences')).body).toEqual(mine);
+  expect((await b('GET', '/learner/preferences')).body).toEqual({ about: '', purpose: '', style: 'direct', references: [] });
+  expect((await a('PUT', '/learner/preferences', { ...mine, admin: true })).status).toBe(400);
+  await active(a);
+  expect(sent[0]!.messages[1]!.content).toContain('I am an accountant');
+});
+
+describe('concepts', () => {
+  it('records what each attempt shows, keeps links backwards, and hides ideas until a check is finished', async () => {
+    const a = await learner();
+    const g = await active(a);
+    const [one, two] = g.topics;
+    await a('POST', '/checks', { topicId: one!.id });
+    expect(await known(a)).toEqual([]);
+    await finish(a, one!.id, () => false);
+    const first = await known(a);
+    expect(first).toHaveLength(3);
+    expect(first.every((c) => c.state === 'weak' && c.misconception?.startsWith('Wrong'))).toBe(true);
+    // The first concept claimed to build on a later one, and on an earlier topic that does not exist.
+    expect(first.map((c) => c.requires)).toEqual([[], [first[0]!.id], [first[1]!.id]]);
+    expect(first[2]!.startsAt).toBe(first[0]!.id);
+    // The next topic rests on this one, so its weak concepts lead back here.
+    await finish(a, two!.id, () => false);
+    expect((await known(a)).find((c) => c.topicId === two!.id)!.startsAt).toBe(first[0]!.id);
+    const words = await db.select().from(evidence).where(eq(evidence.userId, a.id));
+    expect(words.some((w) => w.source === 'teach' && w.quote === SPOKEN)).toBe(true);
+    // Learning it later counts, and the ideas stay the same so attempts can be compared.
+    await finish(a, one!.id, () => true);
+    const later = (await known(a)).filter((c) => c.topicId === one!.id);
+    expect(later.map((c) => c.id)).toEqual(first.map((c) => c.id));
+    expect(later[0]!.state).toBe('strong');
+    const b = await learner();
+    expect(await known(b)).toEqual([]);
+  }, 20_000);
+  it('tells lessons and the assistant what is weak', async () => {
+    const a = await learner();
+    const g = await active(a);
+    await finish(a, g.topics[0]!.id, () => false);
+    sent.length = 0;
+    await a<Lesson>('POST', '/checks/explain', { topicId: g.topics[0]!.id, about: null, language: 'en-IN' });
+    expect(sent.at(-1)!.messages[1]!.content).toMatch(/Still weak on: First idea \(they believed: "Wrong/);
+    await ask(a, 'What is a vector?');
+    expect(sim.thoughts.at(-1)![0]!.content).toContain('Still weak on: First idea');
+  });
+  it('still gives a check when concepts cannot be written', async () => {
+    const a = await learner();
+    const g = await active(a);
+    sim.conceptsDown = true;
+    expect((await finish(a, g.topics[0]!.id, () => true)).status).toBe('finished');
+    expect(await known(a)).toEqual([]);
+  });
+});
+
+describe('follow-ups', () => {
+  const history = [{ from: 'you', text: 'What is a left join?' }, { from: 'assistant', text: 'It keeps every row of the first table.' }];
+  it('works out what a follow-up means, and shows it', async () => {
+    const a = await learner();
+    sim.rewritten = 'Explain a left join again?';
+    const r = await ask(a, 'explain that again', history);
+    expect(r.steps[0]).toBe('Read your message as: Explain a left join again?');
+    expect(sim.thoughts[0]!.at(-1)!.content).toBe('explain that again\nIn full: Explain a left join again?');
+  });
+  it('ignores a rewrite with a number nobody said, and does not rewrite without a conversation', async () => {
+    const a = await learner();
+    sim.rewritten = 'Explain 7 kinds of join?';
+    expect((await ask(a, 'explain that again?', history)).steps.join()).not.toContain('Read your message as');
+    await ask(a, 'explain that again?');
+    expect(sent.filter((s) => s.messages[0]!.content.includes('one complete request'))).toHaveLength(1);
+  });
+});
+
+it('removes formatting marks, and never the star in a query', () => {
+  expect(unmark('## Joins\n**Left** join: `SELECT * FROM a`\n* one')).toBe('Joins\nLeft join: SELECT * FROM a\n- one');
+});
