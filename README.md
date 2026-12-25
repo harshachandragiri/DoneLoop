@@ -28,6 +28,7 @@ Speak in Hindi, Telugu, Hinglish or another mix. Ideas count, never grammar, acc
 | **Saaras** | Hears explanations and commands, including mixed languages | [speech.ts](apps/api/src/speech/speech.ts) |
 | **Bulbul** | Voice of the AI student, voice mode and "Read aloud" | [speech.ts](apps/api/src/speech/speech.ts) |
 | **Mayura** | "Read in" your language, for cited answers and quiz questions. Technical terms stay in English | [translate.ts](apps/api/src/language/translate.ts) |
+| **Token Factory** | Gemma embeddings (`embeddinggemma-2`) find the right passage in your documents by meaning | [client.ts](apps/api/src/sarvam/client.ts), [documents.ts](apps/api/src/documents/documents.ts) |
 | **Document AI** | Reads PDFs and photos, page by page | [documents.ts](apps/api/src/documents/documents.ts) |
 
 **Languages:** Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi and Odia, plus English.
