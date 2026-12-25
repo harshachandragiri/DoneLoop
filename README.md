@@ -6,6 +6,8 @@ DoneLoop is a study planner that checks understanding, in Indian languages. Fini
 
 **[Try it live](https://129-225-97-136.sslip.io)**. Continue as a guest, then choose **See a sample learner**.
 
+**[Watch the demo](https://129-225-97-136.sslip.io/demo.mp4)** (78 seconds, no sound): a look around, then voice mode opening pages by speech, in English and mixed Telugu.
+
 Built for the **Sarvam Year-End Hackathon**, track **Learn a New Skill**.
 
 ![Home page of a sample learner: test tubes show studied and proven topics](docs/images/home.jpg)
