@@ -16,7 +16,10 @@ export class AppError extends Error {
   }
 }
 
+/** PostgreSQL cannot store this character, and nobody can type it. */
+const hasNull = (v: unknown): boolean => (typeof v === 'string' ? v.includes('\0') : Boolean(v) && typeof v === 'object' && Object.values(v as object).some(hasNull));
 export function parse<T>(schema: ZodType<T>, value: unknown): T {
+  if (hasNull(value)) throw new AppError(400, 'VALIDATION_FAILED', 'That text has a character that cannot be saved. Type it again.');
   const r = schema.safeParse(value);
   if (r.success) return r.data;
   const issue = r.error.issues[0];
@@ -49,7 +52,8 @@ export class ErrorFilter implements ExceptionFilter {
     }
     if (status >= 500) {
       const e = err as Error;
-      console.error(JSON.stringify({ level: 'error', correlationId: id, code: body.code, name: e?.name, cause: (e?.cause as { code?: string } | undefined)?.code, stack: e?.stack?.split('\n').slice(1, 5) }));
+      console.error(JSON.stringify({ level: 'error', correlationId: id, code: body.code, name: e?.name, cause: (e?.cause as { code?: string } | undefined)?.code, // Database errors put the learner's own values in the message, so only the code locations are kept.
+        stack: e?.stack?.split('\n').filter((l) => /^\s+at /.test(l)).slice(0, 4) }));
     }
     res.status(status).json({ error: body });
   }

@@ -21,7 +21,7 @@ Reminders (Settings page): one message a day by email or WhatsApp at your chosen
 Accounts: you can use DoneLoop as a guest, and your work stays in that browser. Creating an account keeps your work and lets you sign in from other devices. There is no password reset yet.
 Demo learners: Asha, Ravi and Meera are made up, to look around with. Your own work is not touched.
 Privacy: your work is visible only to you. Text you send to the AI goes to Sarvam AI.
-Limits: there is a daily limit on AI use for each person, and it resets over 24 hours.
+Limits: there is a daily limit on AI use for each person, and it resets over 24 hours. It is higher with an account than as a guest.
 Theme: the sun or moon button switches between light and dark.
 Control Tower page: every AI run, drawn as a flow of steps with time, cost and retries. It also has a button to break the AI on purpose and watch it recover.
 Not available yet: sharing with others, mind maps, flashcards, running code and mobile apps.`;

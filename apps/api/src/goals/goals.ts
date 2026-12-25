@@ -37,7 +37,20 @@ export class GoalService {
     @Inject(SarvamService) private readonly sarvam: SarvamService,
   ) {}
 
+  /** Learners whose plan is being built. In memory, which is enough while there is one server. */
+  private readonly building = new Set<string>();
+
   async create(userId: string, input: CreateGoal): Promise<Goal> {
+    // A second click would pay for the same plan twice.
+    if (this.building.has(userId)) throw new AppError(409, 'ALREADY_BUILDING', 'Your plan is already being built. It takes about 15 seconds.');
+    this.building.add(userId);
+    try {
+      return await this.build(userId, input);
+    } finally {
+      this.building.delete(userId);
+    }
+  }
+  private async build(userId: string, input: CreateGoal): Promise<Goal> {
     if (!isTimezone(input.timezone)) throw new AppError(400, 'VALIDATION_FAILED', 'timezone: unknown time zone');
     this.checkDeadline(input.deadline, input.timezone);
     await this.runs.guard(userId);

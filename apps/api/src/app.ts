@@ -37,6 +37,9 @@ class HealthController {
   }
 }
 
+/** Blob addresses are used by the microphone worklet and the voice. Charts set inline sizes. */
+const CSP = "default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
 export async function createApp(config: Config, fetcher: typeof fetch = fetch): Promise<INestApplication> {
   const { db, close } = await openDb(config);
 
@@ -66,6 +69,8 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'same-origin');
     res.setHeader('x-frame-options', 'DENY');
+    res.setHeader('content-security-policy', CSP);
+    res.setHeader('permissions-policy', 'microphone=(self), camera=(), geolocation=()');
     const origin = req.header('origin');
     // State changes must come from our own page. Browsers always send Origin on these.
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && origin !== config.WEB_ORIGIN) {
@@ -77,9 +82,13 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
   app.useGlobalFilters(new ErrorFilter());
   const web = `${ROOT}apps/web/dist`;
   if (existsSync(web)) {
-    app.useStaticAssets(web);
+    app.useStaticAssets(web, {
+      // Built files have a hash in their name, so a changed file gets a new address.
+      setHeaders: (res: Response, path: string) => void (path.includes('/assets/') && res.setHeader('cache-control', 'public, max-age=31536000, immutable')),
+    });
     app.use((req: Request, res: Response, next: NextFunction) => {
-      if (req.method === 'GET' && !/^\/(api|health)(\/|$)/.test(req.path) && req.accepts('html')) res.sendFile(`${web}/index.html`);
+      // A missing file must be a 404. Answered with the page, an old tab would run HTML as code and stay blank.
+      if (['GET', 'HEAD'].includes(req.method) && !/^\/(api|health|assets)(\/|$)|\.[a-z0-9]+$/i.test(req.path) && req.accepts('html')) res.sendFile(`${web}/index.html`);
       else next();
     });
   }

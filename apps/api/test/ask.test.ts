@@ -207,6 +207,65 @@ describe('the reasoning loop', () => {
   });
 });
 
+describe('when the model gives nothing usable', () => {
+  it('answers from the records instead of failing', async () => {
+    const a = await sample();
+    sim.stuck = 6;
+    const r = await a('POST', '/assistant', { message: 'How did my last week go?', page: '/', timezone: 'UTC', history: [], form: null, selected: [] });
+    sim.stuck = 0;
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ sources: ['records'], proposal: null, links: [{ to: '/progress' }] });
+    expect((r.body as AssistantReply).reply).toMatch(/Time studied so far: \d/);
+    expect((r.body as AssistantReply).tables[1]!.rows.length).toBeGreaterThan(0);
+  });
+  it('still prepares what was asked for when only the thinking is stuck', async () => {
+    const { call } = browser();
+    await call('GET', '/me');
+    sim.stuck = 3;
+    sim.intent = { action: 'fill_goal', title: 'Learn SQL for work', daily_minutes: 60, deadline_in_days: 40 };
+    expect((await ask(call, 'I want to learn SQL')).proposal).toMatchObject({ kind: 'goal' });
+  });
+});
+
+describe('bad input and misuse', () => {
+  it.each([
+    ['PATCH', '/me', { displayName: 'a\0b' }],
+    ['POST', '/documents/folders', { name: 'x\0' }],
+    ['POST', '/assistant', { message: 'hi \0 there', page: '/', timezone: 'UTC', history: [], form: null, selected: [] }],
+    ['POST', '/goals', { title: 'Learn SQL for work', background: '', dailyMinutes: 60, studyDays: [1], deadline: '2027-02-31', timezone: 'UTC' }],
+  ])('refuses %s %s with text or dates that cannot be saved', async (method, path, body) => {
+    const { call } = browser();
+    await call('GET', '/me');
+    expect(await call(method, path, body)).toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+  });
+  it('gives no page for a number no document has', async () => {
+    const { call } = browser();
+    await call('GET', '/me');
+    expect((await call('GET', '/documents/00000000-0000-4000-8000-000000000000/pages/99999999999999')).status).toBe(404);
+  });
+  it('builds one plan when the button is pressed many times', async () => {
+    const { call } = browser();
+    await call('GET', '/me');
+    sim.delayMs = 40;
+    const goal = { title: 'Learn SQL for work', background: '', dailyMinutes: 120, studyDays: [1, 2, 3, 4, 5, 6], deadline: new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10), timezone: 'UTC' };
+    const all = await Promise.all([1, 2, 3].map(() => call('POST', '/goals', goal)));
+    expect(all.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    expect((await call('POST', '/goals', goal)).status).toBe(201);
+  });
+  it('limits new guests from one address, and only new ones', async () => {
+    const from = (cookie = '') => fetch(`${base}/me`, { headers: { 'x-forwarded-for': '10.9.9.9', cookie } });
+    const first = (await from()).headers.getSetCookie()[0]!.split(';')[0]!;
+    const all = await Promise.all(Array.from({ length: 105 }, () => from()));
+    expect(all.filter((r) => r.status === 429)).toHaveLength(6);
+    expect((await from(first)).status).toBe(200);
+  });
+  it('sends a security policy with every reply', async () => {
+    const h = (await fetch(`${base}/me/current`)).headers;
+    expect(h.get('content-security-policy')).toContain("default-src 'self'");
+    expect(h.get('permissions-policy')).toContain('microphone=(self)');
+  });
+});
+
 describe('control tower', () => {
   const runs = async (call: Call) => (await call<{ items: RunInfo[] }>('GET', '/runs')).body.items;
   it('records one run with nested steps and the calls each step made', async () => {

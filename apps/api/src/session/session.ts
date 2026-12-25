@@ -24,6 +24,9 @@ function readCookie(req: Request, name = COOKIE): string | undefined {
 type User = typeof users.$inferSelect;
 export const toMe = (u: User): Me => ({ id: u.id, displayName: u.displayName, createdAt: u.createdAt.toISOString(), sample: u.sample, email: u.email });
 
+/** High enough for a classroom behind one address. */
+const GUESTS_PER_HOUR = 100;
+
 /** Guest sessions: each browser gets its own private account. Only the token's hash is stored. */
 @Injectable()
 export class SessionService {
@@ -91,7 +94,19 @@ export class SessionService {
     return user;
   }
 
-  async start(res: Response): Promise<User> {
+  /** New guests by address. A guest costs a database row and gets a fresh AI limit, so they cannot be made without end. */
+  private readonly guests = new Map<string, { n: number; until: number }>();
+  private welcome(ip: string) {
+    const now = Date.now();
+    if (this.guests.size > 5000) for (const [k, v] of this.guests) if (v.until < now) this.guests.delete(k);
+    const old = this.guests.get(ip);
+    const g = old && old.until > now ? old : { n: 0, until: now + 3_600_000 };
+    this.guests.set(ip, g);
+    if (++g.n > GUESTS_PER_HOUR) throw new AppError(429, 'RATE_LIMITED', 'Many people started from this network in the last hour. Sign in, or try again later.');
+  }
+
+  async start(req: Request, res: Response): Promise<User> {
+    this.welcome(req.ip ?? '');
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + DAYS * 864e5);
     const user = await this.db.transaction(async (tx) => {
@@ -114,7 +129,7 @@ export class MeController {
 
   @Get()
   async me(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<Me> {
-    return toMe((await this.sessions.find(req)) ?? (await this.sessions.start(res)));
+    return toMe((await this.sessions.find(req)) ?? (await this.sessions.start(req, res)));
   }
 
   /** Unlike the plain read, this never creates a guest. */

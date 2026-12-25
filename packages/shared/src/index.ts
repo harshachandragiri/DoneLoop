@@ -39,7 +39,10 @@ export const SarvamStatus = z.object({
 });
 export type SarvamStatus = z.infer<typeof SarvamStatus>;
 
-const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-30');
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-30').refine((d) => {
+  const t = new Date(`${d}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().startsWith(d);
+}, 'That date does not exist');
 const DailyMinutes = z.number().int().min(60, 'At least 1 hour').max(480, 'At most 8 hours').multipleOf(30);
 const StudyDays = z.array(z.number().int().min(0).max(6)).min(1, 'Choose at least one day').max(7).refine((d) => new Set(d).size === d.length, 'Days must be different');
 

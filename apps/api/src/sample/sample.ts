@@ -239,7 +239,7 @@ export class SampleController {
   async close(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<Me> {
     const user = await this.sessions.require(req);
     if (!user.sample) throw new AppError(409, 'INVALID_STATE', 'You are already in your own work.');
-    const mine = (await this.sessions.home(req, res)) ?? (await this.sessions.start(res));
+    const mine = (await this.sessions.home(req, res)) ?? (await this.sessions.start(req, res));
     await this.sample.remove([user.id], mine.id);
     return toMe(mine);
   }

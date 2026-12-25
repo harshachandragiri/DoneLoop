@@ -12,7 +12,7 @@ import { SarvamError } from '../sarvam/client.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
 import { SessionService } from '../session/session.ts';
 import { answerFrom, type Source } from './answer.ts';
-import { countPages, MAX_BYTES, PAGES_PER_JOB, sniff, splitPdf } from './files.ts';
+import { countPages, MAX_BYTES, MAX_PAGES, PAGES_PER_JOB, sniff, splitPdf } from './files.ts';
 import { chunk, toPlain, type Page } from './text.ts';
 
 const INFO = { id: documents.id, name: documents.name, sizeBytes: documents.sizeBytes, pageCount: documents.pageCount, status: documents.status, error: documents.error, warning: documents.warning, folder: documents.folder, preview: documents.preview, createdAt: documents.createdAt };
@@ -144,6 +144,7 @@ export class DocumentService {
   }
 
   async page(userId: string, id: string, page: number): Promise<DocumentPage> {
+    if (page < 1 || page > MAX_PAGES) throw new AppError(404, 'NOT_FOUND', 'That page is not available.');
     const [row] = await this.db
       .select({ name: documents.name, pageCount: documents.pageCount, blocks: documentPages.blocks })
       .from(documentPages)
