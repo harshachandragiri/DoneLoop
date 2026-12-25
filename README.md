@@ -17,9 +17,9 @@ Built for the **Sarvam Year-End Hackathon**, track **Learn a New Skill**.
 ## What it does
 
 1. **Say your goal** by voice or typing: "SQL in 4 weeks, 2 hours on weekdays". You get a day-by-day plan, or an honest "this does not fit" with choices.
-2. **Upload your notes.** Every answer shows the exact quote and page, or says your documents do not cover it.
-3. **Prove a topic.** Answer up to five questions and say how sure you are. Then teach the topic to an AI student, who asks one question back.
-4. **See your real gaps.** "Certain, but wrong" comes first, because nobody looks up what they are sure of.
+2. **Upload your notes, or speak them.** Every answer shows the exact quote and page, or says your documents do not cover it.
+3. **Prove a topic.** Answer up to five questions and say how sure you are. Then teach the topic to an AI student, who gets something wrong on purpose for you to correct, and asks what you would do in a real situation.
+4. **See your real gaps.** "Certain, but wrong" comes first, because nobody looks up what they are sure of. A concept map shows what is strong, what is weak, and which earlier idea to begin with.
 5. **The plan changes** when you accept it: more practice for weak topics, less time for topics you proved early.
 6. **Break the AI on purpose** in the Control Tower and watch it recover. Every run is drawn step by step, with time and cost.
 
@@ -30,8 +30,9 @@ Speak in Hindi, Telugu, Hinglish or another mix. Ideas count, never grammar, acc
 | Sarvam product | What it does here | Code |
 |---|---|---|
 | **Sarvam 105B** | Plans, questions, reviews, the AI student, and an assistant that looks things up in steps | [client.ts](apps/api/src/sarvam/client.ts), [agent.ts](apps/api/src/assistant/agent.ts), [examiner.ts](apps/api/src/checks/examiner.ts) |
-| **Sarvam Prism** | Second opinion on each spoken explanation: how likely it is that you really explained each idea. It can lower a mark, never raise one | [examiner.ts](apps/api/src/checks/examiner.ts) |
+| **Sarvam Prism** | Second opinion on each explanation: how likely it is that you really explained each idea. It can lower that mark, never raise it. When you correct the AI student, it also decides whether you gave the right idea or only said "no" | [examiner.ts](apps/api/src/checks/examiner.ts) |
 | **Saaras** | Hears explanations and commands, including mixed languages | [speech.ts](apps/api/src/speech/speech.ts) |
+| **Dictate** | "Speak a note": say what you learned, and it becomes clean text, without fillers and with your spoken corrections applied. Saved as a document you can ask about and be tested on | [client.ts](apps/api/src/sarvam/client.ts), [speech.ts](apps/api/src/speech/speech.ts) |
 | **Bulbul** | Voice of the AI student, voice mode and "Read aloud" | [speech.ts](apps/api/src/speech/speech.ts) |
 | **Mayura** | "Read in" your language, for cited answers and quiz questions. Technical terms stay in English | [translate.ts](apps/api/src/language/translate.ts) |
 | **Token Factory** | Gemma embeddings (`embeddinggemma-2`) find the right passage in your documents by meaning | [client.ts](apps/api/src/sarvam/client.ts), [documents.ts](apps/api/src/documents/documents.ts) |
@@ -43,6 +44,8 @@ Speak in Hindi, Telugu, Hinglish or another mix. Ideas count, never grammar, acc
 
 - A question is used only if a second pass, without the answer key, solves it the same way.
 - An idea counts only if your own words, quoted exactly, show it.
+- Agreeing with the AI student's mistake earns nothing. Full marks need the right idea, not only a "no".
+- You can ask a person to review the AI's marks through a private link. Their decision is final.
 - The answer key stays on the server until the check is finished.
 - The AI only suggests. Nothing in your plan changes until you accept the preview.
 - Progress figures come from your records through code. The model does not add them up.
