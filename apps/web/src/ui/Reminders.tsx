@@ -42,7 +42,7 @@ function ChannelRow({ channel, data, locked, onSaved }: { channel: Channel; data
         <h3 className="font-semibold">{NAME[channel]}</h3>
         {!c.connected ? <Pill tone="warn">Not connected on this server</Pill> : c.verified && <Pill tone={c.on ? 'ok' : 'accent'}>{c.on ? 'On' : 'Off'}</Pill>}
       </div>
-      {!c.connected && !c.verified && <p className="mt-1 text-[15px] text-mute">{channel === 'email' ? <>Add <code>SMTP_URL</code> and <code>MAIL_FROM</code> to the server's <code>.env</code> file, then restart.</> : <>Add the three <code>TWILIO_</code> values to the server's <code>.env</code> file, then restart.</>}</p>}
+      {!c.connected && !c.verified && <p className="mt-1 text-[15px] text-mute">{`Reminders by ${channel === 'email' ? 'email' : 'WhatsApp'} are not available here yet. You can add your sessions to your own calendar with the calendar file on the Progress page.`}</p>}
       {c.verified && !changing ? (
         <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1">
           <span className="min-w-0 flex-1 break-all">{c.address}</span>

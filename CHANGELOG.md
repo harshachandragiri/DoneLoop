@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Settings says in plain words when email or WhatsApp reminders are not available.
 - The AI student says something wrong on purpose, and the learner has to notice and correct it. A real situation follows, with an optional drawing board.
 - Every fail offers a next step that opens.
 - A person chosen by the learner can review the AI's marks through a private link. Their decision is final.
