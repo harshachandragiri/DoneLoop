@@ -29,6 +29,7 @@ export function studies(goal: Goal): Study[] {
   return [...out.values()];
 }
 export const step = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+export const daysApart = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 export const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 export const monday = (day: string) => step(day, -((weekday(day) + 6) % 7));
 
@@ -66,7 +67,7 @@ export function progress(goal: Goal) {
   const before = total.find((d) => d.day === step(today, -1));
   // Days off do not break a streak. Today counts once something is done.
   let streak = 0;
-  for (const d of days.filter((x) => x.day <= today && (x.planned || x.done)).reverse()) {
+  for (const d of days.filter((x) => x.day <= today && (x.planned || x.done || goal.missedDays.includes(x.day))).reverse()) {
     if (d.done) streak++;
     else if (d.day !== today) break;
   }
@@ -78,7 +79,7 @@ export function progress(goal: Goal) {
     topics: goal.topics.map((t, i) => {
       const mine = sessions.filter((s) => s.topicId === t.id && s.kind === 'learn');
       const sum = (l: Session[]) => l.reduce((n, s) => n + s.minutes, 0);
-      return { id: t.id, number: i + 1, title: t.title, objective: t.objective, planned: sum(mine), done: sum(mine.filter((s) => s.done)), sessions: mine.length, finished: mine.filter((s) => s.done).length };
+      return { id: t.id, number: i + 1, title: t.title, objective: t.objective, planned: sum(mine), done: sum(mine.filter((s) => s.done)), sessions: mine.length, finished: mine.filter((s) => s.done).length, best: t.best, passed: t.passed };
     }),
   };
 }

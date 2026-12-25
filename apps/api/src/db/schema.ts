@@ -1,3 +1,4 @@
+import type { CheckReview, Citation, Gap, Turn } from '@doneloop/shared';
 import { sql } from 'drizzle-orm';
 import { boolean, customType, date, foreignKey, index, doublePrecision, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid, vector } from 'drizzle-orm/pg-core';
 
@@ -7,6 +8,8 @@ const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull(
 export const users = pgTable('users', {
   id: id(),
   displayName: text('display_name').notNull(),
+  /** A made-up learner. Never sent reminders. */
+  sample: boolean('sample').notNull().default(false),
   createdAt: createdAt(),
 });
 
@@ -87,6 +90,7 @@ export const goals = pgTable(
     studyDays: integer('study_days').array().notNull(),
     deadline: date('deadline').notNull(),
     timezone: text('timezone').notNull(),
+    passMark: integer('pass_mark').notNull().default(70),
     status: text('status').$type<'draft' | 'active' | 'archived'>().notNull().default('draft'),
     createdAt: createdAt(),
   },
@@ -212,4 +216,81 @@ export const answers = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('answers_user_created').on(t.userId, t.createdAt)],
+);
+
+export interface KeyedQuestion {
+  about: string;
+  question: string;
+  options: string[];
+  correct: number;
+  why: string;
+  citation: Citation | null;
+}
+/** One attempt at proving a topic: a quiz, then explaining it back. The answer key stays on the server until it is finished. */
+export const checks = pgTable(
+  'checks',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull(),
+    topicId: uuid('topic_id').notNull(),
+    status: text('status').$type<'quiz' | 'talk' | 'finished'>().notNull().default('quiz'),
+    /** Copied when the check starts, so changing the pass mark never rewrites a result. */
+    passMark: integer('pass_mark').notNull(),
+    questions: jsonb('questions').$type<KeyedQuestion[]>().notNull(),
+    points: jsonb('points').$type<string[]>().notNull(),
+    answers: jsonb('answers').$type<{ choice: number; sure: 1 | 2 | 3 }[]>(),
+    turns: jsonb('turns').$type<Turn[]>().notNull().default([]),
+    results: jsonb('results').$type<{ points: CheckReview['points']; feedback: string }>(),
+    gaps: jsonb('gaps').$type<Gap[]>().notNull().default([]),
+    quizScore: integer('quiz_score'),
+    talkScore: integer('talk_score'),
+    score: integer('score'),
+    passed: boolean('passed'),
+    finishedOn: date('finished_on'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('checks_user_topic').on(t.userId, t.topicId),
+    uniqueIndex('checks_one_open').on(t.topicId).where(sql`status <> 'finished'`),
+    foreignKey({ name: 'checks_topic_fk', columns: [t.userId, t.topicId], foreignColumns: [topics.userId, topics.id] }).onDelete('cascade'),
+  ],
+);
+
+export const reminders = pgTable('reminders', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  time: text('time').notNull(),
+  timezone: text('timezone').notNull(),
+  weekly: boolean('weekly').notNull().default(true),
+  /** Lets a link in a message stop reminders without signing in. */
+  stopToken: text('stop_token').notNull().unique(),
+});
+export const contacts = pgTable(
+  'contacts',
+  {
+    id: id(),
+    userId: owner(),
+    channel: text('channel').$type<'email' | 'whatsapp'>().notNull(),
+    address: text('address').notNull(),
+    verified: boolean('verified').notNull().default(false),
+    on: boolean('on').notNull().default(false),
+    codeHash: text('code_hash'),
+    codeSentAt: timestamp('code_sent_at', { withTimezone: true }),
+    codeTries: integer('code_tries').notNull().default(0),
+    codesSent: integer('codes_sent').notNull().default(0),
+  },
+  (t) => [unique('contacts_user_channel').on(t.userId, t.channel)],
+);
+/** One row per person, channel and day. The row is claimed before sending, so nothing is sent twice. */
+export const deliveries = pgTable(
+  'deliveries',
+  {
+    id: id(),
+    userId: owner(),
+    channel: text('channel').$type<'email' | 'whatsapp'>().notNull(),
+    day: date('day').notNull(),
+    status: text('status').$type<'sending' | 'sent' | 'failed'>().notNull().default('sending'),
+    error: text('error'),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('deliveries_once').on(t.userId, t.channel, t.day)],
 );

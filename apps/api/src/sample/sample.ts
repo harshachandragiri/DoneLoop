@@ -1,0 +1,199 @@
+import { createHash } from 'node:crypto';
+import { Controller, Delete, HttpCode, Inject, Injectable, Post, Req, Res } from '@nestjs/common';
+import { SaveReminders, type Me } from '@doneloop/shared';
+import { and, eq, inArray, lt } from 'drizzle-orm';
+import type { Request, Response } from 'express';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { z } from 'zod';
+import { DB, type Db } from '../db/db.ts';
+import { answers, checks, chunks, contacts, deliveries, documentPages, documents, goals, modelCalls, reminders, schedules, studySessions, topics, users, type KeyedQuestion } from '../db/schema.ts';
+import { chunk } from '../documents/text.ts';
+import { AppError, parse } from '../errors.ts';
+import { gaps, quizScore, talkScore, total } from '../checks/score.ts';
+import { isTimezone, todayIn } from '../goals/goals.ts';
+import { addDays, plan, remaining, type PlannedSession } from '../goals/scheduler.ts';
+import { RunService } from '../runs/runs.ts';
+import { EMBEDDING_DIMENSIONS } from '../sarvam/client.ts';
+import { SarvamService } from '../sarvam/sarvam.ts';
+import { SessionService, toMe } from '../session/session.ts';
+import { ANSWERS, CHECKS, DOCUMENTS, GOAL, TOPICS } from './content.ts';
+
+const DAYS = 25;
+const CHANGED = 9;
+/** Days after the start when nothing was studied. The last one is recent, so there is missed work to see. */
+const SKIPPED = [4, 5, 13, 18, DAYS - 2];
+const CAUGHT_UP: Record<number, number> = { 13: 14, 18: 20 };
+const PASS_MARK = 70;
+const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
+type Done = PlannedSession & { doneOn: string | null };
+
+/** Plays the weeks forward with the real planner, so the history obeys the same rules as a real learner's. */
+export function history(today: string) {
+  const start = addDays(today, -DAYS);
+  // Today is always a study day, so there is something to do.
+  const rest = (weekday(today) + 3) % 7;
+  const studyDays = [0, 1, 2, 3, 4, 5, 6].filter((d) => d !== rest);
+  const list = TOPICS.map(([, , minutes, requires]) => ({ minutes, requires: [...requires], passed: false }));
+  const fresh = (p: PlannedSession[]): Done[] => p.map((s) => ({ ...s, doneOn: null }));
+  const first = fresh(plan({ topics: list, dailyMinutes: 60, studyDays, start }));
+  let now = first;
+  for (let i = 0; i < DAYS; i++) {
+    const day = addDays(start, i);
+    if (i === CHANGED) {
+      const { input } = remaining({ topics: list, sessions: now, done: now.map((s) => Boolean(s.doneOn)), today: day, dailyMinutes: 90, studyDays });
+      now = [...now.filter((s) => s.doneOn), ...fresh(plan(input))].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+    }
+    if (!SKIPPED.includes(i)) for (const s of now) if (s.day === day) s.doneOn = day;
+    for (const [missed, later] of Object.entries(CAUGHT_UP)) if (later === i) for (const s of now) if (s.day === addDays(start, Number(missed)) && !s.doneOn) s.doneOn = day;
+  }
+  const finished = TOPICS.map((_, t) => {
+    const mine = now.filter((s) => s.topic === t && s.kind === 'learn');
+    return mine.every((s) => s.doneOn) ? mine.reduce((max, s) => (s.doneOn! > max ? s.doneOn! : max), '') : null;
+  });
+  return { start, studyDays, first, now, finished };
+}
+
+/** Turns one written attempt into a stored check, scored by the real code. */
+export function attempt(a: (typeof CHECKS)[number], cite: (document: number, page: number, quote: string) => KeyedQuestion['citation']) {
+  const questions = a.questions.map((q, i): KeyedQuestion => {
+    // The right answer sits in a different place each time.
+    const turn = (i * 3 + a.topic + 1) % 4;
+    return { about: q.about, question: q.question, why: q.why, options: q.options.map((_, k) => q.options[(k - turn + 4) % 4]!), correct: turn, citation: q.from ? cite(...q.from) : null };
+  });
+  const given = a.questions.map((q, i) => ({ choice: (q.choice + questions[i]!.correct) % 4, sure: q.sure }));
+  const points = a.points.map(([point, covered, quote]) => ({ point, covered, quote }));
+  const quiz = quizScore(questions, given);
+  const talk = talkScore(points);
+  const score = total(quiz, talk);
+  return {
+    questions, answers: given, points: points.map((p) => p.point), results: { points, feedback: a.feedback }, quizScore: quiz, talkScore: talk, score, passed: score >= PASS_MARK, gaps: gaps(questions, given, points),
+    turns: [{ from: 'you' as const, text: a.explain, spoken: a.spoken }, { from: 'student' as const, text: a.asked, spoken: false }, { from: 'you' as const, text: a.reply, spoken: a.spoken }],
+  };
+}
+
+async function pdf(paper: (typeof DOCUMENTS)[number]): Promise<Buffer> {
+  const doc = await PDFDocument.create();
+  const [plain, bold] = [await doc.embedFont(StandardFonts.Helvetica), await doc.embedFont(StandardFonts.HelveticaBold)];
+  for (const { title, text } of paper.pages) {
+    const page = doc.addPage([595, 842]);
+    page.drawText(title, { x: 56, y: 770, size: 20, font: bold });
+    let y = 730;
+    for (const t of text) {
+      page.drawText(t, { x: 56, y, size: 12, lineHeight: 18, maxWidth: 480, font: plain });
+      y -= 18 * (Math.ceil(plain.widthOfTextAtSize(t, 12) / 440) + 1);
+    }
+  }
+  return Buffer.from(await doc.save());
+}
+
+const PIECES = DOCUMENTS.map((d) => chunk(d.pages.map((p, i) => ({ page: i + 1, blocks: [{ kind: 'section-title', text: p.title }, ...p.text.map((text) => ({ kind: 'paragraph', text }))] }))));
+
+@Injectable()
+export class SampleService {
+  /** The same text always has the same embeddings, so they are bought once. */
+  private vectors: number[][] | null = null;
+
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(RunService) private readonly runs: RunService,
+    @Inject(SarvamService) private readonly sarvam: SarvamService,
+  ) {}
+
+  private async embeddings(userId: string): Promise<number[][]> {
+    const texts = PIECES.flat().map((c) => `${c.section}\n${c.content}`);
+    if (!this.vectors) {
+      try {
+        await this.runs.guard(userId);
+        this.vectors = await this.sarvam.client.embed('passage', texts, { onCall: this.sarvam.recorder(userId), timeoutMs: 8000 });
+      } catch {
+        // Word search still finds these documents without real embeddings.
+        return texts.map(() => Array<number>(EMBEDDING_DIMENSIONS).fill(1));
+      }
+    }
+    return this.vectors;
+  }
+
+  async create(visitor: string, timezone: string): Promise<string> {
+    const today = todayIn(timezone);
+    const ago = (n: number, hour = 14) => new Date(Math.min(Date.now(), Date.parse(`${addDays(today, -n)}T${String(hour).padStart(2, '0')}:00:00Z`)));
+    const at = (day: string) => new Date(Math.min(Date.now(), Date.parse(`${day}T15:00:00Z`)));
+    const h = history(today);
+    const [vectors, files] = await Promise.all([this.embeddings(visitor), Promise.all(DOCUMENTS.map(pdf))]);
+    return this.db.transaction(async (tx) => {
+      const [u] = await tx.insert(users).values({ displayName: 'Asha', sample: true, createdAt: ago(DAYS, 4) }).returning({ id: users.id });
+      const userId = u!.id;
+      const [g] = await tx.insert(goals).values({ userId, ...GOAL, dailyMinutes: 90, studyDays: h.studyDays, deadline: addDays(today, 30), timezone, passMark: PASS_MARK, status: 'active', createdAt: ago(DAYS, 4) }).returning({ id: goals.id });
+      const goalId = g!.id;
+      const saved = await tx.insert(topics).values(TOPICS.map(([title, objective, minutes, requires], position) => ({ userId, goalId, position, title, objective, minutes, requires: [...requires] }))).returning({ id: topics.id, position: topics.position });
+      const topic = (n: number) => saved.find((t) => t.position === n)!.id;
+      const versions = [
+        { version: 1, status: 'superseded' as const, reason: 'First plan, approved by you', createdAt: ago(DAYS, 5), sessions: h.first },
+        { version: 2, status: 'active' as const, reason: 'Daily time from 1 h to 1.5 h', createdAt: ago(DAYS - CHANGED, 7), sessions: h.now },
+      ];
+      for (const { sessions, ...v } of versions) {
+        const [s] = await tx.insert(schedules).values({ userId, goalId, ...v }).returning({ id: schedules.id });
+        await tx.insert(studySessions).values(sessions.map((x, ordinal) => ({ userId, scheduleId: s!.id, topicId: topic(x.topic), ordinal, kind: x.kind, day: x.day, minutes: x.minutes, done: Boolean(x.doneOn), doneOn: x.doneOn })));
+      }
+      const documentIds: string[] = [];
+      let next = 0;
+      for (const [i, d] of DOCUMENTS.entries()) {
+        const [row] = await tx.insert(documents).values({ userId, name: d.name, folder: d.folder, mimeType: 'application/pdf', language: 'en-IN', sizeBytes: files[i]!.length, sha256: createHash('sha256').update(d.name).digest('hex'), content: files[i]!, pageCount: d.pages.length, status: 'ready', preview: PIECES[i]![0]!.content.slice(0, 260), createdAt: ago(d.daysAgo) }).returning({ id: documents.id });
+        documentIds.push(row!.id);
+        await tx.insert(documentPages).values(d.pages.map((p, k) => ({ userId, documentId: row!.id, page: k + 1, blocks: [{ kind: 'section-title', text: p.title }, ...p.text.map((text) => ({ kind: 'paragraph', text }))] })));
+        await tx.insert(chunks).values(PIECES[i]!.map((c) => ({ userId, documentId: row!.id, ...c, embedding: vectors[next++]! })));
+      }
+      const cite = (document: number, page: number, quote: string) => ({ documentId: documentIds[document]!, documentName: DOCUMENTS[document]!.name, page, quote });
+      await tx.insert(answers).values(ANSWERS.map((a) => ({ userId, question: a.question, grounding: a.parts.length ? ('grounded' as const) : ('not_found' as const), parts: a.parts.map(([text, d, p, q]) => ({ text, citation: cite(d, p, q) })), createdAt: ago(a.daysAgo) })));
+      const proven = CHECKS.flatMap((c) => {
+        const studied = h.finished[c.topic];
+        const day = studied ? addDays(studied, c.daysAfter) : null;
+        return day && day <= today ? [{ userId, topicId: topic(c.topic), status: 'finished' as const, passMark: PASS_MARK, ...attempt(c, cite), finishedOn: day, createdAt: at(day) }] : [];
+      });
+      if (proven.length) await tx.insert(checks).values(proven);
+      await tx.insert(reminders).values({ userId, time: '19:00', timezone, weekly: true, stopToken: `sample-${userId}` });
+      await tx.insert(contacts).values({ userId, channel: 'email', address: 'asha@example.com', verified: true, on: true });
+      await tx.insert(deliveries).values([1, 2, 3, 4, 5].map((n) => ({ userId, channel: 'email' as const, day: addDays(today, -n), status: n === 4 ? ('failed' as const) : ('sent' as const), error: n === 4 ? 'The mail server did not accept the message.' : null, createdAt: ago(n, 13) })));
+      return userId;
+    });
+  }
+
+  /** AI spending stays on the books when a sample is thrown away. */
+  async remove(ids: string[], owner: string | null) {
+    if (!ids.length) return;
+    await this.db.transaction(async (tx) => {
+      await tx.update(modelCalls).set({ userId: owner }).where(inArray(modelCalls.userId, ids));
+      await tx.delete(users).where(and(inArray(users.id, ids), eq(users.sample, true)));
+    });
+  }
+  async tidy() {
+    const old = await this.db.select({ id: users.id }).from(users).innerJoin(goals, eq(goals.userId, users.id)).where(and(eq(users.sample, true), lt(users.createdAt, new Date(Date.now() - (DAYS + 2) * 864e5))));
+    await this.remove(old.map((u) => u.id), null);
+  }
+}
+
+@Controller('api/v1/sample')
+export class SampleController {
+  constructor(
+    @Inject(SampleService) private readonly sample: SampleService,
+    @Inject(SessionService) private readonly sessions: SessionService,
+  ) {}
+  @Post()
+  @HttpCode(200)
+  async open(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const user = await this.sessions.require(req);
+    if (user.sample) throw new AppError(409, 'INVALID_STATE', 'You are already looking at the sample learner.');
+    const { timezone } = parse(z.object({ timezone: SaveReminders.shape.timezone }), req.body);
+    if (!isTimezone(timezone)) throw new AppError(400, 'VALIDATION_FAILED', 'timezone: unknown time zone');
+    await this.sample.tidy();
+    await this.sessions.visit(req, res, await this.sample.create(user.id, timezone));
+    return {};
+  }
+  @Delete()
+  async close(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<Me> {
+    const user = await this.sessions.require(req);
+    if (!user.sample) throw new AppError(409, 'INVALID_STATE', 'You are already in your own work.');
+    const mine = (await this.sessions.home(req, res)) ?? (await this.sessions.start(res));
+    await this.sample.remove([user.id], mine.id);
+    return toMe(mine);
+  }
+}

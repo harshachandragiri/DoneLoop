@@ -7,6 +7,8 @@ import './index.css';
 import { Overview } from './pages/Overview.tsx';
 import { Documents } from './pages/Documents.tsx';
 import { GoalPage } from './pages/Goal.tsx';
+import { CheckPage } from './pages/Check.tsx';
+import { Stop } from './pages/Stop.tsx';
 import { NotFound, Planned } from './pages/Planned.tsx';
 import { Progress } from './pages/Progress.tsx';
 import { Schedule } from './pages/Schedule.tsx';
@@ -27,8 +29,8 @@ function App() {
         <Route path="progress" element={<Progress />} />
         <Route path="documents" element={<Documents />} />
         <Route path="goal" element={<GoalPage />} />
-        <Route path="teach-back" element={<Planned title="Teach back" will="Explain a topic aloud to an AI student, in Hindi, English or a mix." />} />
-        <Route path="quiz" element={<Planned title="Quiz" will="Say how sure you are, then see how that compares with your answer." />} />
+        <Route path="check" element={<CheckPage />} />
+        <Route path="stop" element={<Stop />} />
         <Route path="control-tower" element={<Planned title="Control Tower" will="Every AI run, step by step, including retries and failures." />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<NotFound />} />

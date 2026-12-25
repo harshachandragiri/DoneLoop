@@ -18,6 +18,15 @@ const Env = z.object({
   SARVAM_EMBEDDING_MODEL: z.preprocess(blank, z.string().default('embeddinggemma-2')),
   SARVAM_STT_MODEL: z.preprocess(blank, z.string().default('saaras:v4')),
   SARVAM_TTS_MODEL: z.preprocess(blank, z.string().default('bulbul:v4-flash')),
+  SARVAM_TTS_SPEAKER: z.preprocess(blank, z.string().optional()),
+  /** Reminders. A channel stays off until its values are set. */
+  SMTP_URL: z.preprocess(blank, z.string().optional()),
+  MAIL_FROM: z.preprocess(blank, z.string().optional()),
+  TWILIO_ACCOUNT_SID: z.preprocess(blank, z.string().optional()),
+  TWILIO_AUTH_TOKEN: z.preprocess(blank, z.string().optional()),
+  TWILIO_WHATSAPP_FROM: z.preprocess(blank, z.string().optional()),
+  /** An approved template with {{1}}. Needed to write first, more than 24 hours after the learner's last message. */
+  TWILIO_CONTENT_SID: z.preprocess(blank, z.string().optional()),
 });
 export type Config = z.infer<typeof Env>;
 export const CONFIG = Symbol('CONFIG');

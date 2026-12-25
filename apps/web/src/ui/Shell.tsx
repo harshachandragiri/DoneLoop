@@ -4,6 +4,7 @@ import { Edge } from './Edge.tsx';
 import { useAssist } from '../assist.tsx';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { Icon, type IconName } from './kit.tsx';
+import { SampleBanner } from './Sample.tsx';
 import { Terrain } from './Terrain.tsx';
 
 interface Item {
@@ -15,10 +16,9 @@ interface Item {
 export const NAV: Item[] = [
   { to: '/', label: 'Overview', short: 'Home', icon: 'home' },
   { to: '/schedule', label: 'My Schedule', short: 'Plan', icon: 'calendar' },
+  { to: '/check', label: 'Prove it', short: 'Prove', icon: 'check' },
   { to: '/progress', label: 'Progress', short: 'Progress', icon: 'chart' },
   { to: '/documents', label: 'Documents', short: 'Docs', icon: 'doc' },
-  { to: '/teach-back', label: 'Teach back', short: 'Teach', icon: 'mic' },
-  { to: '/quiz', label: 'Quiz', short: 'Quiz', icon: 'check' },
   { to: '/control-tower', label: 'Control Tower', short: 'Tower', icon: 'tower' },
   { to: '/settings', label: 'Settings', short: 'Settings', icon: 'sliders' },
 ];
@@ -90,7 +90,7 @@ export function Shell() {
     menu.current?.close();
     if (!matchMedia(WIDE).matches) setChat(false);
     window.scrollTo(0, 0);
-    document.title = `${NAV.find((n) => n.to === pathname)?.label ?? (pathname === '/goal' ? 'Your goal' : 'Page not found')} | DoneLoop`;
+    document.title = `${NAV.find((n) => n.to === pathname)?.label ?? (pathname === '/goal' ? 'Your goal' : pathname === '/stop' ? 'Stop reminders' : 'Page not found')} | DoneLoop`;
   }, [pathname, setChat]);
 
   return (
@@ -119,6 +119,7 @@ export function Shell() {
           <ThemeButton />
         </div>
         <main id="main" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1500px] flex-1 flex-col gap-5 outline-none lg:py-7 lg:pr-13 lg:pl-8">
+          <SampleBanner />
           <Outlet />
         </main>
         {chatOpen && wide && <aside aria-label="Chat" className="sticky top-0 h-dvh w-[400px] shrink-0 border-l border-line bg-solid p-4 print:hidden"><Assistant autoFocus /></aside>}

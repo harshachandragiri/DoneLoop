@@ -1,4 +1,4 @@
-import { AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
+import { Check, CheckList, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
 import { z, type ZodType } from 'zod';
 
 export class ApiError extends Error {
@@ -17,8 +17,9 @@ async function call<T>(schema: ZodType<T>, method: string, path: string, body?: 
   try {
     res = await fetch(`/api/v1${path}`, {
       method,
-      headers: body === undefined || body instanceof FormData ? {} : { 'content-type': 'application/json' },
-      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
+      // A recording carries its own type.
+      headers: body === undefined || body instanceof FormData || body instanceof Blob ? {} : { 'content-type': 'application/json' },
+      body: body === undefined || body instanceof FormData || body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError('Cannot reach DoneLoop. Check your connection and try again.', 'OFFLINE', true);
@@ -40,6 +41,23 @@ export const api = {
   saveTopics: (id: string, topics: TopicInput[]) => call(Goal, 'PUT', `/goals/${id}/topics`, { topics }),
   approveGoal: (id: string) => call(Goal, 'POST', `/goals/${id}/approve`),
   setDone: (id: string, done: boolean) => call(Goal, 'PATCH', `/sessions/${id}`, { done }),
+  setPassMark: (id: string, passMark: number) => call(Goal, 'PATCH', `/goals/${id}/pass-mark`, { passMark }),
+  previewReplan: (id: string, body: Replan) => call(ReplanPreview, 'POST', `/goals/${id}/replan/preview`, body),
+  replan: (id: string, body: Replan) => call(Goal, 'POST', `/goals/${id}/replan`, body),
+  checks: async () => (await call(CheckList, 'GET', '/checks')).items,
+  startCheck: (topicId: string) => call(Check, 'POST', '/checks', { topicId }),
+  answerQuiz: (id: string, body: QuizAnswers) => call(Check, 'POST', `/checks/${id}/quiz`, body),
+  talk: (id: string, body: Talk) => call(Check, 'POST', `/checks/${id}/talk`, body),
+  explain: (body: Explain) => call(Lesson, 'POST', '/checks/explain', body),
+  listen: (wav: Blob) => call(Transcript, 'POST', '/speech/listen', wav),
+  say: (body: Say) => call(Spoken, 'POST', '/speech/say', body),
+  reminders: () => call(Reminders, 'GET', '/reminders'),
+  saveReminders: (body: SaveReminders) => call(Reminders, 'PUT', '/reminders', body),
+  sendCode: (body: SendCode) => call(Reminders, 'POST', '/reminders/code', body),
+  confirmCode: (body: Confirm) => call(Reminders, 'POST', '/reminders/confirm', body),
+  stopReminders: (token: string) => call(Empty, 'POST', '/reminders/stop', { token }),
+  openSample: (tz: string) => call(Empty, 'POST', '/sample', { timezone: tz }),
+  closeSample: () => call(Me, 'DELETE', '/sample'),
   documents: async () => (await call(DocumentList, 'GET', '/documents')).items,
   upload: (file: File, language: string) => {
     const form = new FormData();

@@ -10,11 +10,12 @@
 | Sarvam embeddings | Retrieval | 2026-12-25 | Yes, 2026-12-25 | 5 | Completed |
 | Sarvam Document AI Parse | Extraction | 2026-12-25 | Yes, 2026-12-25, PDFs of 2 and 3 pages | 5 | In Progress |
 | Sarvam speech to text | Voice questions, interviews | 2026-12-25 | No | 6, 8 | Not Started |
-| Sarvam text to speech | Interviews | 2026-12-25 | No | 8 | Not Started |
+| Sarvam text to speech | AI student, read aloud | 2026-12-25 | Yes, 2026-12-25 | 8 | Built with the REST call |
 | Langfuse | LLM traces | Partly: hosting and plan only | No | 2 | Not Started |
 | OpenTelemetry | Application traces | No | No | 2 | Not Started |
 | S3 storage, SeaweedFS | Files | Partly: signed URLs, licence | No | 5 | Not Started |
-| SMTP | Email | Provider not chosen | No | 2, 11 | Not Started |
+| SMTP | Email reminders | Standard protocol | Local stand-in only | 2, 11 | Built, needs credentials |
+| Twilio WhatsApp | Reminders | 2026-12-25. The sandbox needs each person to join again every three days, and free text works only within 24 hours of their last message | Local stand-in only | 11 | Built, needs credentials and an approved template |
 
 ## Release gates
 

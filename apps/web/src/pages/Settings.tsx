@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api.ts';
+import { Reminders } from '../ui/Reminders.tsx';
+import { OpenSample } from '../ui/Sample.tsx';
 import { Button, ErrorNote, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
 
 function Name() {
@@ -77,13 +79,29 @@ function Sarvam() {
   );
 }
 
+function Look() {
+  return (
+    <Panel aria-labelledby="sample">
+      <h2 id="sample" className="text-xl font-semibold">Sample learner</h2>
+      <p className="mt-1 mb-4 text-mute">Opens a made-up learner with weeks of study, checks, documents and reminders. Your own work stays as it is, and you can come back at any time.</p>
+      <OpenSample />
+    </Panel>
+  );
+}
+
 export function Settings() {
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me });
+  const sample = me.data?.sample ?? false;
   return (
     <>
       <PageHeader title="Settings" />
       <div className="grid items-start gap-5 xl:grid-cols-2">
-        <Name />
-        <Sarvam />
+        <Reminders sample={sample} />
+        <div className="flex min-w-0 flex-col gap-5">
+          <Name />
+          {!sample && <Look />}
+          <Sarvam />
+        </div>
       </div>
     </>
   );

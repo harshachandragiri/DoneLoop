@@ -2,17 +2,18 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
-import { answersMd, calendar, everything, logCsv, save } from '../download.ts';
+import { answersMd, calendar, checksMd, everything, logCsv, save } from '../download.ts';
 import { duration, plural, shortDay, WEEKDAYS } from '../format.ts';
 import { monday, progress, step, weekday } from '../study.ts';
 import { Bars, Legend, Path, Table } from '../ui/Charts.tsx';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Skeleton } from '../ui/kit.tsx';
-import { Num } from '../ui/SessionRow.tsx';
+import { CheckLog, Confidence, Understanding } from '../ui/Understanding.tsx';
 
 export function Progress() {
   const q = useQuery({ queryKey: ['goal'], queryFn: api.goal });
   const docs = useQuery({ queryKey: ['documents'], queryFn: api.documents });
   const answers = useQuery({ queryKey: ['answers'], queryFn: api.answers });
+  const checks = useQuery({ queryKey: ['checks'], queryFn: api.checks });
   const [week, setWeek] = useState<string | null>(null);
   if (q.isPending) return <Skeleton className="h-96" />;
   if (q.error) return <ErrorNote error={q.error} onRetry={() => void q.refetch()} />;
@@ -37,15 +38,16 @@ export function Progress() {
     ['This week', duration(p.week.done), `of ${duration(p.week.planned)} planned`],
     ['Against the plan', p.lead ? duration(Math.abs(p.lead)) : 'On time', p.lead > 0 ? 'ahead' : p.lead < 0 ? 'behind' : 'nothing is late'],
     ['Study days in a row', String(p.streak), 'days off do not break it'],
-    ['Topics studied', `${finished} of ${p.topics.length}`, 'understanding not assessed yet'],
+    ['Topics proven', `${p.topics.filter((t) => t.passed).length} of ${p.topics.length}`, `${finished} studied`],
   ];
-  const ready = docs.data && answers.data;
+  const ready = docs.data && answers.data && checks.data;
   const files: [string, string, boolean, () => void][] = [
     ['Progress report', 'This page as a PDF. Choose "Save as PDF" in the print window.', true, () => print()],
     ['Study log', 'Every session, planned and done, as a CSV for Excel or Sheets.', true, () => save('doneloop-study-log.csv', 'text/csv', logCsv(goal))],
     ['Calendar', 'Your schedule for Google, Apple or Outlook calendar.', true, () => save('doneloop-schedule.ics', 'text/calendar', calendar(goal))],
+    ['Check results', 'Every finished check: your answers, the right ones, what you explained and what to prepare.', Boolean(checks.data?.some((c) => c.review)), () => save('doneloop-checks.md', 'text/markdown', checksMd(goal, checks.data ?? []))],
     ['Questions and answers', 'Your latest 30, with quotes and page numbers.', Boolean(answers.data?.length), () => save('doneloop-answers.md', 'text/markdown', answersMd(answers.data ?? []))],
-    ['All my data', 'Goal, sessions, document details and answers as one JSON file.', Boolean(ready), () => save('doneloop-data.json', 'application/json', everything(goal, docs.data ?? [], answers.data ?? []))],
+    ['All my data', 'Goal, sessions, checks, document details and answers as one JSON file.', Boolean(ready), () => save('doneloop-data.json', 'application/json', everything(goal, docs.data ?? [], answers.data ?? [], checks.data ?? []))],
   ];
   return (
     <>
@@ -88,19 +90,11 @@ export function Progress() {
           <Table points={p.weeks} label={shortDay} />
         </Panel>
       </div>
-      <Panel aria-labelledby="by-topic">
-        <h2 id="by-topic" className="text-xl font-semibold">By topic</h2>
-        <ol className="mt-2">
-          {p.topics.map((t) => (
-            <li key={t.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-t border-line py-3 first:border-0 md:grid-cols-[auto_minmax(0,1.2fr)_minmax(0,1fr)_120px]">
-              <Num n={t.number} />
-              <span className="font-semibold">{t.title}</span>
-              <span aria-hidden="true" className="col-span-3 row-start-2 h-3 overflow-hidden rounded-[4px] bg-(--planned) md:col-span-1 md:row-start-auto"><span className="block h-full rounded-r-[4px] bg-(--done)" style={{ width: `${t.planned ? (100 * t.done) / t.planned : 0}%` }} /></span>
-              <span className="text-right text-sm text-mute tabular-nums">{`${duration(t.done)} of ${duration(t.planned)}`}</span>
-            </li>
-          ))}
-        </ol>
-      </Panel>
+      <Understanding goal={goal} topics={p.topics} />
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <CheckLog goal={goal} checks={checks.data ?? []} />
+        <Confidence checks={checks.data ?? []} />
+      </div>
       <Panel id="downloads" aria-labelledby="dl" className="print:hidden">
         <h2 id="dl" className="text-xl font-semibold">Download</h2>
         <ul className="mt-2">

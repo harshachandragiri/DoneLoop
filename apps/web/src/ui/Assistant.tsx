@@ -6,8 +6,9 @@ import { useAssist, type Message } from '../assist.tsx';
 import { plural } from '../format.ts';
 import { AnswerBody } from './Answer.tsx';
 import { Button, Icon } from './kit.tsx';
+import { Mic } from './Voice.tsx';
 
-const WHERE: Record<string, [string, string]> = { goal: ['/', 'Go to the form'], plan: ['/goal', 'See the plan'], topics: ['/goal', 'See the topics'], sessions: ['/schedule', 'See the schedule'], approve: ['/schedule', 'See the schedule'], move: ['/documents', 'See the documents'] };
+const WHERE: Record<string, [string, string]> = { goal: ['/', 'Go to the form'], plan: ['/goal', 'See the plan'], topics: ['/goal', 'See the topics'], replan: ['/schedule', 'See the schedule'], sessions: ['/schedule', 'See the schedule'], approve: ['/schedule', 'See the schedule'], move: ['/documents', 'See the documents'] };
 
 function Preview({ m }: { m: Message }) {
   const { accept, dismiss, undo } = useAssist();
@@ -61,7 +62,9 @@ function useIdeas(): string[] {
   if (!goal) return ['I want to learn SQL in 6 weeks, 1 hour on weekdays', 'Become a data analyst by March, I know Excel'];
   if (goal.status === 'draft') return ['Make it 3 hours a day', 'Remove the last topic', 'Approve the plan'];
   const open = goal.sessions.some((s) => s.day === goal.today && !s.done);
-  return [...(open ? ["I finished today's first session"] : []), 'Show my schedule', 'Start a new goal: learn Python in 4 weeks'];
+  const missed = goal.sessions.some((s) => s.day < goal.today && !s.done);
+  const n = goal.topics.findIndex((t) => !t.passed && goal.sessions.some((s) => s.topicId === t.id && s.done)) + 1;
+  return [...(open ? ["I finished today's first session"] : []), ...(missed ? ['I missed some days, spread the work out'] : []), ...(n ? [`Quiz me on topic ${n}`] : []), 'What if I study 2 hours a day?', 'Start a new goal: learn Python in 4 weeks'];
 }
 
 export function Assistant({ autoFocus = false }: { autoFocus?: boolean }) {
@@ -124,10 +127,10 @@ export function Assistant({ autoFocus = false }: { autoFocus?: boolean }) {
           <button type="button" className="min-h-9 font-semibold text-accent" onClick={() => setSelected([])}>Use all</button>
         </p>
       )}
-      <form onSubmit={submit} className="prompt mt-2 flex items-end gap-2 rounded-2xl border border-line p-1.5 pl-4 focus-within:border-accent">
+      <form onSubmit={submit} className="prompt relative mt-2 flex items-end gap-2 rounded-2xl border border-line p-1.5 pl-4 focus-within:border-accent">
         <textarea
           aria-label="Message the assistant" rows={1} maxLength={600} value={text} autoFocus={autoFocus}
-          placeholder="Type a request or a question"
+          placeholder="Type or speak"
           className="field-sizing-content max-h-36 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 outline-none"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -137,6 +140,7 @@ export function Assistant({ autoFocus = false }: { autoFocus?: boolean }) {
             }
           }}
         />
+        <Mic compact disabled={Boolean(busy)} onText={(t) => setText((old) => `${old.trim()} ${t}`.trim().slice(0, 600))} />
         <button type="submit" aria-label="Send" disabled={!text.trim() || Boolean(busy)} className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-on-accent disabled:opacity-50"><Icon name="send" /></button>
       </form>
     </div>

@@ -11,13 +11,13 @@ export function Vessels({ topics, selected, onSelect, proven = {} }: { topics: P
         return (
           <button
             key={t.id} type="button" title={t.title} aria-pressed={selected === t.id} onClick={() => onSelect(t.id)} className="vessel"
-            aria-label={`Topic ${t.number}, ${t.title}: ${t.finished} of ${t.sessions} study blocks done, ${p === undefined ? 'not assessed' : `${p}% proven`}`}
+            aria-label={`Topic ${t.number}, ${t.title}: ${t.finished} of ${t.sessions} study blocks done, ${p === undefined ? 'not assessed' : `best check ${p}%${t.passed ? ', proven' : ', not passed yet'}`}`}
           >
             <span className="tube">
               {p !== undefined && <span className="liquid" style={{ height: `${p}%` }} />}
               <span className="marbles">{Array.from({ length: marbles }, (_, k) => <span key={k} className="marble" />)}</span>
             </span>
-            <span className="vessel-n">{t.number}</span>
+            <span className={`vessel-n ${t.passed ? 'vessel-ok' : ''}`}>{t.passed ? `${t.number}\u2009✓` : t.number}</span>
           </button>
         );
       })}

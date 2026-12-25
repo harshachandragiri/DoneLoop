@@ -10,7 +10,7 @@ export const ErrorBody = z.object({
 });
 export type ErrorBody = z.infer<typeof ErrorBody>;
 
-export const Me = z.object({ id: z.string(), displayName: z.string(), createdAt: z.string() });
+export const Me = z.object({ id: z.string(), displayName: z.string(), createdAt: z.string(), /** A made-up learner, opened to look around. */ sample: z.boolean() });
 export type Me = z.infer<typeof Me>;
 
 export const UpdateMe = z.strictObject({ displayName: z.string().trim().min(1).max(60) });
@@ -61,7 +61,14 @@ export const Feasibility = z.object({
 });
 export type Feasibility = z.infer<typeof Feasibility>;
 
-export const Topic = TopicInput.extend({ id: z.string(), position: z.number() });
+export const Topic = TopicInput.extend({
+  id: z.string(),
+  position: z.number(),
+  /** The best finished check. Null means understanding was never assessed. */
+  best: z.number().nullable(),
+  /** Done means a check was passed, not that study blocks were ticked. */
+  passed: z.boolean(),
+});
 export type Topic = z.infer<typeof Topic>;
 export const Session = z.object({
   id: z.string(),
@@ -86,6 +93,13 @@ export const Goal = z.object({
   feasibility: Feasibility,
   sessions: z.array(Session),
   completion: z.number(),
+  /** What a topic check needs, chosen by the learner. */
+  passMark: z.number(),
+  planVersion: z.number().nullable(),
+  /** Why the current version of the plan exists. */
+  planReason: z.string().nullable(),
+  /** Days missed in earlier versions of the plan. Changing the plan does not erase them. */
+  missedDays: z.array(Day),
 });
 export type Goal = z.infer<typeof Goal>;
 export const MaybeGoal = z.object({ goal: Goal.nullable() });
@@ -130,6 +144,124 @@ export const LANGUAGES = {
   'mr-IN': 'Marathi', 'bn-IN': 'Bengali', 'gu-IN': 'Gujarati', 'pa-IN': 'Punjabi',
 } as const;
 
+export const PassMark = z.strictObject({ passMark: z.number().int().min(50, 'At least 50%').max(100).multipleOf(5) });
+/** A change to a plan that is already running. `extra` adds study time to topics that need it. */
+export const Replan = z.strictObject({
+  version: z.number().int(),
+  dailyMinutes: DailyMinutes.optional(),
+  studyDays: StudyDays.optional(),
+  deadline: Day.optional(),
+  extra: z.array(z.strictObject({ topicId: z.uuid(), minutes: z.number().int().min(30).max(300).multipleOf(30) })).max(5).optional(),
+});
+export type Replan = z.infer<typeof Replan>;
+export const ReplanPreview = z.object({
+  fits: z.boolean(),
+  finish: Day,
+  finishNow: Day,
+  daysLate: z.number(),
+  /** Days between finishing and the deadline. */
+  spareDays: z.number(),
+  dailyMinutesToFit: z.number().nullable(),
+  leftMinutes: z.number(),
+  /** Study time dropped because the topic is already proven. */
+  freedMinutes: z.number(),
+  missedMinutes: z.number(),
+  nextDays: z.array(z.object({ day: Day, items: z.array(z.object({ topicId: z.string(), kind: z.enum(['learn', 'revise']), minutes: z.number() })) })),
+});
+export type ReplanPreview = z.infer<typeof ReplanPreview>;
+
+/* Topic checks. The browser never receives an answer key before the check is finished. */
+export const SURE = { 1: 'Guessing', 2: 'Fairly sure', 3: 'Certain' } as const;
+export const QuizAnswers = z.strictObject({ answers: z.array(z.strictObject({ choice: z.number().int().min(0).max(3), sure: z.union([z.literal(1), z.literal(2), z.literal(3)]) })).min(1).max(10) });
+export type QuizAnswers = z.infer<typeof QuizAnswers>;
+export const Talk = z.strictObject({ text: z.string().trim().min(20, 'Say a little more, at least a sentence or two').max(6000), spoken: z.boolean() });
+export type Talk = z.infer<typeof Talk>;
+export const Turn = z.object({ from: z.enum(['you', 'student']), text: z.string(), spoken: z.boolean() });
+export type Turn = z.infer<typeof Turn>;
+export const Gap = z.object({ kind: z.enum(['sure_wrong', 'wrong', 'missing', 'unclear', 'guess']), about: z.string(), detail: z.string() });
+export type Gap = z.infer<typeof Gap>;
+export const CheckQuestion = z.object({ about: z.string(), question: z.string(), options: z.array(z.string()) });
+export const CheckReview = z.object({
+  questions: z.array(CheckQuestion.extend({ correct: z.number(), choice: z.number(), sure: z.number(), why: z.string(), citation: Citation.nullable() })),
+  points: z.array(z.object({ point: z.string(), covered: z.enum(['yes', 'partly', 'no']), quote: z.string().nullable() })),
+  feedback: z.string(),
+});
+export type CheckReview = z.infer<typeof CheckReview>;
+export const Check = z.object({
+  id: z.string(),
+  topicId: z.string(),
+  status: z.enum(['quiz', 'talk', 'finished']),
+  passMark: z.number(),
+  questions: z.array(CheckQuestion),
+  turns: z.array(Turn),
+  quizScore: z.number().nullable(),
+  talkScore: z.number().nullable(),
+  score: z.number().nullable(),
+  passed: z.boolean().nullable(),
+  gaps: z.array(Gap),
+  review: CheckReview.nullable(),
+  /** Questions came from the learner's own documents. */
+  fromDocuments: z.boolean(),
+  createdAt: z.string(),
+  finishedOn: Day.nullable(),
+});
+export type Check = z.infer<typeof Check>;
+export const CheckList = z.object({ items: z.array(Check) });
+export const StartCheck = z.strictObject({ topicId: z.uuid() });
+export const Explain = z.strictObject({ topicId: z.uuid(), about: z.string().trim().max(300).nullable(), language: z.enum(['en-IN', 'hi-IN', 'te-IN', 'ta-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'bn-IN', 'gu-IN', 'pa-IN']) });
+export type Explain = z.infer<typeof Explain>;
+export const Lesson = z.object({
+  text: z.string(),
+  /** Passages in the learner's documents worth reading, with exact pages. */
+  read: z.array(Citation),
+});
+export type Lesson = z.infer<typeof Lesson>;
+
+export const Transcript = z.object({ text: z.string(), language: z.string().nullable() });
+export const Say = z.strictObject({ text: z.string().trim().min(1).max(1500), language: Explain.shape.language });
+export type Say = z.infer<typeof Say>;
+export const Spoken = z.object({ audio: z.string(), mime: z.string() });
+
+export const Channel = z.enum(['email', 'whatsapp']);
+export type Channel = z.infer<typeof Channel>;
+const Contact = z.object({ address: z.string().nullable(), verified: z.boolean(), on: z.boolean(), /** The server has the credentials to send on this channel. */ connected: z.boolean() });
+export const Reminders = z.object({
+  time: z.string(),
+  weekly: z.boolean(),
+  email: Contact,
+  whatsapp: Contact,
+  /** What today's message would say. Null when there is nothing to remind about. */
+  preview: z.string().nullable(),
+  sent: z.array(z.object({ day: Day, channel: Channel, status: z.enum(['sending', 'sent', 'failed']), error: z.string().nullable() })),
+});
+export type Reminders = z.infer<typeof Reminders>;
+export const SaveReminders = z.strictObject({
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 19:30'),
+  timezone: z.string().max(60),
+  weekly: z.boolean(),
+  email: z.boolean(),
+  whatsapp: z.boolean(),
+});
+export type SaveReminders = z.infer<typeof SaveReminders>;
+export const Phone = z.string().trim().transform((s) => s.replace(/[\s()-]/g, '')).pipe(z.string().regex(/^\+[1-9]\d{7,14}$/, 'Start with + and the country code, such as +91'));
+export const SendCode = z.discriminatedUnion('channel', [
+  z.strictObject({ channel: z.literal('email'), address: z.email('Enter a complete email address').max(200) }),
+  z.strictObject({ channel: z.literal('whatsapp'), address: Phone }),
+]);
+export type SendCode = z.input<typeof SendCode>;
+export const Confirm = z.strictObject({ channel: Channel, code: z.string().regex(/^\d{6}$/, 'The code has 6 digits') });
+export type Confirm = z.infer<typeof Confirm>;
+
+/** Search links are built here. A model would invent addresses that do not exist. */
+export function resources(topic: string, about?: string) {
+  const q = encodeURIComponent(about ? `${topic}: ${about}` : topic);
+  return [
+    { label: 'Videos on YouTube', to: `https://www.youtube.com/results?search_query=${q}` },
+    { label: 'Free courses on NPTEL and SWAYAM', to: `https://www.google.com/search?q=${q}+${encodeURIComponent('(site:nptel.ac.in OR site:swayam.gov.in)')}` },
+    { label: 'Articles on the web', to: `https://www.google.com/search?q=${q}` },
+  ];
+}
+
 /** What the goal form holds. The assistant can fill it, and so can the learner. */
 export const GoalDraft = CreateGoal.omit({ timezone: true });
 export type GoalDraft = z.infer<typeof GoalDraft>;
@@ -152,6 +284,7 @@ const shown = { title: z.string(), rows: z.array(PreviewRow), note: z.string().n
 export const Proposal = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('goal'), form: GoalDraft, ...shown }),
   z.object({ kind: z.literal('plan'), goalId: z.string(), change: UpdateGoal, ...shown }),
+  z.object({ kind: z.literal('replan'), goalId: z.string(), change: Replan, ...shown }),
   z.object({ kind: z.literal('topics'), goalId: z.string(), topics: z.array(TopicInput), ...shown }),
   z.object({ kind: z.literal('sessions'), ids: z.array(z.string()), done: z.boolean(), ...shown }),
   z.object({ kind: z.literal('approve'), goalId: z.string(), ...shown }),

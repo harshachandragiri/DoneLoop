@@ -6,6 +6,7 @@ import { duration, longDay, shortDay } from '../format.ts';
 import { Button, ErrorNote, PageHeader, Panel, Skeleton } from '../ui/kit.tsx';
 import { monday, step, studies, weekday, type Study } from '../study.ts';
 import { Num, SessionRow } from '../ui/SessionRow.tsx';
+import { ReadyToProve } from './Check.tsx';
 import { useMark } from '../useMark.ts';
 
 const DAYS_SHOWN = 8;
@@ -66,6 +67,8 @@ export function Schedule() {
     <>
       <PageHeader title="My Schedule">{`${duration(goal.dailyMinutes)} a day at most. New learning finishes ${shortDay(goal.feasibility.finish)}. Your deadline is ${shortDay(goal.deadline)}.`}</PageHeader>
       {mark.error && <ErrorNote error={mark.error} />}
+      <ReadyToProve goal={goal} />
+      <p className="-mt-1"><Link to="/goal" className="inline-flex min-h-11 items-center font-semibold text-accent">Missed a day, or need a different pace? Change the plan</Link></p>
       <Board all={list} today={goal.today} days={all ? days : days.filter((d) => d >= monday(days[Math.max(0, firstOpen)]!) && d < step(monday(days[Math.max(0, firstOpen)]!), 7 * WEEKS_SHOWN))} busy={mark.isPending} onMark={(ids, done) => mark.mutate({ ids, done })} />
       <div className="grid items-start gap-4 md:grid-cols-2 lg:hidden">
         {shown.map((d) => {

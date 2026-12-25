@@ -10,6 +10,8 @@ import { ErrorNote, PageHeader, Panel, Skeleton } from '../ui/kit.tsx';
 import { Num, SessionRow } from '../ui/SessionRow.tsx';
 import { Vessels } from '../ui/Vessels.tsx';
 import { useMark } from '../useMark.ts';
+import { ReadyToProve, standing } from './Check.tsx';
+import { OpenSample } from '../ui/Sample.tsx';
 import { GoalForm } from './Goal.tsx';
 
 const LINK = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-accent px-4.5 font-semibold text-on-accent';
@@ -27,16 +29,17 @@ function Rack({ goal }: { goal: Goal }) {
         <div aria-live="polite" className="min-h-32">
           <p className="text-sm text-mute">{t.id === current.id ? 'Studying now' : `Topic ${t.number}`}</p>
           <h2 className="mt-1 text-xl leading-tight font-semibold">{t.title}</h2>
-          <p className="mt-1.5 text-[15px] text-mute">{`${duration(t.done)} of ${duration(t.planned)} studied. Understanding not assessed yet.`}</p>
+          <p className="mt-1.5 text-[15px] text-mute">{`${duration(t.done)} of ${duration(t.planned)} studied. ${standing(t)?.label ?? 'Not checked yet'}.`}</p>
+          <Link to={`/check?topic=${t.id}`} className={MORE}>{t.passed ? 'See the review' : 'Prove this topic'}</Link>
         </div>
         <div className="flex items-end gap-4">
           <span className="text-[56px] leading-[0.85] font-bold tracking-[-0.03em] sm:text-[72px]">{goal.completion}%</span>
-          <span className="text-mute">of the syllabus studied</span>
+          <span className="text-mute">{`studied, and ${p.topics.filter((x) => x.passed).length} of ${p.topics.length} topics proven`}</span>
         </div>
       </div>
       <div className="min-w-0">
-        <Vessels topics={p.topics} selected={t.id} onSelect={setPicked} />
-        <p className="mt-3 text-sm text-mute">Each marble is study you finished. Liquid will rise when a quiz shows you understand.</p>
+        <Vessels topics={p.topics} selected={t.id} onSelect={setPicked} proven={Object.fromEntries(p.topics.flatMap((x) => (x.best === null ? [] : [[x.id, x.best]])))} />
+        <p className="mt-3 text-sm text-mute">Each marble is study you finished. Green liquid is your best check. A tick means proven.</p>
       </div>
     </Panel>
   );
@@ -53,6 +56,7 @@ export function Overview() {
       <>
         <PageHeader title="Finished isn't the same as understood">Set a goal. DoneLoop plans it, then checks what you can prove you understand.</PageHeader>
         <GoalForm />
+        <Panel aria-label="Sample" className="flex flex-wrap items-center justify-between gap-4"><p className="min-w-0 flex-[1_1_300px] text-mute">Want to look around first? Open a made-up learner with three and a half weeks of study, checks and documents.</p><OpenSample /></Panel>
       </>
     );
   if (goal.status === 'draft')
@@ -76,6 +80,7 @@ export function Overview() {
     <>
       <PageHeader title={goal.title}>{`Deadline ${shortDay(goal.deadline)}. The plan finishes ${shortDay(goal.feasibility.finish)}.`}</PageHeader>
       <Rack goal={goal} />
+      <ReadyToProve goal={goal} />
       {mark.error && <ErrorNote error={mark.error} />}
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-5">

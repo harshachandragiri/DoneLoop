@@ -159,6 +159,7 @@
 @keyframes drop { from { transform: translateY(-160px); opacity: 0; } }
 .liquid { position: absolute; inset: auto 2px 2px; border-radius: 0 0 999px 999px; background: var(--proven); }
 .vessel-n { min-width: 1.6em; border-radius: 6px; color: var(--mute); font-size: 14px; font-weight: 700; line-height: 22px; text-align: center; }
+.vessel-ok { color: var(--ok); white-space: nowrap; }
 .vessel:hover .tube, .vessel[aria-pressed='true'] .tube { border-color: var(--accent); }
 .vessel[aria-pressed='true'] .vessel-n { background: var(--accent); color: var(--on-accent); }
 @media (min-width: 64rem) { .vessel { height: 17rem; } }

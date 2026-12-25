@@ -11,16 +11,18 @@ export const COOKIE = 'dl_session';
 const DAYS = 30;
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
-function readCookie(req: Request): string | undefined {
+/** Keeps the learner's own session while they look around the sample. */
+export const HOME = 'dl_home';
+function readCookie(req: Request, name = COOKIE): string | undefined {
   for (const part of (req.headers.cookie ?? '').split(';')) {
     const [k, v] = part.trim().split('=');
-    if (k === COOKIE && v) return v;
+    if (k === name && v) return v;
   }
   return undefined;
 }
 
 type User = typeof users.$inferSelect;
-export const toMe = (u: User): Me => ({ id: u.id, displayName: u.displayName, createdAt: u.createdAt.toISOString() });
+export const toMe = (u: User): Me => ({ id: u.id, displayName: u.displayName, createdAt: u.createdAt.toISOString(), sample: u.sample });
 
 /** Guest sessions: each browser gets its own private account. Only the token's hash is stored. */
 @Injectable()
@@ -28,7 +30,10 @@ export class SessionService {
   constructor(@Inject(DB) private readonly db: Db) {}
 
   async find(req: Request): Promise<User | null> {
-    const token = readCookie(req);
+    return this.owner(readCookie(req));
+  }
+
+  private async owner(token: string | undefined): Promise<User | null> {
     if (!token) return null;
     const [row] = await this.db
       .select({ user: users })
@@ -44,6 +49,29 @@ export class SessionService {
     return user;
   }
 
+  private set(res: Response, name: string, token: string, expires = new Date(Date.now() + DAYS * 864e5)) {
+    res.cookie(name, token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', expires, path: '/' });
+  }
+
+  /** Signs this browser in as the sample learner and keeps the way back. */
+  async visit(req: Request, res: Response, userId: string) {
+    const mine = readCookie(req);
+    const token = randomBytes(32).toString('base64url');
+    await this.db.insert(authSessions).values({ userId, tokenHash: hash(token), expiresAt: new Date(Date.now() + 864e5) });
+    if (mine) this.set(res, HOME, mine);
+    this.set(res, COOKIE, token);
+  }
+
+  /** The learner to go back to, or null if that session is gone. */
+  async home(req: Request, res: Response): Promise<User | null> {
+    const token = readCookie(req, HOME);
+    const user = await this.owner(token);
+    res.clearCookie(HOME, { path: '/' });
+    if (user) this.set(res, COOKIE, token!);
+    else res.clearCookie(COOKIE, { path: '/' });
+    return user;
+  }
+
   async start(res: Response): Promise<User> {
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + DAYS * 864e5);
@@ -53,7 +81,7 @@ export class SessionService {
       await tx.insert(authSessions).values({ userId: u.id, tokenHash: hash(token), expiresAt });
       return u;
     });
-    res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', expires: expiresAt, path: '/' });
+    this.set(res, COOKIE, token, expiresAt);
     return user;
   }
 }

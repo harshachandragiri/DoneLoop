@@ -107,7 +107,7 @@ export function Path({ points, today }: { points: Point[]; today: string }) {
         <text x={x(points.length - 1) + 8} y={y(last.planned) + 4} fontSize="14" fill="var(--mute)">Planned</text>
         <path d={line(points.slice(0, now + 1), 'done')} fill="none" stroke="var(--done)" strokeWidth="3" strokeLinejoin="round" />
         <circle cx={x(now)} cy={y(points[now]!.done)} r="5.5" fill="var(--done)" stroke="var(--solid)" strokeWidth="2" />
-        <text x={x(now) + 11} y={y(points[now]!.done) - 7} fontSize="14" fontWeight="600" fill="var(--ink)">{`Done, ${duration(points[now]!.done)}`}</text>
+        <text x={x(now) + 11} y={y(points[now]!.done) + (points[now]!.done < points[now]!.planned ? 20 : -7)} fontSize="14" fontWeight="600" fill="var(--ink)">{`Done, ${duration(points[now]!.done)}`}</text>
         {at !== null && <line x1={x(at)} x2={x(at)} y1={PAD.top} y2={H - PAD.bottom} stroke="var(--mute)" />}
       </svg>
       {p && (

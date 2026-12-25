@@ -6,14 +6,18 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { sql } from 'drizzle-orm';
 import type { NextFunction, Request, Response } from 'express';
 import { AssistantController, AssistantService } from './assistant/assistant.ts';
+import { CheckController, CheckService } from './checks/checks.ts';
 import { CONFIG, ROOT, type Config } from './config.ts';
 import { DB, openDb, type Db } from './db/db.ts';
 import { DocumentController, DocumentService } from './documents/documents.ts';
 import { correlationId, ErrorFilter } from './errors.ts';
 import { GoalController, GoalService } from './goals/goals.ts';
+import { ReminderController, ReminderService } from './reminders/reminders.ts';
 import { RunService } from './runs/runs.ts';
+import { SampleController, SampleService } from './sample/sample.ts';
 import { FETCH, SarvamController, SarvamService } from './sarvam/sarvam.ts';
 import { MeController, SessionService } from './session/session.ts';
+import { MAX_AUDIO, SpeechController, SpeechService } from './speech/speech.ts';
 
 @Controller('health')
 class HealthController {
@@ -33,12 +37,16 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
   const { db, close } = await openDb(config);
 
   @Module({
-    controllers: [HealthController, MeController, SarvamController, GoalController, DocumentController, AssistantController],
-    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService, AssistantService],
+    controllers: [HealthController, MeController, SarvamController, GoalController, DocumentController, AssistantController, CheckController, SpeechController, ReminderController, SampleController],
+    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService, AssistantService, CheckService, SpeechService, ReminderService, SampleService],
   })
   class AppModule {
-    constructor(@Inject(DocumentService) private readonly documents: DocumentService) {}
+    constructor(
+      @Inject(DocumentService) private readonly documents: DocumentService,
+      @Inject(ReminderService) private readonly reminders: ReminderService,
+    ) {}
     async onApplicationShutdown() {
+      this.reminders.stop();
       await this.documents.idle();
       await close();
     }
@@ -47,6 +55,7 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'] });
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.useBodyParser('raw', { type: 'audio/wav', limit: MAX_AUDIO });
   app.use((req: Request, res: Response, next: NextFunction) => {
     const id = correlationId(req);
     res.setHeader('x-correlation-id', id);
@@ -72,6 +81,7 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
   }
   await app.get(RunService).closeInterrupted();
   await app.get(DocumentService).resume();
+  if (config.NODE_ENV !== 'test') app.get(ReminderService).begin();
   app.enableShutdownHooks();
   return app;
 }

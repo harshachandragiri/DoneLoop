@@ -216,3 +216,9 @@ Per user unless stated. Initial values, configurable.
 
 - `POST /api/v1/assistant` takes a message and the current page, and returns a reply plus an optional preview (`goal`, `plan`, `topics`, `sessions`, `approve` or `move`). It never saves anything. Accepting a preview calls the ordinary endpoints, which check it again.
 - `PATCH /api/v1/documents/:id` changes `name` or `folder`.
+- `POST /goals/{id}/replan/preview` and `POST /goals/{id}/replan` take the plan version and a change to daily time, days, deadline or extra practice. A stale version returns `409 PLAN_CHANGED`, and a plan that misses the deadline returns `422`.
+- `PATCH /goals/{id}/pass-mark` sets the mark for later checks.
+- `GET /checks`, `POST /checks`, `POST /checks/{id}/quiz`, `POST /checks/{id}/talk` and `POST /checks/explain`. Correct answers appear only in a finished check.
+- `POST /speech/listen` takes a 16 kHz mono WAV of up to 30 seconds. `POST /speech/say` returns MP3 as base64. Audio is not stored.
+- `GET` and `PUT /reminders`, `POST /reminders/code`, `/confirm` and `/stop`.
+- `POST /sample` opens the sample learner, and `DELETE /sample` returns to the learner's own work.

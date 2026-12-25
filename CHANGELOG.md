@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Added
+- Topic checks: up to five questions with "how sure are you?", then explaining the topic to an AI student by voice or typing. A topic is done only when a check reaches the learner's own pass mark.
+- After a check: what to prepare, an AI explanation in ten languages, search links, extra practice in the plan, and new questions.
+- Changing a running plan: what-if sliders, spreading missed work, and freeing time for topics proven early. Every version is kept, and missed days stay counted.
+- Understanding graph, confidence against correctness, a list of checks, and check results as a download.
+- Microphone in the chat, and "Read aloud".
+- Daily reminders by email and WhatsApp, with a confirmed address, one message a day and a stop link.
+- Sample learner with three and a half weeks of history, kept apart from the learner's own work.
 - Progress page: hours against the plan, daily and weekly charts, streak, and study by topic, each with a table.
 - Downloads: progress report (PDF through printing), study log (CSV), calendar (ICS), answers (Markdown), all data (JSON) and original files.
 - Chat opens from the sidebar or from a handle that slides along the right edge.

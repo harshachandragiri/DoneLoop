@@ -3,7 +3,7 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { api } from './api.ts';
-import { localDay } from './format.ts';
+import { localDay, timezone } from './format.ts';
 
 export interface Message {
   id: number;
@@ -41,7 +41,6 @@ export function useAssist(): Assist {
   return c;
 }
 
-const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const EMPTY = (): GoalDraft => ({ title: '', background: '', dailyMinutes: 120, studyDays: [1, 2, 3, 4, 5, 6], deadline: localDay(30) });
 const YES = /^(yes|yeah|yep|ok|okay|sure|do it|go ahead|apply|accept|haan|han|ha|हाँ|हां|जी|ஆம்|అవును|ಹೌದು|হ্যাঁ)( please)?[.! ]*$/i;
 const NO = /^(no|nope|cancel|stop|don'?t|nahi|nahin|नहीं)( thanks)?[.! ]*$/i;
@@ -93,6 +92,10 @@ export function AssistProvider({ children }: { children: ReactNode }) {
         void go('/goal');
         return goal ? async () => setGoal(await api.updateGoal(p.goalId, { dailyMinutes: goal.dailyMinutes, studyDays: goal.studyDays, deadline: goal.deadline })) : undefined;
       }
+      case 'replan':
+        setGoal(await api.replan(p.goalId, p.change));
+        void go('/schedule');
+        return undefined;
       case 'topics': {
         setGoal(await api.saveTopics(p.goalId, p.topics));
         void go('/goal');

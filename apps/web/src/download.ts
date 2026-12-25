@@ -1,4 +1,4 @@
-import type { Answer, DocumentInfo, Goal } from '@doneloop/shared';
+import { type Answer, type Check, type DocumentInfo, type Goal, SURE } from '@doneloop/shared';
 import { step, studies } from './study.ts';
 
 export function save(name: string, type: string, content: string) {
@@ -44,4 +44,17 @@ export function calendar(goal: Goal, now = new Date()): string {
 }
 export const answersMd = (answers: Answer[]) =>
   `# Questions and answers\n\n${answers.map((a) => `## ${a.question}\n\n${a.parts.length ? a.parts.map((p) => `${p.text}\n\n> ${p.citation.quote.replace(/\n/g, '\n> ')}\n>\n> ${p.citation.documentName}, page ${p.citation.page}\n`).join('\n') : 'Not found in the documents.\n'}`).join('\n')}`;
-export const everything = (goal: Goal | null, documents: DocumentInfo[], answers: Answer[]) => JSON.stringify({ exportedAt: new Date().toISOString(), goal, documents, answers }, null, 2);
+export const checksMd = (goal: Goal, checks: Check[]) =>
+  `# Check results\n\n${checks.flatMap((c) => {
+    const r = c.review;
+    if (!r) return [];
+    return [[
+      `## ${goal.topics.find((t) => t.id === c.topicId)?.title}, ${c.finishedOn}`,
+      `**${c.score}%, ${c.passed ? 'passed' : 'not yet'}.** Pass mark ${c.passMark}%. Quiz ${c.quizScore}%, explaining ${c.talkScore}%.`,
+      r.feedback,
+      ...r.questions.map((q, i) => `${i + 1}. ${q.question}\n   - Your answer: ${q.options[q.choice]} (${SURE[q.sure as 1 | 2 | 3].toLowerCase()}, ${q.choice === q.correct ? 'right' : 'wrong'})\n   - Right answer: ${q.options[q.correct]}\n   - Why: ${q.why}`),
+      `### Ideas explained\n\n${r.points.map((p) => `- ${p.point}: ${{ yes: 'shown', partly: 'partly', no: 'missing' }[p.covered]}${p.quote ? `. You said: "${p.quote}"` : ''}`).join('\n')}`,
+      ...(c.gaps.length ? [`### Prepare next\n\n${c.gaps.map((g) => `- ${g.about}: ${g.detail}`).join('\n')}`] : []),
+    ].join('\n\n')];
+  }).join('\n\n')}\n`;
+export const everything = (goal: Goal | null, documents: DocumentInfo[], answers: Answer[], checks: Check[]) => JSON.stringify({ exportedAt: new Date().toISOString(), goal, checks, documents, answers }, null, 2);

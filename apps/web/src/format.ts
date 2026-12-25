@@ -7,6 +7,7 @@ export function duration(minutes: number): string {
   const m = minutes % 60;
   return [h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ') || '0 min';
 }
+export const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 /** Local calendar date, not UTC, so late evenings in India do not show tomorrow or yesterday. */
 export function localDay(offset = 0): string {

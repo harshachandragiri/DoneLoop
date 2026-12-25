@@ -11,6 +11,10 @@ export interface PlanInput {
   /** 0 is Sunday. */
   studyDays: number[];
   start: string;
+  /** Minutes of the first day that are already used. */
+  used?: number;
+  /** Revisions still owed from an earlier version of the plan. */
+  revisions?: { topic: number; due: string }[];
 }
 export interface PlannedSession {
   topic: number;
@@ -43,19 +47,19 @@ export function studyOrder(topics: Pick<PlanTopic, 'requires'>[]): number[] | nu
 }
 
 /** Plans until all learning is placed. Revisions that would fall after the last learning day are included too. */
-export function plan({ topics, dailyMinutes, studyDays, start }: PlanInput): PlannedSession[] {
+export function plan({ topics, dailyMinutes, studyDays, start, used = 0, revisions: owed = [] }: PlanInput): PlannedSession[] {
   const order = studyOrder(topics);
   if (!order) throw new Error('Topics depend on each other in a loop');
-  const queue = order.map((topic) => ({ topic, left: Math.ceil(topics[topic]!.minutes / BLOCK) * BLOCK }));
-  const revisions: { topic: number; due: string }[] = [];
+  const queue = order.map((topic) => ({ topic, left: Math.ceil(topics[topic]!.minutes / BLOCK) * BLOCK })).filter((q) => q.left > 0);
+  const revisions = [...owed].sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
   const out: PlannedSession[] = [];
   for (let i = 0; i < MAX_DAYS && (queue.length || revisions.length); i++) {
     const day = addDays(start, i);
     if (!studyDays.includes(weekday(day))) continue;
-    let left = dailyMinutes;
+    let left = dailyMinutes - (i === 0 ? used : 0);
     // Revision may use at most a quarter of a day, so it never crowds out learning.
     let reviseLeft = Math.floor(dailyMinutes / 4);
-    for (let r = revisions.findIndex((x) => x.due <= day); r >= 0 && reviseLeft >= REVISE; r = revisions.findIndex((x) => x.due <= day)) {
+    for (let r = revisions.findIndex((x) => x.due <= day); r >= 0 && reviseLeft >= REVISE && left >= REVISE; r = revisions.findIndex((x) => x.due <= day)) {
       out.push({ topic: revisions.splice(r, 1)[0]!.topic, kind: 'revise', day, minutes: REVISE });
       left -= REVISE;
       reviseLeft -= REVISE;
@@ -79,8 +83,9 @@ export function plan({ topics, dailyMinutes, studyDays, start }: PlanInput): Pla
 
 export const finishDay = (sessions: PlannedSession[]) => sessions.reduce((max, s) => (s.kind === 'learn' && s.day > max ? s.day : max), '');
 
-export function feasibility(input: PlanInput, deadline: string): Feasibility {
-  const finish = finishDay(plan(input));
+/** `already` is the finish day to report when nothing is left to learn. */
+export function feasibility(input: PlanInput, deadline: string, already = input.start): Feasibility {
+  const finish = finishDay(plan(input)) || already;
   let dailyMinutesToFit: number | null = null;
   for (let m = 60; m <= 480; m += BLOCK) {
     if (finishDay(plan({ ...input, dailyMinutes: m })) <= deadline) {
@@ -95,4 +100,34 @@ export function feasibility(input: PlanInput, deadline: string): Feasibility {
     daysLate: Math.max(0, daysBetween(deadline, finish)),
     dailyMinutesToFit,
   };
+}
+
+export interface Running {
+  topics: (PlanTopic & { passed: boolean })[];
+  sessions: PlannedSession[];
+  done: boolean[];
+  today: string;
+  dailyMinutes: number;
+  studyDays: number[];
+}
+/** What is still left to study. Finished work stays finished, and a topic already proven needs no more learning. */
+export function remaining({ topics, sessions, done, today, dailyMinutes, studyDays }: Running) {
+  const learnt = topics.map(() => 0);
+  let used = 0;
+  const revisions: { topic: number; due: string }[] = [];
+  sessions.forEach((s, i) => {
+    if (done[i]) {
+      if (s.kind === 'learn') learnt[s.topic]! += s.minutes;
+      if (s.day === today) used += s.minutes;
+    }
+  });
+  const left = topics.map((t, i) => (t.passed ? 0 : Math.max(0, t.minutes - learnt[i]!)));
+  // Revision of a topic that still needs learning is planned again after that learning.
+  sessions.forEach((s, i) => {
+    if (s.kind === 'revise' && !done[i] && left[s.topic] === 0) revisions.push({ topic: s.topic, due: s.day < today ? today : s.day });
+  });
+  const input: PlanInput = { topics: topics.map((t, i) => ({ minutes: left[i]!, requires: t.requires })), dailyMinutes, studyDays, start: today, used: Math.min(used, dailyMinutes), revisions };
+  const missed = sessions.reduce((n, s, i) => n + (!done[i] && s.day < today && left[s.topic]! > 0 && s.kind === 'learn' ? s.minutes : 0), 0);
+  const freed = topics.reduce((n, t, i) => n + (t.passed ? sessions.reduce((m, s, k) => m + (s.topic === i && s.kind === 'learn' && !done[k] ? s.minutes : 0), 0) : 0), 0);
+  return { input, left: left.reduce((n, m) => n + m, 0), missed, freed };
 }

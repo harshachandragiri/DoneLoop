@@ -128,7 +128,7 @@ These are design targets, not measured results.
 
 ## 8. Out of scope for the MVP
 
-WhatsApp, native mobile apps, payments, instructor roles, social features, SSO and execution of learner-submitted code. Coding answers are reviewed against a rubric and labelled "Reviewed, not executed" (decision D-012).
+Native mobile apps, payments, instructor roles, social features, SSO and execution of learner-submitted code. Coding answers are reviewed against a rubric and labelled "Reviewed, not executed" (decision D-012). WhatsApp reminders were added on 25 December 2026.
 
 ## 9. Final acceptance scenario
 

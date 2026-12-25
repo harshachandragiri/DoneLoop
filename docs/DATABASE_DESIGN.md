@@ -181,3 +181,5 @@ Defaults, subject to approval:
 | Account deletion | Hard delete of user data within 30 days; audit rows are anonymised |
 
 A purged document's citations keep only the document name and page number. The quote is removed.
+
+**Added in migration 0005:** `checks` (one open per topic, with the answer key and the pass mark at the time), `reminders`, `contacts` (confirmed addresses, codes stored as hashes), `deliveries` (unique per person, channel and day), `goals.pass_mark` and `users.sample`.

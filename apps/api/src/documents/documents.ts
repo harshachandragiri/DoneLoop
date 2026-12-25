@@ -135,6 +135,12 @@ export class DocumentService {
     });
   }
 
+  /** The closest passages in the learner's ready documents, or none. */
+  async passages(userId: string, about: string, ctx: RunContext): Promise<Source[]> {
+    const ready = await this.db.select({ id: documents.id }).from(documents).where(and(eq(documents.userId, userId), eq(documents.status, 'ready')));
+    return ready.length ? this.search(userId, ready.map((d) => d.id), about, ctx) : [];
+  }
+
   private async search(userId: string, ids: string[], question: string, ctx: RunContext): Promise<Source[]> {
     const within = and(eq(chunks.userId, userId), inArray(chunks.documentId, ids));
     const top = async (order: SQL, extra?: SQL) => (await this.db.select({ id: chunks.id }).from(chunks).where(and(within, extra)).orderBy(order).limit(CANDIDATES)).map((r) => r.id);

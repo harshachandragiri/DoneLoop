@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
 import { useAssist } from '../assist.tsx';
 import { duration, localDay, plural, shortDay, WEEKDAYS } from '../format.ts';
+import { WhatIf } from '../ui/Replan.tsx';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
 
 const FIELD = 'w-full rounded-xl border border-line bg-well px-4 text-ink';
@@ -134,8 +135,8 @@ export function GoalPage() {
   const all = goal.topics.map((_, i) => i);
   return (
     <>
-      <PageHeader title={goal.title}>{draft ? 'Check the topics and the time. Nothing is scheduled until you approve.' : 'You approved this plan.'}</PageHeader>
-      {draft ? <Fit goal={goal} busy={busy} onChange={(v) => update.mutate({ id: goal.id, ...v })} /> : <Link to="/schedule" className="font-semibold text-accent">See the schedule</Link>}
+      <PageHeader title={goal.title}>{draft ? 'Check the topics and the time. Nothing is scheduled until you approve.' : `Version ${goal.planVersion} of your plan. ${goal.planReason ?? ''}.`}</PageHeader>
+      {draft ? <Fit goal={goal} busy={busy} onChange={(v) => update.mutate({ id: goal.id, ...v })} /> : <WhatIf key={goal.planVersion} goal={goal} />}
       {error && <ErrorNote error={error} />}
       <Panel aria-labelledby="topics">
         <h2 id="topics" className="text-xl font-semibold">{plural(goal.topics.length, 'topic')}, in study order</h2>

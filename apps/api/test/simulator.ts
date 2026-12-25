@@ -12,6 +12,7 @@ function guess(m: string): object {
   const weeks = Number(/(\d+)\s*week/i.exec(m)?.[1] ?? 0);
   const plan = { daily_minutes: hours ? hours * 60 : null, deadline_in_days: weeks ? weeks * 7 : null, study_days: /weekday/i.test(m) ? [1, 2, 3, 4, 5] : null };
   const folder = /(?:to|in|into) (?:the )?(\w+)(?: folder)?$/i.exec(m)?.[1];
+  if (/quiz|prove|check|ready/i.test(m)) return { action: 'check_topic', topics: [{ number: Number(/(\d+)/.exec(m)?.[1] ?? 1), hours: 0, remove: false }] };
   if (/\?$/.test(m)) return { action: 'ask_documents' };
   if (/move|put/i.test(m) && folder) return { action: 'move_documents', folder, documents: [1] };
   if (/approve/i.test(m)) return { action: 'approve_plan' };
@@ -22,6 +23,14 @@ function guess(m: string): object {
   if (/schedule/i.test(m)) return { action: 'open_page', page: 'schedule', reply: 'Here is your schedule.' };
   return {};
 }
+
+/** A spoken sentence that shows the first idea, and not the others. */
+export const SPOKEN = 'An idea first becomes useful when you try it on real work.';
+let papers = 0;
+const WORDS = ['alpha', 'bravo', 'coral', 'delta', 'ember', 'fjord'];
+const questions = (paper = ++papers) => Array.from({ length: 6 }, (_, i) => ({ about: `Idea ${i + 1}`, question: `Simulated question ${i + 1}: ${WORDS[i]}${paper} ${WORDS[i]}x${paper} ${WORDS[i]}y${paper}?`, options: [`Right ${i + 1}`, `Wrong ${i + 1}a`, `Wrong ${i + 1}b`, `Wrong ${i + 1}c`], correct: 1, why: 'Because it is the first step.', source: 1, quote: SENTENCE }));
+/** Silent MP3 frames, enough for a browser to play. */
+const MP3 = Buffer.concat(Array.from({ length: 20 }, () => Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0xc4]), Buffer.alloc(413)]))).toString('base64');
 
 export interface Simulator {
   intent: object | null;
@@ -35,6 +44,14 @@ export interface Simulator {
   flaky: boolean;
   enforced: number;
   delayMs: number;
+  /** Question numbers the second solver disagrees with. */
+  disputed: number[];
+  /** Question numbers the second solver finds off topic. */
+  offTopic: number[];
+  speechDown: boolean;
+  /** Twilio requests, and the error code to answer with. */
+  whatsapp: URLSearchParams[];
+  whatsappError: number;
   fetch: typeof fetch;
 }
 export function simulator(): Simulator {
@@ -51,8 +68,19 @@ export function simulator(): Simulator {
     flaky: false,
     enforced: 0,
     delayMs: 0,
+    disputed: [],
+    offTopic: [],
+    speechDown: false,
+    whatsapp: [],
+    whatsappError: 0,
     fetch: (async (url: string, init: RequestInit): Promise<Response> => {
       if (sim.delayMs) await new Promise((r) => setTimeout(r, sim.delayMs));
+      if (url.startsWith('https://api.twilio.com/')) {
+        sim.whatsapp.push(init.body as URLSearchParams);
+        return sim.whatsappError ? json({ code: sim.whatsappError, message: 'no' }, 400) : json({ sid: 'SM1', status: 'queued' }, 201);
+      }
+      if (url.endsWith('/speech-to-text')) return sim.speechDown ? json({}, 400) : json({ request_id: 'r', transcript: SPOKEN, language_code: 'en-IN' });
+      if (url.endsWith('/text-to-speech')) return sim.speechDown ? json({}, 400) : json({ request_id: 'r', audios: [MP3] });
       if (url.endsWith('/job/parse')) return json({ job_id: 'j1', status: 'pending' });
       if (url.endsWith('/status')) return json({ job_id: 'j1', status: 'completed' });
       if (url.endsWith('/results')) return json({ documents: [{ pages: [{ page_num: 1, blocks: [{ text: 'Chunking', layout_tag: 'section-title', reading_order: 1 }, { text: SENTENCE, layout_tag: 'paragraph', reading_order: 2 }] }] }] });
@@ -60,6 +88,9 @@ export function simulator(): Simulator {
       if (body.input) return sim.embeddingsDown ? json({}, 400) : json({ data: body.input.map((_, index) => ({ index, embedding: Array<number>(768).fill(0.1) })), usage: { prompt_tokens: 50 } });
       if (sim.chatDown) return json({}, 500);
       const name = body.response_format?.json_schema.name ?? /match the "(\w+)" JSON Schema/.exec(body.messages[0]!.content)?.[1];
+      const system = body.messages[0]!.content;
+      if (!name && system.startsWith('You are a curious student')) return chat('What happens if you skip the first step?');
+      if (!name && system.startsWith('Teach one idea')) return chat('This is the idea in plain words.\n\nHere is one example.\n\nHere is the usual mistake.');
       if (!name) return sim.thinkingFails ? chat('', 'length') : chat('A plan');
       if (sim.stuck > 0) {
         sim.stuck--;
@@ -67,6 +98,16 @@ export function simulator(): Simulator {
       }
       if (sim.flaky && body.response_format && ++sim.enforced % 2) return chat(STUCK, 'length');
       if (name === 'intent') return chat(JSON.stringify({ ...NOTHING, ...(sim.intent ?? guess(body.messages.at(-1)!.content)) }));
+      if (name === 'check') return chat(JSON.stringify({ useful_sources: [1], questions: questions(), points: ['An idea is useful once it is tried on real work', 'The first step decides the rest', 'Mistakes show where to look'] }));
+      if (name === 'solved') {
+        const numbers = [...body.messages[1]!.content.matchAll(/^(\d+)\. .*\n((?: {3}\d\) .*\n?){4})/gm)];
+        return chat(JSON.stringify({ answers: numbers.map(([, n, options]) => ({ number: Number(n), option: sim.disputed.includes(Number(n)) ? 0 : options!.split('\n').findIndex((o) => /Right/.test(o)) + 1, on_topic: !sim.offTopic.includes(Number(n)) })) }));
+      }
+      if (name === 'marked') {
+        const said = body.messages[1]!.content.includes(SPOKEN);
+        // The second quote is invented, as models sometimes do. It must not earn anything.
+        return chat(JSON.stringify({ points: [{ number: 1, covered: 'yes', quote: said ? SPOKEN : null }, { number: 2, covered: 'yes', quote: 'the learner never said these words' }, { number: 3, covered: 'no', quote: null }], feedback: 'Clear start. Work on the first step.' }));
+      }
       if (name === 'syllabus') return chat(JSON.stringify({ topics: Array.from({ length: 8 }, (_, i) => ({ number: i + 1, title: `Topic ${i + 1}`, objective: 'Build something', minutes: 120, requires: i ? [i] : [] })) }));
       if (sim.hasty && body.reasoning_effort === 'none') return chat(JSON.stringify({ evidence: [], answerable: false, sentences: [] }));
       if (sim.answer) return chat(JSON.stringify(sim.answer));

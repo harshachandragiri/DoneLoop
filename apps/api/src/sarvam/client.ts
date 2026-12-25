@@ -16,7 +16,7 @@ export class SarvamError extends Error {
 }
 
 export interface CallRecord {
-  capability: 'chat' | 'embedding' | 'document';
+  capability: 'chat' | 'embedding' | 'document' | 'listen' | 'speak';
   model: string;
   attempt: number;
   status: 'ok' | 'error';
@@ -57,6 +57,8 @@ const EmbeddingReply = z.object({
   usage: z.object({ prompt_tokens: z.number() }).nullish(),
 });
 
+const TranscriptReply = z.object({ transcript: z.string().nullish(), language_code: z.string().nullish() });
+const SpeechReply = z.object({ audios: z.array(z.string().min(1)).min(1) });
 const JobReply = z.object({ job_id: z.string(), status: z.string() });
 const ParseReply = z.object({
   documents: z.array(
@@ -78,8 +80,9 @@ const withRule = (messages: Message[], rule: string): Message[] =>
 /** Rupees, from the published prices plus 18% GST, checked 2026-12-25. An estimate: the Sarvam dashboard has the real figure. */
 const GST = 1.18;
 export const PAGE_COST = 0.5 * GST;
-function costOf(capability: CallRecord['capability'], input = 0, output = 0, pages = 0): number {
-  if (capability === 'document') return pages * PAGE_COST;
+const LISTEN_COST_PER_SECOND = (0.49 / 60) * GST;
+const SPEAK_COST_PER_CHARACTER = (2 / 1000) * GST;
+function costOf(capability: CallRecord['capability'], input = 0, output = 0): number {
   return ((capability === 'chat' ? input * 10 + output * 25 : input * 2) / 1e6) * GST;
 }
 export const EMBEDDING_DIMENSIONS = 768;
@@ -163,7 +166,7 @@ export class SarvamClient {
       form.append('output_format', 'md');
       if (pdf) form.append('digital_text', 'true');
       return ['/doc-ai/v1/job/parse', { method: 'POST', headers: { 'idempotency-key': key }, body: form }];
-    }, { pages: file.pages });
+    }, { cost: file.pages * PAGE_COST });
     const quiet = { timeoutMs: 20_000 };
     const deadline = Date.now() + 180_000;
     let status = job.status;
@@ -178,6 +181,31 @@ export class SarvamClient {
       page: p.page_num,
       blocks: [...(p.blocks ?? [])].sort((a, b) => (a.reading_order ?? 0) - (b.reading_order ?? 0)).map((b) => ({ kind: b.layout_tag ?? 'paragraph', text: b.text ?? '' })),
     }));
+  }
+
+  /** Up to 30 seconds of speech, in any of the supported languages or a mix. */
+  async transcribe(wav: Buffer, seconds: number, terms: string[], opts: CallOptions = {}): Promise<{ text: string; language: string | null }> {
+    const model = this.config.SARVAM_STT_MODEL;
+    const reply = await this.attempt('listen', model, TranscriptReply, opts, () => {
+      const form = new FormData();
+      form.append('file', new Blob([new Uint8Array(wav)], { type: 'audio/wav' }), 'speech.wav');
+      form.append('model', model);
+      form.append('language_code', 'unknown');
+      // Keeps English terms in English letters inside an Indian language.
+      form.append('mode', 'codemix');
+      if (terms.length) form.append('keyterms', JSON.stringify(terms.slice(0, 50).map((t) => t.slice(0, 64))));
+      return ['/speech-to-text', { method: 'POST', body: form }];
+    }, { cost: seconds * LISTEN_COST_PER_SECOND });
+    return { text: reply.transcript?.trim() ?? '', language: reply.language_code ?? null };
+  }
+
+  /** Returns MP3 audio as base64. */
+  async speak(text: string, language: string, opts: CallOptions = {}): Promise<string> {
+    const model = this.config.SARVAM_TTS_MODEL;
+    const speaker = this.config.SARVAM_TTS_SPEAKER;
+    const body = { text, model, language_code: language, output_audio_codec: 'mp3', ...(speaker && { speaker }) };
+    const reply = await this.attempt('speak', model, SpeechReply, opts, () => ['/text-to-speech', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }], { cost: text.length * SPEAK_COST_PER_CHARACTER });
+    return reply.audios[0]!;
   }
 
   private async complete(messages: Message[], format: object | undefined, opts: ChatOptions): Promise<string> {
@@ -196,7 +224,7 @@ export class SarvamClient {
     return this.attempt(capability, model, schema, opts, () => [path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }], { judge });
   }
 
-  private async attempt<T>(capability: CallRecord['capability'], model: string, schema: ZodType<T>, opts: CallOptions, request: () => [string, RequestInit], { judge, pages }: { judge?: (reply: T) => SarvamError | undefined; pages?: number } = {}): Promise<T> {
+  private async attempt<T>(capability: CallRecord['capability'], model: string, schema: ZodType<T>, opts: CallOptions, request: () => [string, RequestInit], { judge, cost }: { judge?: (reply: T) => SarvamError | undefined; /** Rupees, for calls not priced by tokens. */ cost?: number } = {}): Promise<T> {
     if (!this.config.SARVAM_API_KEY) throw new SarvamError('permission', 'SARVAM_API_KEY is not set');
     const limit = opts.timeoutMs ?? 40_000;
     const begun = performance.now();
@@ -224,7 +252,7 @@ export class SarvamClient {
         errorClass: bad?.errorClass,
         inputTokens: usage?.prompt_tokens,
         outputTokens: usage?.completion_tokens,
-        costInr: costOf(capability, usage?.prompt_tokens, usage?.completion_tokens, pages),
+        costInr: cost ?? (capability === 'chat' || capability === 'embedding' ? costOf(capability, usage?.prompt_tokens, usage?.completion_tokens) : 0),
       });
       if (bad) throw bad;
       return reply;
