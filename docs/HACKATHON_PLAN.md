@@ -41,4 +41,4 @@ You finished it, but can you prove it? Upload → cited answer → quiz with con
 
 The desktop redesign, assistant panel and document folders were added on 25 December at the owner's request.
 
-Also cut: mind maps, flashcards, email, PDF reports, replay, coding challenges and the proof page. Their pages are left out of the navigation.
+Also cut: mind maps, flashcards, email, replay, coding challenges and the proof page. Their pages are left out of the navigation.

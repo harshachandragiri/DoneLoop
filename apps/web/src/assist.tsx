@@ -31,6 +31,8 @@ interface Assist {
   dismiss: (m: Message) => void;
   undo: (m: Message) => Promise<void>;
   clear: () => void;
+  chat: boolean;
+  setChat: (open: boolean) => void;
 }
 const Context = createContext<Assist | null>(null);
 export function useAssist(): Assist {
@@ -55,6 +57,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [chat, setChat] = useState(false);
   const next = useRef(1);
   const setGoal = (g: Goal) => qc.setQueryData(['goal'], g);
 
@@ -173,5 +176,5 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  return <Context value={{ form, setForm, filled, build, selected, setSelected, messages, busy, send, accept, dismiss, undo, clear: () => setMessages([]) }}>{children}</Context>;
+  return <Context value={{ form, setForm, filled, build, selected, setSelected, messages, busy, send, accept, dismiss, undo, clear: () => setMessages([]), chat, setChat }}>{children}</Context>;
 }

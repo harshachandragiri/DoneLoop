@@ -22,8 +22,7 @@ const LINES =
 /** Contour lines behind the glass, so the blur has something to refract. */
 export function Terrain() {
   return (
-    <>
-    <svg aria-hidden="true" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className="pointer-events-none fixed inset-0 -z-20 h-full w-full">
+    <svg aria-hidden="true" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className="pointer-events-none lg:hidden print:hidden fixed inset-0 -z-20 h-full w-full">
       <defs>
         {(['a', 'b'] as const).map((k) => (
           <radialGradient key={k} id={`glow-${k}`}>
@@ -36,8 +35,5 @@ export function Terrain() {
       <ellipse cx={W * 0.12} cy={H * 0.88} rx={W * 0.42} ry={W * 0.34} fill="url(#glow-b)" />
       <path d={LINES} fill="none" stroke="var(--ring)" strokeOpacity="var(--ring-opacity)" strokeWidth="1.2" />
     </svg>
-    {/* Solid glass behind the panels gives the blur something real to bend. */}
-    <div aria-hidden="true" className="scene">{['a', 'b', 'c', 'd'].map((k) => <span key={k} className={`orb float-${k}`} />)}</div>
-    </>
   );
 }

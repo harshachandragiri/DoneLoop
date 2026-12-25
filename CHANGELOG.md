@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Added
+- Progress page: hours against the plan, daily and weekly charts, streak, and study by topic, each with a table.
+- Downloads: progress report (PDF through printing), study log (CSV), calendar (ICS), answers (Markdown), all data (JSON) and original files.
+- Chat opens from the sidebar or from a handle that slides along the right edge.
+- Solid desktop look. The test tubes are the only glass, and topics are identified by number.
 - Assistant panel: say what you want, see a preview, and accept or refuse it. It can fill the goal form, change a draft plan and its topics, approve it, mark sessions, move documents and answer from documents. Most changes can be undone.
 - Document Manager: folders, drag and drop, search, sort, rename, move, page viewer, and questions limited to selected documents.
 - New desktop layout with 3D glass, a week board for the schedule, and vessels that hold a marble for finished study.

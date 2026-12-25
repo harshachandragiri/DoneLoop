@@ -8,6 +8,7 @@ import { Overview } from './pages/Overview.tsx';
 import { Documents } from './pages/Documents.tsx';
 import { GoalPage } from './pages/Goal.tsx';
 import { NotFound, Planned } from './pages/Planned.tsx';
+import { Progress } from './pages/Progress.tsx';
 import { Schedule } from './pages/Schedule.tsx';
 import { Settings } from './pages/Settings.tsx';
 import { AssistProvider } from './assist.tsx';
@@ -23,6 +24,7 @@ function App() {
       <Route element={<Shell />}>
         <Route index element={<Overview />} />
         <Route path="schedule" element={<Schedule />} />
+        <Route path="progress" element={<Progress />} />
         <Route path="documents" element={<Documents />} />
         <Route path="goal" element={<GoalPage />} />
         <Route path="teach-back" element={<Planned title="Teach back" will="Explain a topic aloud to an AI student, in Hindi, English or a mix." />} />

@@ -1,14 +1,46 @@
+import type { Goal } from '@doneloop/shared';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
-import { duration, shortDay } from '../format.ts';
+import { duration, shortDay, WEEKDAYS } from '../format.ts';
+import { monday, progress, step, studies, weekday } from '../study.ts';
+import { Bars, Legend } from '../ui/Charts.tsx';
 import { ErrorNote, PageHeader, Panel, Skeleton } from '../ui/kit.tsx';
-import { SessionRow } from '../ui/SessionRow.tsx';
-import { useMark } from '../useMark.ts';
+import { Num, SessionRow } from '../ui/SessionRow.tsx';
 import { Vessels } from '../ui/Vessels.tsx';
+import { useMark } from '../useMark.ts';
 import { GoalForm } from './Goal.tsx';
 
 const LINK = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-accent px-4.5 font-semibold text-on-accent';
+const MORE = 'inline-flex min-h-11 items-center font-semibold text-accent';
+
+function Rack({ goal }: { goal: Goal }) {
+  const p = progress(goal);
+  // Starts on the topic being studied now.
+  const current = p.topics.find((t) => t.done < t.planned) ?? p.topics.at(-1)!;
+  const [picked, setPicked] = useState<string | null>(null);
+  const t = p.topics.find((x) => x.id === picked) ?? current;
+  return (
+    <Panel aria-label="Progress" className="grid items-end gap-x-10 gap-y-7 lg:grid-cols-[minmax(230px,1fr)_minmax(0,3fr)]">
+      <div className="flex h-full flex-col justify-between gap-6">
+        <div aria-live="polite" className="min-h-32">
+          <p className="text-sm text-mute">{t.id === current.id ? 'Studying now' : `Topic ${t.number}`}</p>
+          <h2 className="mt-1 text-xl leading-tight font-semibold">{t.title}</h2>
+          <p className="mt-1.5 text-[15px] text-mute">{`${duration(t.done)} of ${duration(t.planned)} studied. Understanding not assessed yet.`}</p>
+        </div>
+        <div className="flex items-end gap-4">
+          <span className="text-[56px] leading-[0.85] font-bold tracking-[-0.03em] sm:text-[72px]">{goal.completion}%</span>
+          <span className="text-mute">of the syllabus studied</span>
+        </div>
+      </div>
+      <div className="min-w-0">
+        <Vessels topics={p.topics} selected={t.id} onSelect={setPicked} />
+        <p className="mt-3 text-sm text-mute">Each marble is study you finished. Liquid will rise when a quiz shows you understand.</p>
+      </div>
+    </Panel>
+  );
+}
 
 export function Overview() {
   const q = useQuery({ queryKey: ['goal'], queryFn: api.goal });
@@ -33,63 +65,56 @@ export function Overview() {
         </Panel>
       </>
     );
-  const missed = goal.sessions.filter((s) => s.day < goal.today && !s.done);
-  const today = goal.sessions.filter((s) => s.day === goal.today);
-  const soon = goal.sessions.filter((s) => s.day > goal.today && !s.done).slice(0, 3);
-  const next = goal.sessions.find((s) => s.day > goal.today && !s.done);
-  const title = (id: string) => goal.topics.find((t) => t.id === id)?.title ?? '';
+  const all = studies(goal);
+  const p = progress(goal);
+  const missed = all.filter((s) => s.day < goal.today && !s.done);
+  const today = all.filter((s) => s.day === goal.today);
+  const soon = all.filter((s) => s.day > goal.today && !s.done).slice(0, 7);
+  const row = (s: (typeof all)[number], showDay = false) => <SessionRow key={s.key} study={s} showDay={showDay} busy={mark.isPending} onChange={(done) => mark.mutate({ ids: s.ids, done })} />;
+  const start = monday(goal.today);
   return (
     <>
       <PageHeader title={goal.title}>{`Deadline ${shortDay(goal.deadline)}. The plan finishes ${shortDay(goal.feasibility.finish)}.`}</PageHeader>
-      <Panel aria-label="Progress" className="flex flex-wrap items-end gap-x-8 gap-y-6">
-        <div className="flex flex-[1_1_180px] flex-wrap gap-x-9 gap-y-4">
-          <div>
-            <div className="text-[56px] leading-[0.95] font-bold tracking-[-0.03em] sm:text-[76px]">{goal.completion}%</div>
-            <div className="mt-1.5 text-mute">syllabus completed</div>
-          </div>
-          <div>
-            <div className="text-2xl leading-tight font-semibold">Not assessed</div>
-            <div className="text-mute">demonstrated mastery</div>
-          </div>
-        </div>
-        <div className="min-w-0 flex-[4_1_320px]">
-          <Vessels goal={goal} />
-          <p className="mt-3 text-sm text-mute lg:mt-9">A marble drops in as you finish studying. Liquid rises only when you prove you understand.</p>
-        </div>
-      </Panel>
+      <Rack goal={goal} />
       {mark.error && <ErrorNote error={mark.error} />}
       <div className="grid items-start gap-5 xl:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-5">
         <Panel aria-labelledby="today">
           <h2 id="today" className="text-xl font-semibold">Today{today.length ? `, ${duration(today.reduce((n, s) => n + s.minutes, 0))}` : ''}</h2>
-          {today.length ? (
-            <ul className="mt-2">{today.map((s) => <SessionRow key={s.id} session={s} title={title(s.topicId)} busy={mark.isPending} onChange={(done) => mark.mutate({ id: s.id, done })} />)}</ul>
-          ) : (
-            <p className="mt-1 text-mute">No study planned today.{next && ` Next is ${title(next.topicId)} on ${shortDay(next.day)}.`}</p>
+          {today.length ? <ul className="mt-2">{today.map((s) => row(s))}</ul> : <p className="mt-1 text-mute">No study planned today.</p>}
+          {missed.length > 0 && (
+            <>
+              <h3 className="mt-5 font-semibold text-warn">{`Missed, ${duration(missed.reduce((n, s) => n + s.minutes, 0))}`}</h3>
+              <ul className="mt-1">{missed.slice(0, 4).map((s) => row(s, true))}</ul>
+            </>
           )}
-          <Link to="/schedule" className="mt-3 inline-flex min-h-11 items-center font-semibold text-accent">See the whole schedule</Link>
         </Panel>
-        {soon.length > 0 && (
-          <Panel aria-labelledby="soon">
-            <h2 id="soon" className="text-xl font-semibold">Coming up</h2>
-            <ul className="mt-2">
-              {soon.map((s) => (
-                <li key={s.id} className="flex min-h-14 items-center justify-between gap-3 border-t border-line py-2 first:border-0">
-                  <span className="min-w-0">
-                    <span className="block font-semibold">{title(s.topicId)}</span>
-                    <span className="text-sm text-mute">{s.kind === 'learn' ? 'Learn and practise' : 'Quick revision'}, {duration(s.minutes)}</span>
-                  </span>
-                  <span className="text-sm whitespace-nowrap text-mute">{shortDay(s.day)}</span>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-        )}
-        {missed.length > 0 && (
-          <Panel aria-labelledby="missed">
-            <h2 id="missed" className="text-xl font-semibold">Missed, {duration(missed.reduce((n, s) => n + s.minutes, 0))}</h2>
-            <ul className="mt-2">{missed.slice(0, 5).map((s) => <SessionRow key={s.id} session={s} title={title(s.topicId)} showDay busy={mark.isPending} onChange={(done) => mark.mutate({ id: s.id, done })} />)}</ul>
-          </Panel>
-        )}
+        <Panel aria-labelledby="week">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="week" className="text-xl font-semibold">{`This week, ${duration(p.week.done)} of ${duration(p.week.planned)}`}</h2>
+            <Legend />
+          </div>
+          <Bars name="Study this week by day" points={p.days.filter((d) => d.day >= start && d.day < step(start, 7))} label={(d) => WEEKDAYS[weekday(d)]} tip={shortDay} now={goal.today} />
+          <Link to="/progress" className={MORE}>See all progress</Link>
+        </Panel>
+        </div>
+        <Panel aria-labelledby="soon">
+          <h2 id="soon" className="text-xl font-semibold">Coming up</h2>
+          <ul className="mt-2">
+            {soon.map((s) => (
+              <li key={s.key} className="flex min-h-14 items-center gap-3 border-t border-line py-2 first:border-0">
+                <Num n={s.number} />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{s.title}</span>
+                  <span className="text-sm text-mute">{s.kind === 'learn' ? 'Learn and practise' : 'Quick revision'}, {duration(s.minutes)}</span>
+                </span>
+                <span className="text-sm whitespace-nowrap text-mute">{shortDay(s.day)}</span>
+              </li>
+            ))}
+            {!soon.length && <li className="py-2 text-mute">Nothing left in the plan.</li>}
+          </ul>
+          <Link to="/schedule" className={MORE}>See the whole schedule</Link>
+        </Panel>
       </div>
     </>
   );

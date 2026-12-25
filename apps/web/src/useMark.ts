@@ -6,14 +6,18 @@ import { api } from './api.ts';
 export function useMark() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { id: string; done: boolean }) => api.setDone(v.id, v.done),
+    mutationFn: async (v: { ids: string[]; done: boolean }) => {
+      let goal: Goal | undefined;
+      for (const id of v.ids) goal = await api.setDone(id, v.done);
+      return goal;
+    },
     onMutate: async (v) => {
       await qc.cancelQueries({ queryKey: ['goal'] });
       const before = qc.getQueryData<Goal | null>(['goal']);
-      if (before) qc.setQueryData<Goal>(['goal'], { ...before, sessions: before.sessions.map((s) => (s.id === v.id ? { ...s, done: v.done } : s)) });
-      return { before };
+      if (before) qc.setQueryData<Goal>(['goal'], { ...before, sessions: before.sessions.map((s) => (v.ids.includes(s.id) ? { ...s, done: v.done, doneOn: v.done ? before.today : null } : s)) });
     },
-    onSuccess: (g) => qc.setQueryData(['goal'], g),
-    onError: (_e, _v, ctx) => qc.setQueryData(['goal'], ctx?.before),
+    onSuccess: (g) => g && qc.setQueryData(['goal'], g),
+    // Some of several may have been saved, so ask the server instead of guessing.
+    onError: () => qc.invalidateQueries({ queryKey: ['goal'] }),
   });
 }

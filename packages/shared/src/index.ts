@@ -70,6 +70,7 @@ export const Session = z.object({
   day: Day,
   minutes: z.number(),
   done: z.boolean(),
+  doneOn: Day.nullable(),
 });
 export type Session = z.infer<typeof Session>;
 export const Goal = z.object({

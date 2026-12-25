@@ -128,78 +128,82 @@
 .tick:checked::after { content: ''; width: 6px; height: 11px; margin-top: -3px; border: solid var(--bg, #0a1020); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 @media (forced-colors: active) { .tick { appearance: auto; } }
 
-/* ---- 3D glass. Light comes from the top left everywhere. ---- */
-.orb { display: block; border-radius: 50%;
-  background:
-    radial-gradient(circle at 32% 26%, #fff 0 5%, rgba(255,255,255,0.55) 9%, transparent 24%),
-    radial-gradient(circle at 68% 80%, var(--orb-4) 0, transparent 34%),
-    radial-gradient(circle at 38% 34%, var(--orb-1) 0, var(--orb-2) 38%, var(--orb-3) 82%);
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.28), inset -4px -6px 14px rgba(0,16,60,0.35), 0 8px 18px -6px var(--under); }
+/* Phones keep the glass look. From 64rem the app is solid: the test tubes are the only glass on the page. */
+:root { --done: #5B86F0; --planned: rgba(170,198,255,0.20); --plan-line: #8D97AB; --proven: #2E9E70; --sheet: #E9ECF2; --sheet-ink: #14161B; --tube: rgba(170,198,255,0.12); --tube-edge: #9AA6BD; --rack: #46506A; --sheen: rgba(255,255,255,0.10); --side: #0B0C0E; --side-ink: #B4B8C1; }
+:root[data-theme='light'] { --done: #1F4FD0; --planned: rgba(20,40,80,0.16); --plan-line: #767C88; --proven: #0E7A52; --sheet: #FFFFFF; --tube: rgba(60,90,140,0.07); --tube-edge: #6F7A8E; --rack: #3A3F4A; --sheen: rgba(255,255,255,0.5); --side: #15171C; }
+@media (min-width: 64rem) {
+  :root { --bg: #121316; --solid: #1B1D21; --glass: #1B1D21; --well: #141518; --line: #34373E; --edge: #34373E; --ink: #F1F1EE; --mute: #A9ACB4; --accent: #86A9FF; --on-accent: #0A1024; --tint: rgba(134,169,255,0.13); --planned: #3A3F49; --rack: #565C69; }
+  :root[data-theme='light'] { --bg: #F1F1EE; --solid: #FFFFFF; --glass: #FFFFFF; --well: #F7F7F4; --line: #DCDCD6; --edge: #DCDCD6; --ink: #15171C; --mute: #555962; --accent: #1F4FD0; --tint: rgba(31,79,208,0.08); --planned: #D3D6DC; }
+  .glass { border-radius: 14px; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 
-.scene { display: none; }
-.vessel { height: 10rem; }
-.tube { position: relative; display: block; height: 100%; overflow: hidden; border: 1.5px solid var(--line); border-top: 3px solid var(--edge); border-radius: 5px 5px 999px 999px; background: linear-gradient(90deg, var(--shine), transparent 28% 72%, var(--shine)), var(--well); }
-.liquid { position: absolute; inset: auto 0 0; background: var(--proof); }
-.marbles { position: absolute; inset: auto 0 3px; display: flex; flex-direction: column-reverse; align-items: center; gap: 1px; }
-.marble { width: min(78%, 34px); aspect-ratio: 1; animation: drop 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+.side { background: var(--side); color: var(--side-ink); }
+.side > a:first-child, .rail:hover { color: #fff; }
+.rail-on { background: #fff; color: #15171C; }
+.rail-on:hover { color: #15171C; }
+.side :focus-visible { outline-color: #86A9FF; }
+.side > div button { color: #fff; background: transparent; border-color: #42454E; }
+
+.num { display: inline-grid; flex: none; place-items: center; min-width: 1.75rem; height: 1.75rem; padding: 2px 5px 0; border-radius: 7px; background: var(--tint); color: var(--accent); font-size: 14px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+
+/* The rack: two solid bars behind real glass tubes. */
+.rack { position: relative; display: flex; align-items: flex-end; gap: clamp(3px, 1vw, 14px); padding: 0 clamp(4px, 1.2vw, 18px); }
+.rack::before, .rack::after { content: ''; position: absolute; inset-inline: 0; height: 10px; border-radius: 3px; background: var(--rack); }
+.rack::before { top: 22%; }
+.rack::after { bottom: 27px; z-index: 0; }
+.vessel { position: relative; z-index: 1; display: flex; flex: 1; flex-direction: column; align-items: center; gap: 12px; min-width: 0; height: 13rem; }
+.tube { position: relative; display: block; flex: 1; width: min(100%, 50px); border: 2px solid var(--tube-edge); border-top: 0; border-radius: 0 0 999px 999px; background: linear-gradient(90deg, transparent 12%, var(--sheen) 16% 24%, transparent 28%), color-mix(in srgb, var(--solid) 62%, transparent); }
+.tube::before { content: ''; position: absolute; top: -3px; left: -4px; right: -4px; height: 8px; border: 2px solid var(--tube-edge); border-radius: 5px; background: var(--solid); }
+.marbles { position: absolute; inset: 10px 3px 3px; display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; overflow: hidden; border-radius: 0 0 999px 999px; }
+.marble { flex: none; width: min(100%, 30px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 34% 28%, rgba(255,255,255,0.85) 0 7%, transparent 22%), var(--done); animation: drop 0.5s cubic-bezier(0.3, 1.3, 0.5, 1) both; }
 @keyframes drop { from { transform: translateY(-160px); opacity: 0; } }
+.liquid { position: absolute; inset: auto 2px 2px; border-radius: 0 0 999px 999px; background: var(--proven); }
+.vessel-n { min-width: 1.6em; border-radius: 6px; color: var(--mute); font-size: 14px; font-weight: 700; line-height: 22px; text-align: center; }
+.vessel:hover .tube, .vessel[aria-pressed='true'] .tube { border-color: var(--accent); }
+.vessel[aria-pressed='true'] .vessel-n { background: var(--accent); color: var(--on-accent); }
+@media (min-width: 64rem) { .vessel { height: 17rem; } }
+
 .chip, .prompt { background: var(--well); }
 .chip:hover { border-color: var(--accent); }
-.preview { background: var(--tint); }
+.preview { background: var(--well); }
 .just-filled { animation: lit 2.2s ease-out; }
-@keyframes lit { 0%, 45% { border-color: var(--accent); box-shadow: 0 0 0 4px var(--tint), 0 0 60px var(--tint), var(--shadow); } }
+@keyframes lit { 0%, 45% { border-color: var(--accent); box-shadow: 0 0 0 4px var(--tint); } }
 .dropping { outline: 3px dashed var(--accent); outline-offset: -8px; }
 
-.sheets { transform-style: preserve-3d; transition: transform 0.18s ease-out; }
-.sheet { position: absolute; inset: 0 14% 0 8%; border-radius: 10px; background: var(--sheet); color: var(--sheet-ink); box-shadow: 0 10px 18px -8px var(--under), inset 0 1px 0 #fff; }
-.sheet-2 { transform: translate3d(9%, 5px, -12px) rotate(3deg); opacity: 0.62; }
-.sheet-3 { transform: translate3d(17%, 11px, -24px) rotate(6deg); opacity: 0.34; }
-.sheet-1::after { content: ''; position: absolute; inset: auto 0 0; height: 45%; border-radius: inherit; background: linear-gradient(transparent, var(--sheet) 85%); }
-.scan { position: absolute; inset: 0 14% auto 8%; height: 3px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 18px 4px var(--accent); animation: scan 1.6s ease-in-out infinite alternate; }
+.sheet { position: absolute; inset: 0 14% 0 8%; border: 1px solid rgba(20,22,27,0.16); border-radius: 6px; background: var(--sheet); color: var(--sheet-ink); }
+.sheet-2 { transform: translate(7%, 5px) rotate(2.5deg); filter: brightness(0.94); }
+.sheet-3 { transform: translate(13%, 10px) rotate(5deg); filter: brightness(0.88); }
+.sheet-1::after { content: ''; position: absolute; inset: auto 0 0; height: 40%; border-radius: inherit; background: linear-gradient(transparent, var(--sheet) 85%); }
+.scan { position: absolute; inset: 0 14% auto 8%; height: 3px; background: var(--accent); animation: scan 1.6s ease-in-out infinite alternate; }
 @keyframes scan { to { transform: translateY(10.6rem); } }
-.doc-on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+.doc-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 
-.folder { position: relative; border: 1px solid var(--line); border-top-color: var(--edge); border-radius: 6px 16px 16px 16px; background: linear-gradient(160deg, var(--shine), transparent 45%), var(--solid); box-shadow: 0 10px 20px -10px var(--under), inset 0 1px 0 var(--lip); transition: transform 0.18s ease-out; }
-.folder::before { content: ''; position: absolute; top: -8px; left: -1px; width: 46%; height: 8px; border: 1px solid var(--edge); border-bottom: 0; border-radius: 7px 10px 0 0; background: var(--solid); }
-.folder-on, .folder-over { border-color: var(--accent); background: linear-gradient(160deg, var(--shine), transparent 45%), linear-gradient(var(--tint), var(--tint)), var(--solid); }
-.folder-over { transform: translateY(-4px) scale(1.03); }
+.folder { position: relative; border: 1px solid var(--line); border-radius: 3px 12px 12px 12px; background: var(--solid); }
+.folder::before { content: ''; position: absolute; top: -8px; left: -1px; width: 46%; height: 8px; border: 1px solid var(--line); border-bottom: 0; border-radius: 6px 8px 0 0; background: var(--solid); }
+.folder:hover, .folder-on, .folder-on::before, .folder-over { border-color: var(--accent); }
+.folder-on, .folder-over { background: linear-gradient(var(--tint), var(--tint)), var(--solid); }
 
-.today { background: var(--tint); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.block3d { color: var(--block-ink); background: linear-gradient(165deg, var(--shine), transparent 55%), oklch(var(--block-l) var(--block-c) var(--h)); box-shadow: inset 0 1px 0 var(--lip), inset 0 -3px 0 var(--under), 0 6px 12px -6px var(--under); transition: transform 0.15s ease-out; }
-.block3d .tick { border-color: currentColor; }
-.block-done { opacity: 0.62; box-shadow: inset 0 2px 5px var(--under); }
+.block-item { display: flex; flex-direction: column; gap: 5px; border: 1px solid var(--line); border-radius: 9px; padding: 8px; background: var(--solid); cursor: pointer; }
+.block-item:hover { border-color: var(--accent); }
+.block-revise { border-style: dashed; background: transparent; }
+.block-done { background: var(--well); color: var(--mute); text-decoration-line: line-through; }
+.block-done .num { background: var(--done); color: #fff; }
 
-@media (min-width: 64rem) {
-  .scene { display: block; position: fixed; inset: 0; z-index: -10; overflow: hidden; pointer-events: none; }
-  .scene .orb { position: absolute; opacity: 0.55; transform: translate(calc(var(--px, 0) * var(--d)), calc(var(--py, 0) * var(--d))); transition: transform 0.5s ease-out; }
-  .float-a { width: 300px; height: 300px; right: 22%; top: -90px; --d: -46px; }
-  .float-b { width: 190px; height: 190px; left: 5%; bottom: 7%; --d: -28px; }
-  .float-c { width: 120px; height: 120px; right: 25%; bottom: 20%; --d: -70px; }
-  .float-d { width: 230px; height: 230px; right: -60px; bottom: 12%; --d: -36px; }
+.tip { position: absolute; z-index: 5; bottom: 100%; width: max-content; border-radius: 8px; padding: 7px 10px; background: var(--ink); color: var(--bg); font-size: 14px; line-height: 1.35; pointer-events: none; opacity: 0; }
+.tip-on, .bar:hover .tip, .bar:focus-visible .tip { opacity: 1; }
+.tip-on { bottom: auto; }
+.bar:hover { background: var(--tint); }
 
-  .glass:not(.sticky, .fixed) { position: relative; }
-  .glass { border-radius: 24px;
-    background: linear-gradient(150deg, var(--shine), transparent 26% 78%, color-mix(in srgb, var(--shine) 45%, transparent)), var(--glass);
-    box-shadow: inset 0 1.5px 0 var(--lip), inset 1.5px 0 0 color-mix(in srgb, var(--lip) 45%, transparent), inset 0 -2px 0 var(--under), inset 0 -22px 34px -26px var(--orb-4), 0 28px 50px -22px var(--under), 0 6px 14px -8px var(--under); }
-  .glass::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.3s; background: radial-gradient(360px circle at var(--x, 50%) var(--y, 0), var(--shine), transparent 70%); }
-  .glass:hover::after { opacity: 0.55; }
-  .rail-on { background: linear-gradient(160deg, var(--shine), transparent 60%), var(--tint); box-shadow: inset 0 1px 0 var(--lip), inset 0 -2px 0 var(--under), 0 8px 16px -8px var(--under); }
-  .block3d:hover, .folder:hover { transform: translateY(-3px); }
+/* The chat handle: stays on the right edge, slides up and down. */
+.edge { position: fixed; z-index: 15; right: 0; top: calc(5rem + var(--at) * (100dvh - 14rem)); display: grid; place-items: center; width: 40px; height: 60px; border-radius: 12px 0 0 12px; background: var(--accent); color: var(--on-accent); box-shadow: 0 4px 14px rgba(0,0,0,0.25); cursor: grab; touch-action: none; transition: width 0.15s; }
+.edge:hover, .edge-drag { width: 50px; }
+.edge-drag { cursor: grabbing; }
 
-  /* The shelf. Each vessel is a round glass tube with a rim, a sheen and a reflection. */
-  .vessels { padding: 10px 14px 0; border-bottom: 12px solid var(--glass); border-image: linear-gradient(90deg, transparent, var(--edge) 12% 88%, transparent) 1; }
-  .vessel { height: 17rem; padding-bottom: 6px; -webkit-box-reflect: below 14px linear-gradient(transparent 90%, rgba(0,0,0,0.25)); transition: transform 0.25s ease-out; }
-  .vessel:hover { transform: translateY(-8px); }
-  .tube { overflow: visible; border: 0; border-radius: 8px 8px 999px 999px;
-    background: linear-gradient(90deg, var(--lip) 0 3%, transparent 9% 14%, var(--shine) 18% 27%, transparent 36% 82%, color-mix(in srgb, var(--orb-2) 40%, transparent) 95%, var(--lip)), color-mix(in srgb, var(--orb-2) 13%, transparent);
-    box-shadow: inset 0 -26px 26px -16px color-mix(in srgb, var(--orb-4) 55%, transparent), inset 0 0 0 1px var(--line), 0 18px 22px -14px var(--under); }
-  .tube::before { content: ''; position: absolute; z-index: 1; top: -9px; left: -5%; width: 110%; height: 18px; border-radius: 50%; border: 2.5px solid var(--lip); background: radial-gradient(ellipse at 50% 80%, var(--shine), var(--under)); }
-  .liquid { inset: auto 4% 4px; border-radius: 0 0 999px 999px; background: linear-gradient(90deg, var(--orb-3), var(--orb-2) 30%, var(--proof) 60%, var(--orb-3)); opacity: 0.9; }
-  .liquid::before { content: ''; position: absolute; top: -6px; left: 0; width: 100%; height: 12px; border-radius: 50%; background: var(--orb-4); }
-  .marbles { bottom: 6px; }
+@media (forced-colors: active) { .sheet, .folder, .marble, .edge, .rack::before, .rack::after { border: 1px solid; } }
+@media print {
+  :root, :root[data-theme] { color-scheme: light; --bg: #fff; --solid: #fff; --glass: #fff; --well: #fff; --line: #ccc; --ink: #000; --mute: #444; --accent: #1F4FD0; --done: #1F4FD0; --planned: #D3D6DC; --plan-line: #767C88; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .edge, button { display: none !important; }
+  svg[role='img'] { width: 100% !important; height: auto !important; }
+  .glass { box-shadow: none; break-inside: avoid; }
 }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .glass { background: var(--solid); }
-  .scene { display: none; }
-}
-@media (forced-colors: active) { .orb, .sheet, .folder, .block3d { border: 1px solid; } }

@@ -1,25 +1,26 @@
-import type { Goal } from '@doneloop/shared';
+import type { Progress } from '../study.ts';
 
 const MARBLES = 6;
-/** One glass vessel per topic. Marbles are study sessions finished. Liquid is proven understanding only, so studying never adds any. */
-export function Vessels({ goal, proven = {} }: { goal: Pick<Goal, 'topics' | 'sessions'>; proven?: Record<string, number> }) {
+/** One test tube per topic. Marbles are study finished. Liquid is proven understanding only, so studying never adds any. */
+export function Vessels({ topics, selected, onSelect, proven = {} }: { topics: Progress['topics']; selected: string; onSelect: (id: string) => void; proven?: Record<string, number> }) {
   return (
-    <ol aria-label="Proof by topic" className="vessels m-0 flex list-none items-end gap-1 p-0 sm:gap-2 lg:gap-3">
-      {goal.topics.map((t, i) => {
-        const mine = goal.sessions.filter((s) => s.topicId === t.id && s.kind === 'learn');
-        const done = mine.filter((s) => s.done).length;
+    <div role="group" aria-label="Topics" className="rack">
+      {topics.map((t) => {
         const p = proven[t.id];
-        const marbles = done && Math.max(1, Math.round((done / mine.length) * Math.min(MARBLES, mine.length)));
+        const marbles = t.done && Math.max(1, Math.round((t.done / t.planned) * Math.min(MARBLES, t.sessions)));
         return (
-          <li key={t.id} title={t.title} className="vessel min-w-0 flex-1" style={{ '--i': i } as React.CSSProperties}>
-            <span className="sr-only">{`${t.title}: ${done} of ${mine.length} study sessions done, ${p === undefined ? 'not assessed' : `${p}% proven`}`}</span>
-            <span aria-hidden="true" className="tube">
+          <button
+            key={t.id} type="button" title={t.title} aria-pressed={selected === t.id} onClick={() => onSelect(t.id)} className="vessel"
+            aria-label={`Topic ${t.number}, ${t.title}: ${t.finished} of ${t.sessions} study blocks done, ${p === undefined ? 'not assessed' : `${p}% proven`}`}
+          >
+            <span className="tube">
               {p !== undefined && <span className="liquid" style={{ height: `${p}%` }} />}
-              <span className="marbles">{Array.from({ length: marbles }, (_, k) => <span key={k} className="orb marble" />)}</span>
+              <span className="marbles">{Array.from({ length: marbles }, (_, k) => <span key={k} className="marble" />)}</span>
             </span>
-          </li>
+            <span className="vessel-n">{t.number}</span>
+          </button>
         );
       })}
-    </ol>
+    </div>
   );
 }

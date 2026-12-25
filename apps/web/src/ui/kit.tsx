@@ -17,6 +17,11 @@ const PATHS = {
   folder: 'M3 6h6l2 2h10v11H3z',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5',
   upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
+  chat: 'M4 5h16v11H11l-5 4v-4H4zM8 9h8M8 12.5h5',
+  chart: 'M4 20h16M7 20v-7M12 20V5M17 20v-11',
+  download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+  left: 'M15 5l-7 7 7 7',
+  right: 'M9 5l7 7-7 7',
   close: 'M6 6l12 12M18 6L6 18',
 } as const;
 export type IconName = keyof typeof PATHS;
@@ -59,7 +64,7 @@ export function Pill({ tone, children }: { tone: keyof typeof TONES; children: R
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <header>
-      <h1 className="m-0 text-[27px] leading-[1.1] font-bold tracking-[-0.01em] sm:text-[34px]">{title}</h1>
+      <h1 className="m-0 first-letter:uppercase text-[27px] leading-[1.1] font-bold tracking-[-0.01em] sm:text-[34px]">{title}</h1>
       {children && <p className="mt-1.5 max-w-[68ch] text-mute">{children}</p>}
     </header>
   );

@@ -81,7 +81,7 @@ function Card({ doc, on, onSelect, onOpen, onEdit, onRetry }: { doc: DocumentInf
   const s = STATUS[doc.status];
   return (
     <li className={`doc glass flex min-w-0 flex-col gap-3 p-3.5 ${on ? 'doc-on' : ''}`} draggable onDragStart={(e) => e.dataTransfer.setData('text/doneloop', doc.id)}>
-      <button type="button" aria-label={`Open ${doc.name}`} disabled={doc.status !== 'ready'} onClick={onOpen} className="tilt sheets relative block h-44 w-full text-left">
+      <button type="button" aria-label={`Open ${doc.name}`} disabled={doc.status !== 'ready'} onClick={onOpen} className="sheets relative block h-44 w-full text-left">
         <span aria-hidden="true" className="sheet sheet-3" />
         <span aria-hidden="true" className="sheet sheet-2" />
         <span className="sheet sheet-1 overflow-hidden p-3.5 text-[13px] leading-snug whitespace-pre-line">
@@ -103,6 +103,7 @@ function Card({ doc, on, onSelect, onOpen, onEdit, onRetry }: { doc: DocumentInf
         {doc.status === 'failed' && <button type="button" className={ACTION} onClick={onRetry}>Try again</button>}
         <button type="button" aria-label={`Move ${doc.name}`} className={ACTION} onClick={() => onEdit({ kind: 'move', ids: [doc.id] })}>Move</button>
         <button type="button" aria-label={`Rename ${doc.name}`} className={ACTION} onClick={() => onEdit({ kind: 'rename', doc })}>Rename</button>
+        <a href={`/api/v1/documents/${doc.id}/file`} download aria-label={`Download ${doc.name}`} className="inline-flex min-h-11 items-center font-semibold text-accent">Download</a>
         <button type="button" aria-label={`Delete ${doc.name}`} className="min-h-11 font-semibold text-mute hover:text-bad" onClick={() => onEdit({ kind: 'delete', ids: [doc.id] })}>Delete</button>
       </div>
     </li>
@@ -135,7 +136,7 @@ function Folder({ name, count, on, onClick, onDrop }: { name: string; count: num
   );
 }
 
-/** Below the wide layout there is no side panel, so questions and answers stay on the page. */
+/** Shown whenever the chat is not open beside the page. */
 function Questions({ ready }: { ready: number }) {
   const qc = useQueryClient();
   const { selected } = useAssist();
@@ -179,7 +180,7 @@ function Questions({ ready }: { ready: number }) {
 
 export function Documents() {
   const qc = useQueryClient();
-  const { selected, setSelected } = useAssist();
+  const { selected, setSelected, chat } = useAssist();
   const docs = useQuery({ queryKey: ['documents'], queryFn: api.documents, refetchInterval: (q) => (q.state.data?.some(busy) ? 1500 : false) });
   const refresh = () => qc.invalidateQueries({ queryKey: ['documents'] });
   const [language, setLanguage] = useState('en-IN');
@@ -286,7 +287,7 @@ export function Documents() {
           <p className="text-mute">{all.length ? 'Try another word or folder.' : 'Upload notes, a chapter or a photo of a page.'}</p>
         </Panel>
       )}
-      <div className="xl:hidden"><Questions ready={ready} /></div>
+      <div className={chat ? 'xl:hidden' : ''}><Questions ready={ready} /></div>
       {edit && <EditDialog edit={edit} folders={folders} onClose={() => setEdit(null)} />}
       {open && <PageView at={{ documentId: open.id, documentName: open.name, page: 1 }} onClose={() => setOpen(null)} />}
     </div>

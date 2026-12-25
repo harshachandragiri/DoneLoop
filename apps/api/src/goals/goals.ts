@@ -60,7 +60,7 @@ export class GoalService {
     if (!g) return null;
     const list = await this.db.select().from(topics).where(and(eq(topics.userId, userId), eq(topics.goalId, g.id))).orderBy(asc(topics.position));
     const sessions = await this.db
-      .select({ id: studySessions.id, topicId: studySessions.topicId, kind: studySessions.kind, day: studySessions.day, minutes: studySessions.minutes, done: studySessions.done })
+      .select({ id: studySessions.id, topicId: studySessions.topicId, kind: studySessions.kind, day: studySessions.day, minutes: studySessions.minutes, done: studySessions.done, doneOn: studySessions.doneOn })
       .from(studySessions)
       .innerJoin(schedules, eq(schedules.id, studySessions.scheduleId))
       .where(and(eq(schedules.userId, userId), eq(schedules.goalId, g.id), eq(schedules.status, 'active')))
@@ -113,7 +113,8 @@ export class GoalService {
   }
 
   async setDone(userId: string, sessionId: string, done: boolean): Promise<Goal> {
-    const [s] = await this.db.update(studySessions).set({ done }).where(and(eq(studySessions.userId, userId), eq(studySessions.id, sessionId))).returning({ id: studySessions.id });
+    const today = (await this.current(userId))?.today;
+    const [s] = await this.db.update(studySessions).set({ done, doneOn: done ? today : null }).where(and(eq(studySessions.userId, userId), eq(studySessions.id, sessionId))).returning({ id: studySessions.id });
     if (!s) throw new AppError(404, 'NOT_FOUND', 'That study session no longer exists.');
     return (await this.current(userId))!;
   }

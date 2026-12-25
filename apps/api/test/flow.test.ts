@@ -248,3 +248,21 @@ describe('assistant', () => {
     expect((await ask(b, 'x')).question).toBeNull();
   });
 });
+
+it('dates finished study, and lets only the owner download the original', async () => {
+  const a = await learner();
+  const g = (await a<Goal>('POST', '/goals', newGoal(inDays(60)))).body;
+  const s = (await a<Goal>('POST', `/goals/${g.id}/approve`)).body.sessions[0]!;
+  expect((await a<Goal>('PATCH', `/sessions/${s.id}`, { done: true })).body.sessions[0]).toMatchObject({ done: true, doneOn: g.today });
+  expect((await a<Goal>('PATCH', `/sessions/${s.id}`, { done: false })).body.sessions[0]!.doneOn).toBeNull();
+  const cookie = (await fetch(`${base}/me`)).headers.get('set-cookie')!.split(';')[0]!;
+  const bytes = await pdf();
+  const f = new FormData();
+  f.append('language', 'en-IN');
+  f.append('file', new Blob([bytes]), 'notes.pdf');
+  const up = (await (await fetch(`${base}/documents`, { method: 'POST', headers: { cookie, origin: config.WEB_ORIGIN }, body: f })).json()) as DocumentInfo;
+  const file = await fetch(`${base}/documents/${up.id}/file`, { headers: { cookie } });
+  expect(file.headers.get('content-disposition')).toContain('attachment');
+  expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
+  expect((await a('GET', `/documents/${up.id}/file`)).status).toBe(404);
+});

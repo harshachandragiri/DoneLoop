@@ -10,7 +10,7 @@ Last updated: 2026-12-25
 
 **Added the same day at the owner's request:** desktop redesign with 3D glass, an assistant panel with previews, and a Document Manager with folders.
 
-**Checked:** 58 automated tests; the full journey in Chrome against live Sarvam with a 2-page PDF; phone widths; both themes on the schedule.
+**Checked:** 59 automated tests; the full journey in Chrome against live Sarvam with a 2-page PDF; phone widths; both themes on the schedule.
 
 **Not verified:** scanned or handwritten documents, long PDFs against live Sarvam, answers in Indian languages other than Hindi, hosted Postgres.
 

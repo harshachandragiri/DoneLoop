@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Ask, LANGUAGES, type Answer, type DocumentInfo, type DocumentPage, UpdateDocument } from '@doneloop/shared';
 import { and, asc, cosineDistance, desc, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { DB, type Db } from '../db/db.ts';
 import { answers, chunks, documentPages, documents } from '../db/schema.ts';
 import { AppError, parse } from '../errors.ts';
@@ -98,6 +98,12 @@ export class DocumentService {
     const [row] = await this.db.select(INFO).from(documents).where(this.mine(userId, id));
     if (!row) throw new AppError(404, 'NOT_FOUND', 'That document no longer exists.');
     return { ...row, createdAt: row.createdAt.toISOString() };
+  }
+
+  async original(userId: string, id: string) {
+    const [row] = await this.db.select({ name: documents.name, mimeType: documents.mimeType, content: documents.content }).from(documents).where(this.mine(userId, id));
+    if (!row) throw new AppError(404, 'NOT_FOUND', 'That document no longer exists.');
+    return row;
   }
 
   async page(userId: string, id: string, page: number): Promise<DocumentPage> {
@@ -250,6 +256,14 @@ export class DocumentController {
   @HttpCode(200)
   async ask(@Req() req: Request, @Body() body: unknown) {
     return this.documents.ask(await this.uid(req), parse(Ask, body));
+  }
+  @Get(':id/file')
+  async file(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    const d = await this.documents.original(await this.uid(req), id);
+    const ext = d.mimeType === 'application/pdf' ? '.pdf' : d.mimeType === 'image/png' ? '.png' : '.jpg';
+    // Always a download, never shown inline, so an uploaded file cannot run in our page.
+    res.attachment(d.name.toLowerCase().endsWith(ext) ? d.name : d.name + ext).type(d.mimeType).setHeader('cache-control', 'private, no-store');
+    res.send(d.content);
   }
   @Get(':id/pages/:page')
   async page(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Param('page', ParseIntPipe) page: number) {

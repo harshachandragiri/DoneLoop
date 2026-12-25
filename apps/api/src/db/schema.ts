@@ -139,6 +139,8 @@ export const studySessions = pgTable(
     day: date('day').notNull(),
     minutes: integer('minutes').notNull(),
     done: boolean('done').notNull().default(false),
+    /** The learner's own date when it was ticked, for honest daily progress. */
+    doneOn: date('done_on'),
   },
   (t) => [
     index('study_sessions_day').on(t.userId, t.day),
