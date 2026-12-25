@@ -44,6 +44,13 @@ export const modelCalls = pgTable(
     outputTokens: integer('output_tokens'),
     latencyMs: integer('latency_ms').notNull(),
     costInr: doublePrecision('cost_inr').notNull().default(0),
+    /** Which request this was, such as "syllabus". */
+    name: text('name'),
+    /** A short fingerprint of the instructions, so results of two versions can be told apart. */
+    prompt: text('prompt'),
+    /** The start of what was asked and answered. Kept only for requests that cannot give away a check. */
+    input: text('input'),
+    output: text('output'),
     createdAt: createdAt(),
   },
   (t) => [index('model_calls_user_created').on(t.userId, t.createdAt), index('model_calls_run').on(t.runId)],
@@ -306,7 +313,7 @@ export const evidence = pgTable(
     userId: uuid('user_id').notNull(),
     conceptId: uuid('concept_id').notNull(),
     attemptId: uuid('attempt_id').notNull(),
-    source: text('source').$type<'quiz' | 'teach' | 'practice'>().notNull(),
+    source: text('source').$type<'quiz' | 'teach' | 'practice' | 'recall'>().notNull(),
     result: text('result').$type<'shown' | 'partly' | 'missing' | 'wrong'>().notNull(),
     /** The learner's own words. */
     quote: text('quote'),
@@ -329,6 +336,7 @@ export const tests = pgTable(
     status: text('status').$type<'open' | 'finished'>().notNull().default('open'),
     topicIds: uuid('topic_ids').array().notNull(),
     leftOut: uuid('left_out').array().notNull(),
+    recall: boolean('recall').notNull().default(false),
     questions: jsonb('questions').$type<(KeyedQuestion & { topicId: string })[]>().notNull(),
     answers: jsonb('answers').$type<{ choice: number; sure: 1 | 2 | 3 }[]>(),
     score: integer('score'),
@@ -336,7 +344,7 @@ export const tests = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
-    uniqueIndex('tests_one_open').on(t.goalId).where(sql`status = 'open'`),
+    uniqueIndex('tests_one_open').on(t.goalId, t.recall).where(sql`status = 'open'`),
     foreignKey({ name: 'tests_goal_fk', columns: [t.userId, t.goalId], foreignColumns: [goals.userId, goals.id] }).onDelete('cascade'),
   ],
 );

@@ -13,7 +13,7 @@ import { RunService } from '../runs/runs.ts';
 import { SarvamError } from '../sarvam/client.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
 import { SessionService } from '../session/session.ts';
-import { askBack, markTalk, plantMistake, readDrawing, secondOpinion, setScene, teach, writeCheck, type Drawn } from './examiner.ts';
+import { askBack, markTalk, plantMistake, plot, readDrawing, secondOpinion, setScene, teach, writeCheck, type Drawn } from './examiner.ts';
 import type { Result } from '../learner/understanding.ts';
 import { gaps, quizScore, talkScore, total } from './score.ts';
 
@@ -188,8 +188,13 @@ export class CheckService {
     return this.runs.run(userId, 'Explain a topic', async (ctx) => {
       const [sources, learner] = await Promise.all([this.documents.passages(userId, `${subject.title}. ${about ?? subject.objective}`, ctx), this.learner.context(userId)]);
       const text = await ctx.step('Write the explanation', () => teach(this.sarvam.client, subject, about, LANGUAGES[language], sources, learner, { onCall: ctx.onCall }));
+      // A lesson is complete without a chart, so a failure here only leaves it out.
+      const chart = await ctx.step('See whether a chart helps', () => plot(this.sarvam.client, subject, text, { onCall: ctx.onCall }), (c) => (c ? c.title : 'Not for this idea')).catch((e: unknown) => {
+        if (e instanceof SarvamError) return null;
+        throw e;
+      });
       const read = sources.slice(0, 3).map((s) => ({ documentId: s.documentId, documentName: s.documentName, page: s.page, quote: s.content.slice(0, 180) }));
-      return { text: unmark(text), read };
+      return { text: unmark(text), chart, read };
     });
   }
 }

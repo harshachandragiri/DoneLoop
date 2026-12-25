@@ -16,6 +16,10 @@ export class RunController {
   async list(@Req() req: Request) {
     return { items: await this.runs.list((await this.sessions.require(req)).id) };
   }
+  @Get('costs')
+  async costs(@Req() req: Request) {
+    return { items: await this.runs.costs((await this.sessions.require(req)).id) };
+  }
   @Get('live')
   async live(@Req() req: Request) {
     return { run: await this.runs.live((await this.sessions.require(req)).id) };

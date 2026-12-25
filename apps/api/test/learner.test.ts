@@ -1,11 +1,11 @@
 import type { INestApplication } from '@nestjs/common';
-import type { AssistantReply, Check, ChatInfo, ChatLog, ConceptInfo, Goal, Lesson, Preferences } from '@doneloop/shared';
+import type { AssistantReply, Check, ChatInfo, ChatLog, ConceptInfo, Goal, LearningResults, Lesson, Preferences, RunCosts, RunDetail, RunInfo, TopicTest } from '@doneloop/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { DB, type Db } from '../src/db/db.ts';
-import { checks, evidence } from '../src/db/schema.ts';
+import { checks, evidence, tests } from '../src/db/schema.ts';
 import { leans } from '../src/learner/learner.ts';
 import { root, stand, type Seen } from '../src/learner/understanding.ts';
 import { repeats } from '../src/assistant/chats.ts';
@@ -120,7 +120,7 @@ describe('concepts', () => {
     await finish(a, g.topics[0]!.id, () => false);
     sent.length = 0;
     await a<Lesson>('POST', '/checks/explain', { topicId: g.topics[0]!.id, about: null, language: 'en-IN' });
-    expect(sent.at(-1)!.messages[1]!.content).toMatch(/Still weak on: First idea \(they believed: "Wrong/);
+    expect(sent.find((s) => s.messages[0]!.content.startsWith('Teach one idea'))!.messages[1]!.content).toMatch(/Still weak on: First idea \(they believed: "Wrong/);
     await ask(a, 'What is a vector?');
     expect(sim.thoughts.at(-1)![0]!.content).toContain('Still weak on: First idea');
   });
@@ -216,5 +216,84 @@ describe('kept chats', () => {
     expect(sim.thoughts.length).toBe(spent);
     expect((await say(a, 'What is a left join?')).body.reply).not.toContain('quiz you have open');
     expect(repeats('How do I join two tables?', 'Orders LEFT JOIN customers returns more rows than orders has. What does that tell you?')).toBe(false);
+  });
+});
+
+describe('recall checks and results', () => {
+  const answer = async (call: Call, t: TopicTest, right: boolean) => {
+    const [row] = await db.select().from(tests).where(eq(tests.id, t.id));
+    return (await call<TopicTest>('POST', `/tests/${t.id}/answers`, { answers: row!.questions.map((q) => ({ choice: right ? q.correct : (q.correct + 1) % 4, sure: 3 })) })).body;
+  };
+  it('asks three questions, keeps an open practice test, and never marks a topic as proven', async () => {
+    const a = await learner();
+    const g = await active(a);
+    const topicIds = [g.topics[0]!.id];
+    const practice = (await a<TopicTest>('POST', '/tests', { topicIds, perTopic: 3 })).body;
+    const first = (await a<TopicTest>('POST', '/tests', { topicIds, perTopic: 3, recall: true })).body;
+    expect([practice.recall, first.recall, first.questions.length, first.review]).toEqual([false, true, 3, null]);
+    expect(first.questions.every((q) => !q.about && !('correct' in q))).toBe(true);
+    // Asking again goes on with the open one, and costs nothing.
+    sent.length = 0;
+    expect((await a<TopicTest>('POST', '/tests', { topicIds, perTopic: 3, recall: true })).body.id).toBe(first.id);
+    expect(sent).toHaveLength(0);
+    expect((await a<{ items: TopicTest[] }>('GET', '/tests')).body.items.filter((t) => t.status === 'open')).toHaveLength(2);
+    expect((await answer(a, first, true)).score).toBe(100);
+    expect((await db.select().from(evidence).where(eq(evidence.attemptId, first.id))).every((e) => e.source === 'recall')).toBe(true);
+    expect((await a<{ goal: Goal }>('GET', '/goal')).body.goal.topics[0]!.passed).toBe(false);
+    for (const bad of [{ topicIds, perTopic: 5, recall: true }, { topicIds: g.topics.slice(0, 2).map((t) => t.id), perTopic: 3, recall: true }]) expect((await a('POST', '/tests', bad)).status).toBe(400);
+  });
+  it('compares the first and latest check, and finds what keeps going wrong', async () => {
+    const a = await learner();
+    expect((await a<LearningResults>('GET', '/learner/results')).body).toEqual({ topics: [], repeated: [] });
+    const g = await active(a);
+    const id = g.topics[0]!.id;
+    await finish(a, id, () => false);
+    expect((await a<LearningResults>('GET', '/learner/results')).body.repeated).toEqual([]);
+    await finish(a, id, () => false);
+    await finish(a, id, () => true);
+    const t = (await a<TopicTest>('POST', '/tests', { topicIds: [id], perTopic: 3, recall: true })).body;
+    await answer(a, t, true);
+    const { topics, repeated } = (await a<LearningResults>('GET', '/learner/results')).body;
+    expect(topics).toHaveLength(1);
+    expect(topics[0]).toMatchObject({ topicId: id, checks: 3, recall: [{ score: 100, days: 0 }] });
+    expect(topics[0]!.latest!).toBeGreaterThan(topics[0]!.first!);
+    expect(repeated.length).toBeGreaterThan(0);
+    expect(repeated[0]).toMatchObject({ times: 2, state: 'strong' });
+    const b = await learner();
+    expect((await b<LearningResults>('GET', '/learner/results')).body).toEqual({ topics: [], repeated: [] });
+  }, 20_000);
+});
+
+describe('charts in lessons', () => {
+  const explain = async (chart: object | null) => {
+    const a = await learner();
+    const g = await active(a);
+    sim.chart = chart;
+    const r = await a<Lesson>('POST', '/checks/explain', { topicId: g.topics[0]!.id, about: null, language: 'en-IN' });
+    expect([r.status, Boolean(r.body.text)]).toEqual([200, true]);
+    return r.body.chart;
+  };
+  const good = { helps: true, kind: 'bar', title: 'Rows', unit: 'rows', labels: ['A', 'B'], series: [{ name: 'Orders', values: [100, 300] }] };
+  it('keeps figures that fit together', async () => expect(await explain(good)).toEqual({ kind: 'bar', title: 'Rows', unit: 'rows', labels: ['A', 'B'], series: [{ name: 'Orders', values: [100, 300] }] }));
+  it.each([['no chart helps', { ...good, helps: false }], ['a value is missing', { ...good, series: [{ name: 'Orders', values: [100] }] }], ['a figure is not in the lesson', { ...good, series: [{ name: 'Orders', values: [100, 250] }] }], ['two labels are the same', { ...good, labels: ['A', 'A'] }], ['the call fails', null]])('leaves the chart out when %s', async (_, chart) => expect(await explain(chart)).toBeNull());
+});
+
+describe('what the Control Tower shows', () => {
+  it('shows ordinary requests, and hides everything about a check', async () => {
+    const a = await learner();
+    const g = await active(a);
+    await a('POST', '/checks', { topicId: g.topics[0]!.id });
+    await ask(a, 'What is a vector?');
+    const list = (await a<{ items: RunInfo[] }>('GET', '/runs')).body.items;
+    const calls = (await Promise.all(list.map((r) => a<RunDetail>('GET', `/runs/${r.id}`)))).flatMap((r) => r.body.steps.flatMap((s) => s.calls.map((c) => ({ ...c, step: s.name }))));
+    const check = calls.filter((c) => /questions|concepts/i.test(c.step));
+    expect(check.length).toBeGreaterThanOrEqual(3);
+    expect(check.every((c) => c.hidden && c.input === null && c.output === null && /^[0-9a-f]{7}$/.test(c.prompt!))).toBe(true);
+    expect(calls.some((c) => c.step.startsWith('Think') && !c.hidden && c.input?.includes('vector') && c.output)).toBe(true);
+    // Neither the answers nor the ideas are anywhere in what this learner can read.
+    expect(JSON.stringify(calls)).not.toMatch(/Right 1|The first step decides/);
+    const costs = (await a<RunCosts>('GET', '/runs/costs')).body.items;
+    expect(costs.find((c) => c.kind === 'Write a topic check')).toMatchObject({ runs: 1 });
+    expect((await (await learner())<RunCosts>('GET', '/runs/costs')).body.items).toEqual([]);
   });
 });

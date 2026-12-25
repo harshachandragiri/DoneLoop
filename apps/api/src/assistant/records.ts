@@ -38,8 +38,8 @@ export const CATALOGUE = {
     fields: { day: ['date', 'day it was finished'], topic: ['text', 'topic title'], score: ['percent', 'final score'], quiz: ['percent', 'quiz half'], explaining: ['percent', 'explaining half'], passed: ['yesno', 'reached the pass mark'] },
   },
   quiz_answers: {
-    about: 'One row for each quiz question answered, in checks and practice tests. Use it for confidence against correctness.',
-    fields: { day: ['date', 'day answered'], topic: ['text', 'topic title'], idea: ['text', 'idea tested'], right: ['yesno', 'answered correctly'], sure: ['text', 'guessing, fairly sure or certain'], from: ['text', 'check or practice test'] },
+    about: 'One row for each quiz question answered, in checks, practice tests and recall checks. Use it for confidence against correctness.',
+    fields: { day: ['date', 'day answered'], topic: ['text', 'topic title'], idea: ['text', 'idea tested'], right: ['yesno', 'answered correctly'], sure: ['text', 'guessing, fairly sure or certain'], from: ['text', 'check, practice test or recall check'] },
   },
   weak_points: {
     about: 'What to prepare next, from the latest check of each topic that is not proven.',
@@ -110,7 +110,7 @@ export function records(goal: Goal | null, checks: Check[], tests: TopicTest[], 
     checks: finished.map((c) => ({ day: c.finishedOn, topic: title(c.topicId), score: c.score, quiz: c.quizScore, explaining: c.talkScore, passed: c.passed })),
     quiz_answers: [
       ...finished.flatMap((c) => (c.review?.questions ?? []).map((q) => ({ day: c.finishedOn, topic: title(c.topicId), idea: q.about, right: q.choice === q.correct, sure: SURE[q.sure]!, from: 'check' }))),
-      ...tests.flatMap((t) => (t.review ?? []).map((q) => ({ day: t.finishedOn, topic: title(q.topicId), idea: q.about, right: q.choice === q.correct, sure: SURE[q.sure]!, from: 'practice test' }))),
+      ...tests.flatMap((t) => (t.review ?? []).map((q) => ({ day: t.finishedOn, topic: title(q.topicId), idea: q.about, right: q.choice === q.correct, sure: SURE[q.sure]!, from: t.recall ? 'recall check' : 'practice test' }))),
     ],
     weak_points: (goal?.topics ?? []).filter((t) => !t.passed).flatMap((t) => (finished.filter((c) => c.topicId === t.id).at(-1)?.gaps ?? []).map((g) => ({ topic: t.title, idea: g.about, why: WHY[g.kind] }))),
     documents: documents.map((d) => ({ name: d.name, folder: d.folder || null, pages: d.pageCount, added: d.createdAt.slice(0, 10), status: d.status === 'ready' || d.status === 'failed' ? d.status : 'reading' })),

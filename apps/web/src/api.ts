@@ -1,4 +1,4 @@
-import { ChatInfo, ChatInfoList, ChatLog, type ChatNote, ReviewSheet, type SaveReview, ConceptList, Preferences, Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, FolderList, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
+import { ChatInfo, ChatInfoList, ChatLog, type ChatNote, ReviewSheet, type SaveReview, ConceptList, Preferences, Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, FolderList, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe, LearningResults, PictureAnswer, RunCosts, type AskPicture } from '@doneloop/shared';
 import { z, type ZodType } from 'zod';
 
 export class ApiError extends Error {
@@ -40,6 +40,7 @@ export const api = {
   preferences: () => call(Preferences, 'GET', '/learner/preferences'),
   savePreferences: (body: Preferences) => call(Preferences, 'PUT', '/learner/preferences', body),
   concepts: async () => (await call(ConceptList, 'GET', '/learner/concepts')).items,
+  results: () => call(LearningResults, 'GET', '/learner/results'),
   goal: async () => (await call(MaybeGoal, 'GET', '/goal')).goal,
   createGoal: (body: CreateGoal) => call(Goal, 'POST', '/goals', body),
   updateGoal: (id: string, body: UpdateGoal) => call(Goal, 'PATCH', `/goals/${id}`, body),
@@ -67,6 +68,7 @@ export const api = {
   stopReminders: (token: string) => call(Empty, 'POST', '/reminders/stop', { token }),
   openSample: (tz: string, who: DemoId = 'asha') => call(Empty, 'POST', '/sample', { timezone: tz, who }),
   runs: async () => (await call(RunList, 'GET', '/runs')).items,
+  costs: async () => (await call(RunCosts, 'GET', '/runs/costs')).items,
   run: (id: string) => call(RunDetail, 'GET', `/runs/${id}`),
   live: async () => (await call(LiveRun, 'GET', '/runs/live')).run,
   breakNext: (fault: Fault) => call(Empty, 'POST', '/runs/fault', { fault }),
@@ -89,6 +91,7 @@ export const api = {
     form.append('file', file);
     return call(DocumentInfo, 'POST', '/documents', form);
   },
+  askPicture: (id: string, body: AskPicture) => call(PictureAnswer, 'POST', `/documents/${id}/look`, body),
   retryDocument: (id: string) => call(Empty, 'POST', `/documents/${id}/retry`),
   deleteDocument: (id: string) => call(Empty, 'DELETE', `/documents/${id}`),
   page: (id: string, page: number) => call(DocumentPage, 'GET', `/documents/${id}/pages/${page}`),

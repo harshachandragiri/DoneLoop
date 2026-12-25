@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Inject, Injectable } from '@nestjs/common';
-import type { Fault, RunDetail, RunInfo } from '@doneloop/shared';
+import type { Fault, RunCosts, RunDetail, RunInfo } from '@doneloop/shared';
 import { and, asc, count, desc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm';
 import { CONFIG, type Config } from '../config.ts';
 import { DB, type Db } from '../db/db.ts';
@@ -19,6 +19,11 @@ const PER_DAY = 800;
 const USER_DAY_INR = 50;
 /** A sample learner is free to open, so each one gets less of the shared budget. */
 const SAMPLE_DAY_INR = 25;
+
+/** Requests that are safe to show. Everything else about a check could give away its answers, so anything not named here stays hidden. */
+const OPEN = new Set(['step', 'intent', 'rewritten', 'syllabus', 'outline', 'lesson', 'chart', 'answer', 'picture']);
+const KEEP = 800;
+const cut = (s: string | undefined) => (s && s.length > KEEP ? `${s.slice(0, KEEP)}…` : s);
 
 /** Which run and step the current code belongs to. It follows async calls, so nothing has to pass it along. */
 const here = new AsyncLocalStorage<{ ctx: RunContext; stepId: string | null; fault: { kind: Fault | null } }>();
@@ -67,7 +72,7 @@ export class RunService {
     const ctx: RunContext = {
       runId,
       onCall: async (r) => {
-        await this.db.insert(modelCalls).values({ userId, runId, stepId: here.getStore()?.stepId, ...r });
+        await this.db.insert(modelCalls).values({ userId, runId, stepId: here.getStore()?.stepId, ...r, ...(OPEN.has(r.name ?? '') ? { input: cut(r.input), output: cut(r.output) } : { input: null, output: null }) });
       },
       step: async (name, fn, detail) => {
         const at = here.getStore()!;
@@ -132,7 +137,7 @@ export class RunService {
       calls: calls.length, problems: calls.filter((c) => c.status !== 'ok').length + steps.filter((s) => s.status === 'failed' && !calls.some((c) => c.stepId === s.id && c.status !== 'ok') && !steps.some((k) => k.parentId === s.id && k.status === 'failed')).length, costInr: calls.reduce((n, c) => n + c.costInr, 0),
       steps: steps.map((s) => ({
         id: s.id, parentId: s.parentId, name: s.name, status: s.status, detail: s.detail, errorClass: s.errorClass, from: since(s.startedAt), to: s.finishedAt && since(s.finishedAt),
-        calls: calls.filter((c) => c.stepId === s.id).map((c) => ({ capability: c.capability, model: c.model, ok: c.status === 'ok', errorClass: c.errorClass, ms: c.latencyMs, tokens: (c.inputTokens ?? 0) + (c.outputTokens ?? 0), costInr: c.costInr })),
+        calls: calls.filter((c) => c.stepId === s.id).map((c) => ({ capability: c.capability, model: c.model, ok: c.status === 'ok', errorClass: c.errorClass, ms: c.latencyMs, tokens: (c.inputTokens ?? 0) + (c.outputTokens ?? 0), costInr: c.costInr, prompt: c.prompt, input: c.input, output: c.output, hidden: (c.name !== null || c.capability === 'decide') && !OPEN.has(c.name ?? '') })),
       })),
     };
   }
@@ -143,6 +148,11 @@ export class RunService {
     const [r] = await this.load(userId, eq(runs.id, id), 1);
     if (!r) throw new AppError(404, 'NOT_FOUND', 'That run no longer exists.');
     return r;
+  }
+  /** Finished work only, so a run that broke off does not make its kind look cheap. */
+  async costs(userId: string): Promise<RunCosts['items']> {
+    const per = this.db.select({ id: runs.id, kind: runs.kind, inr: sql<number>`sum(${modelCalls.costInr})`.as('inr') }).from(runs).innerJoin(modelCalls, eq(modelCalls.runId, runs.id)).where(and(eq(runs.userId, userId), eq(runs.status, 'succeeded'))).groupBy(runs.id, runs.kind).as('per');
+    return this.db.select({ kind: per.kind, runs: sql<number>`count(*)::int`, averageInr: sql<number>`avg(${per.inr})::float8` }).from(per).groupBy(per.kind).orderBy(sql`avg(${per.inr}) desc`);
   }
   /** What is happening right now, if anything. */
   async live(userId: string): Promise<RunDetail | null> {

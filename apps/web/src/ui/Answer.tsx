@@ -1,6 +1,6 @@
 import type { Answer, Citation, Language } from '@doneloop/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../api.ts';
 import { Icon, Pill, Skeleton } from './kit.tsx';
 import { ReadIn, useTranslated } from './ReadIn.tsx';
@@ -50,7 +50,7 @@ export function AnswerBody({ answer }: { answer: Answer }) {
 const squash = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
 
 /** One page of a document as Sarvam read it. With a quote, the supporting passage is highlighted. */
-export function PageView({ at, onClose }: { at: { documentId: string; documentName: string; page: number; quote?: string }; onClose: () => void }) {
+export function PageView({ at, onClose, children }: { at: { documentId: string; documentName: string; page: number; quote?: string }; onClose: () => void; children?: ReactNode }) {
   const [page, setPage] = useState(at.page);
   const ref = useRef<HTMLDialogElement>(null);
   const q = useQuery({ queryKey: ['page', at.documentId, page], queryFn: () => api.page(at.documentId, page) });
@@ -68,6 +68,7 @@ export function PageView({ at, onClose }: { at: { documentId: string; documentNa
         <button type="button" aria-label="Close" className="grid size-11 shrink-0 place-items-center rounded-xl border border-[#d5deee]" onClick={() => ref.current?.close()}><Icon name="close" /></button>
       </div>
       <div className="flex flex-col gap-3 p-5 sm:p-8">
+        {children}
         {quote && <p className="rounded-lg bg-[#eaf1ff] p-3 text-[15px]"><strong>Quoted:</strong> “{at.quote}”</p>}
         {q.isPending && <Skeleton />}
         {q.error && <p className="font-medium">This page is not available. It may have no readable text.</p>}

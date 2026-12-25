@@ -6,6 +6,7 @@ import { useAssist } from '../assist.tsx';
 import { plural } from '../format.ts';
 import { AnswerBody, PageView } from '../ui/Answer.tsx';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
+import { Picture } from '../ui/Picture.tsx';
 
 const STATUS: Record<DocumentInfo['status'], { label: string; tone: 'accent' | 'ok' | 'bad' }> = {
   queued: { label: 'Waiting', tone: 'accent' },
@@ -297,7 +298,7 @@ export function Documents() {
       )}
       <div className={chat ? 'xl:hidden' : ''}><Questions ready={ready} /></div>
       {edit && <EditDialog edit={edit} folders={folders} onFolder={setFolder} onClose={() => setEdit(null)} />}
-      {open && <PageView at={{ documentId: open.id, documentName: open.name, page: 1 }} onClose={() => setOpen(null)} />}
+      {open && <PageView at={{ documentId: open.id, documentName: open.name, page: 1 }} onClose={() => setOpen(null)}>{open.picture && <Picture doc={open} />}</PageView>}
     </div>
   );
 }

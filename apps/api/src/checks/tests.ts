@@ -18,7 +18,7 @@ import { quizScore } from './score.ts';
 export function toTest(t: typeof tests.$inferSelect): TopicTest {
   const over = t.status === 'finished' && t.answers;
   return {
-    id: t.id, status: t.status, topicIds: t.topicIds, leftOut: t.leftOut, score: t.score, createdAt: t.createdAt.toISOString(), finishedOn: t.finishedOn,
+    id: t.id, status: t.status, topicIds: t.topicIds, leftOut: t.leftOut, recall: t.recall, score: t.score, createdAt: t.createdAt.toISOString(), finishedOn: t.finishedOn,
     questions: t.questions.map(({ topicId, about, question, options }) => ({ topicId, about: over ? about : '', question, options })),
     review: over ? t.questions.map((q, i) => ({ ...q, choice: t.answers![i]!.choice, sure: t.answers![i]!.sure })) : null,
   };
@@ -42,18 +42,23 @@ export class TestService {
     return (await this.db.select().from(tests).where(and(eq(tests.userId, userId), eq(tests.goalId, goal.id))).orderBy(asc(tests.createdAt))).map(toTest);
   }
 
-  /** Writes questions for each topic side by side. Starting a new test replaces an unfinished one. */
-  async start(userId: string, { topicIds, perTopic }: StartTest): Promise<TopicTest> {
+  /** Writes questions for each topic side by side. Starting a new test replaces an unfinished one of the same sort. */
+  async start(userId: string, { topicIds, perTopic, recall = false }: StartTest): Promise<TopicTest> {
     const goal = await this.goals.current(userId);
     const picked = [...new Set(topicIds)].map((id) => goal?.topics.find((t) => t.id === id));
     if (!goal || picked.some((t) => !t)) throw new AppError(404, 'NOT_FOUND', 'One of those topics is not in your plan.');
     if (goal.status !== 'active') throw new AppError(409, 'INVALID_STATE', 'Approve your plan first.');
+    if (recall) {
+      // An unfinished recall check on this topic goes on. Writing another would only cost more.
+      const [open] = await this.db.select().from(tests).where(and(eq(tests.userId, userId), eq(tests.goalId, goal.id), eq(tests.status, 'open'), eq(tests.recall, true)));
+      if (open && open.topicIds[0] === topicIds[0]) return toTest(open);
+    }
     if (this.busy.has(userId)) throw new AppError(409, 'IN_PROGRESS', 'Your test is already being written. Give it a moment.', true);
     this.busy.add(userId);
     try {
       await this.runs.guard(userId);
       const [oldChecks, oldTests] = await Promise.all([this.db.select({ topicId: checks.topicId, questions: checks.questions }).from(checks).where(eq(checks.userId, userId)), this.db.select({ questions: tests.questions }).from(tests).where(eq(tests.userId, userId))]);
-      return await this.runs.run(userId, 'Write a test', async (ctx) => {
+      return await this.runs.run(userId, recall ? 'Write a recall check' : 'Write a test', async (ctx) => {
         const papers = await Promise.all(picked.map(async (t) => {
           const topic = t!;
           const used = [...oldChecks.filter((c) => c.topicId === topic.id).flatMap((c) => c.questions), ...oldTests.flatMap((x) => x.questions.filter((q) => q.topicId === topic.id))].slice(-12);
@@ -70,8 +75,8 @@ export class TestService {
         const good = papers.filter((p) => p.questions.length);
         if (!good.length) throw new AppError(502, 'TEST_FAILED', 'The AI could not write questions we trust. Try again.', true);
         const row = await this.db.transaction(async (tx) => {
-          await tx.delete(tests).where(and(eq(tests.userId, userId), eq(tests.goalId, goal.id), eq(tests.status, 'open')));
-          const [r] = await tx.insert(tests).values({ userId, goalId: goal.id, topicIds: good.map((p) => p.id), leftOut: papers.filter((p) => !p.questions.length).map((p) => p.id), questions: good.flatMap((p) => p.questions) }).returning();
+          await tx.delete(tests).where(and(eq(tests.userId, userId), eq(tests.goalId, goal.id), eq(tests.status, 'open'), eq(tests.recall, recall)));
+          const [r] = await tx.insert(tests).values({ userId, goalId: goal.id, recall, topicIds: good.map((p) => p.id), leftOut: papers.filter((p) => !p.questions.length).map((p) => p.id), questions: good.flatMap((p) => p.questions) }).returning();
           return r!;
         });
         return toTest(row);
@@ -89,7 +94,7 @@ export class TestService {
     const goal = await this.goals.current(userId);
     const [row] = await this.db.update(tests).set({ answers, score: quizScore(t.questions, answers), status: 'finished', finishedOn: goal?.today }).where(and(mine, eq(tests.status, 'open'))).returning();
     if (!row) throw new AppError(409, 'INVALID_STATE', 'This test is already finished.');
-    if (goal) await this.learner.record(userId, id, goal.today, fromQuiz(t.questions, answers, 'practice'));
+    if (goal) await this.learner.record(userId, id, goal.today, fromQuiz(t.questions, answers, t.recall ? 'recall' : 'practice'));
     return toTest(row);
   }
 }

@@ -1,18 +1,20 @@
 import { Body, Controller, Get, Inject, Injectable, Put, Req } from '@nestjs/common';
-import { Preferences, type ConceptInfo } from '@doneloop/shared';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { Preferences, type ConceptInfo, type LearningResults } from '@doneloop/shared';
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { DB, type Db } from '../db/db.ts';
-import { concepts, evidence, users, type KeyedQuestion } from '../db/schema.ts';
+import { checks, concepts, evidence, tests, users, type KeyedQuestion } from '../db/schema.ts';
 import { parse } from '../errors.ts';
 import { GoalService } from '../goals/goals.ts';
+import { daysBetween } from '../goals/scheduler.ts';
 import type { RunContext } from '../runs/runs.ts';
 import { SarvamError, type Message } from '../sarvam/client.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
 import { SessionService } from '../session/session.ts';
 import { root, stand, type Result } from './understanding.ts';
 
+type Source = (typeof evidence.$inferSelect)['source'];
 export type Concept = typeof concepts.$inferSelect;
 type Topic = { id: string; title: string; objective: string; requires: number[] };
 
@@ -88,7 +90,7 @@ export class LearnerService {
   }
 
   /** Saves what an attempt showed about each concept. */
-  async record(userId: string, attemptId: string, day: string, rows: { conceptId: string | undefined; source: 'quiz' | 'teach' | 'practice'; result: Result; quote?: string | null; misconception?: string | null }[], at?: Date) {
+  async record(userId: string, attemptId: string, day: string, rows: { conceptId: string | undefined; source: Source; result: Result; quote?: string | null; misconception?: string | null }[], at?: Date) {
     const ids = [...new Set(rows.flatMap((r) => r.conceptId ?? []))];
     if (!ids.length) return;
     // Topics can be edited while a test is open, and their concepts go with them.
@@ -112,6 +114,34 @@ export class LearnerService {
       const s = at.get(c.id);
       return s ? [{ id: c.id, topicId: c.topicId, name: c.name, idea: c.idea, requires: c.requires, ...s, startsAt: s.state === 'weak' ? root(c.id, requires, weak) : null }] : [];
     });
+  }
+
+  /** First against latest score, what was still there days later, and what keeps going wrong. */
+  async results(userId: string): Promise<LearningResults> {
+    const goal = await this.goals.current(userId);
+    if (!goal?.topics.length) return { topics: [], repeated: [] };
+    const ids = goal.topics.map((t) => t.id);
+    const [done, recalls, wrong, known] = await Promise.all([
+      this.db.select({ topicId: checks.topicId, score: checks.score, on: checks.finishedOn }).from(checks).where(and(eq(checks.userId, userId), eq(checks.status, 'finished'), inArray(checks.topicId, ids))).orderBy(asc(checks.createdAt)),
+      this.db.select({ topicIds: tests.topicIds, score: tests.score, on: tests.finishedOn }).from(tests).where(and(eq(tests.userId, userId), eq(tests.goalId, goal.id), eq(tests.status, 'finished'), eq(tests.recall, true))).orderBy(asc(tests.createdAt)),
+      this.db.select({ conceptId: evidence.conceptId, attemptId: evidence.attemptId, believed: evidence.misconception }).from(evidence).where(and(eq(evidence.userId, userId), isNotNull(evidence.misconception))).orderBy(asc(evidence.createdAt)),
+      this.standing(userId),
+    ]);
+    return {
+      topics: ids.flatMap((topicId) => {
+        const mine = done.filter((c) => c.topicId === topicId);
+        const recall = recalls.filter((r) => r.topicIds[0] === topicId && r.on).map((r) => {
+          const before = mine.findLast((c) => c.on && c.on <= r.on!);
+          return { score: r.score!, on: r.on!, days: before ? daysBetween(before.on!, r.on!) : null };
+        });
+        return mine.length || recall.length ? [{ topicId, checks: mine.length, first: mine[0]?.score ?? null, latest: mine.at(-1)?.score ?? null, recall }] : [];
+      }),
+      repeated: known.flatMap((c) => {
+        const mine = wrong.filter((w) => w.conceptId === c.id);
+        const times = new Set(mine.map((w) => w.attemptId)).size;
+        return times > 1 ? [{ conceptId: c.id, topicId: c.topicId, name: c.name, believed: mine.at(-1)!.believed!, times, state: c.state }] : [];
+      }),
+    };
   }
 
   /** What every prompt should know about this learner, in a few lines. */
@@ -144,7 +174,7 @@ export class LearnerService {
 }
 
 /** What a finished quiz shows about each concept. */
-export const fromQuiz = (questions: KeyedQuestion[], answers: { choice: number; sure: 1 | 2 | 3 }[], source: 'quiz' | 'practice') => questions.map((q, i) => {
+export const fromQuiz = (questions: KeyedQuestion[], answers: { choice: number; sure: 1 | 2 | 3 }[], source: Exclude<Source, 'teach'>) => questions.map((q, i) => {
   const a = answers[i]!;
   const right = a.choice === q.correct;
   return {
@@ -167,6 +197,10 @@ export class LearnerController {
   @Put('preferences')
   async save(@Req() req: Request, @Body() body: unknown) {
     return this.learner.save((await this.sessions.require(req)).id, parse(Preferences, body));
+  }
+  @Get('results')
+  async results(@Req() req: Request) {
+    return this.learner.results((await this.sessions.require(req)).id);
   }
   @Get('concepts')
   async concepts(@Req() req: Request) {

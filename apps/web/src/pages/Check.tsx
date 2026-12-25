@@ -12,6 +12,7 @@ import { progress, slugOf } from '../study.ts';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
 import { ReadIn, useTranslated } from '../ui/ReadIn.tsx';
 import { ReplanPreview } from '../ui/Replan.tsx';
+import { Figure } from '../ui/Figure.tsx';
 import { Num } from '../ui/SessionRow.tsx';
 import { HumanReview, Teaching } from '../ui/Talked.tsx';
 import { Mic, ReadAloud } from '../ui/Voice.tsx';
@@ -326,6 +327,7 @@ function Prepare({ goal, topic, gaps, onStart, starting, label }: { goal: Goal; 
         <article className="mt-5 rounded-xl border border-line p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-x-4"><h4 className="text-lg font-semibold">{about ?? topic.title}</h4><ReadAloud key={lesson.data.text} text={lesson.data.text} language={language} /></div>
           <p className="mt-1 max-w-[68ch] whitespace-pre-line">{lesson.data.text}</p>
+          {lesson.data.chart && <Figure data={lesson.data.chart} />}
           <p className="mt-3 text-sm text-mute">Written by AI. It can be wrong, so check anything important.</p>
           {lesson.data.read.length > 0 && (
             <>
@@ -431,7 +433,7 @@ function CheckTopic({ goal, topic }: { goal: Goal; topic: Topic }) {
   const me = useQuery({ queryKey: ['me'], queryFn: api.me }).data;
   const keep = (c: Check) => {
     qc.setQueryData<Check[]>(['checks'], (old) => [...(old ?? []).filter((x) => x.id !== c.id), c]);
-    if (c.status === 'finished') for (const key of ['goal', 'concepts']) void qc.invalidateQueries({ queryKey: [key] });
+    if (c.status === 'finished') for (const key of ['goal', 'concepts', 'results']) void qc.invalidateQueries({ queryKey: [key] });
     window.scrollTo(0, 0);
   };
   const start = useMutation({ mutationFn: () => api.startCheck(topic.id), onSuccess: keep });

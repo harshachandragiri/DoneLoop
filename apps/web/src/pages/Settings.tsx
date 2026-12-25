@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router';
 import { api } from '../api.ts';
 import { LearningPreferences } from '../ui/Learning.tsx';
 import { Reminders } from '../ui/Reminders.tsx';
@@ -104,6 +105,20 @@ function Look() {
 export function Settings() {
   const me = useQuery({ queryKey: ['me'], queryFn: api.me });
   const sample = me.data?.sample ?? false;
+  const { hash } = useLocation();
+  const fetching = useIsFetching();
+  const ready = Boolean(me.data) && fetching === 0;
+  const went = useRef('');
+  // A link such as /settings#reminders opens at that part, once what stands above it has loaded.
+  useEffect(() => {
+    if (!ready || !hash || went.current === hash) return;
+    // Nothing is loading at the very first moment either, so wait until that has held for a little.
+    const t = setTimeout(() => {
+      went.current = hash;
+      document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
+    }, 200);
+    return () => clearTimeout(t);
+  }, [ready, hash]);
   return (
     <>
       <PageHeader title="Settings" />

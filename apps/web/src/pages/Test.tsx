@@ -6,6 +6,7 @@ import { api } from '../api.ts';
 import { plural, shortDay } from '../format.ts';
 import { progress } from '../study.ts';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
+import { FinishRevision } from '../ui/Recall.tsx';
 import { Quiz, standing } from './Check.tsx';
 
 const MOST = 5;
@@ -65,7 +66,7 @@ function Result({ test, goal }: { test: TopicTest; goal: Goal }) {
           <p className="text-[72px] leading-[0.85] font-bold tracking-[-0.03em]">{test.score}%</p>
           <div className="min-w-0 flex-1">
             <h2 className="text-xl font-semibold">{`${review.filter(right).length} of ${review.length} right`}</h2>
-            <p className="text-mute">A lucky guess counts half. This is practice, so it does not mark a topic as proven.</p>
+            <p className="text-mute">{test.recall ? 'This is what stayed. A lucky guess counts half. Your check result does not change.' : 'A lucky guess counts half. This is practice, so it does not mark a topic as proven.'}</p>
           </div>
         </div>
         <ul className="mt-5">
@@ -83,6 +84,7 @@ function Result({ test, goal }: { test: TopicTest; goal: Goal }) {
           })}
         </ul>
         {test.leftOut.length > 0 && <p className="mt-3 text-mute">{`Left out, because the AI could not write questions we trust: ${test.leftOut.map((id) => name(goal, id)).join(', ')}.`}</p>}
+        {test.recall && <FinishRevision goal={goal} test={test} />}
       </Panel>
       <Panel aria-labelledby="answers">
         <h2 id="answers" className="text-xl font-semibold">Every answer</h2>
@@ -108,7 +110,8 @@ export function TestPage() {
   const goal = useQuery({ queryKey: ['goal'], queryFn: api.goal });
   const list = useQuery({ queryKey: ['tests'], queryFn: api.tests });
   const keep = (t: TopicTest) => {
-    qc.setQueryData<TopicTest[]>(['tests'], (old) => [...(old ?? []).filter((x) => x.id !== t.id && x.status !== 'open'), t]);
+    qc.setQueryData<TopicTest[]>(['tests'], (old) => [...(old ?? []).filter((x) => x.id !== t.id && (x.status !== 'open' || x.recall !== t.recall)), t]);
+    if (t.status === 'finished') for (const key of ['concepts', 'results']) void qc.invalidateQueries({ queryKey: [key] });
     setParams({ id: t.id });
     window.scrollTo(0, 0);
   };
@@ -126,17 +129,17 @@ export function TestPage() {
       </>
     );
   const shown = list.data!.find((t) => t.id === params.get('id'));
-  const open = list.data!.find((t) => t.status === 'open');
+  const open = list.data!.find((t) => t.status === 'open' && !t.recall);
   const past = list.data!.filter((t) => t.status === 'finished').reverse();
   const wanted = params.get('topics') ?? '';
   return (
     <>
       <div>
         {shown ? <button type="button" className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent" onClick={() => setParams({})}><Icon name="left" size={18} />All practice tests</button> : back}
-        <PageHeader title="Practice test">Test yourself on one topic, or mix several. Nothing here changes your plan.</PageHeader>
+        <PageHeader title={shown?.recall ? 'Recall check' : 'Practice test'}>{shown?.recall ? 'Three questions from memory. Nothing here changes your plan.' : 'Test yourself on one topic, or mix several. Nothing here changes your plan.'}</PageHeader>
       </div>
       {start.error && <ErrorNote error={start.error} />}
-      {shown?.status === 'open' && <Quiz key={shown.id} check={{ questions: shown.questions.map((q) => ({ ...q, topic: name(g, q.topicId) })) }} label="Finish the test" submit={(answers) => api.finishTest(shown.id, { answers })} onSaved={keep} />}
+      {shown?.status === 'open' && <Quiz key={shown.id} check={{ questions: shown.questions.map((q) => ({ ...q, topic: name(g, q.topicId) })) }} label={shown.recall ? 'See what stayed' : 'Finish the test'} submit={(answers) => api.finishTest(shown.id, { answers })} onSaved={keep} />}
       {shown?.status === 'finished' && <Result test={shown} goal={g} />}
       {!shown && (
         <>
@@ -154,7 +157,7 @@ export function TestPage() {
                 {past.map((t) => (
                   <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line py-3 first:border-0">
                     <span className="w-16 text-xl font-bold">{t.score}%</span>
-                    <span className="min-w-0 flex-[1_1_220px]"><span className="block font-medium">{t.topicIds.map((id) => name(g, id)).join(', ')}</span><span className="text-sm text-mute">{`${t.finishedOn ? shortDay(t.finishedOn) : ''}, ${plural(t.questions.length, 'question')}`}</span></span>
+                    <span className="min-w-0 flex-[1_1_220px]"><span className="block font-medium">{t.topicIds.map((id) => name(g, id)).join(', ')}</span><span className="text-sm text-mute">{`${t.recall ? 'Recall check, ' : ''}${t.finishedOn ? shortDay(t.finishedOn) : ''}, ${plural(t.questions.length, 'question')}`}</span></span>
                     <Button kind="secondary" onClick={() => setParams({ id: t.id })}>See answers</Button>
                   </li>
                 ))}

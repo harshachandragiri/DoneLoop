@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { z, type ZodType } from 'zod';
 import type { Config } from '../config.ts';
 
@@ -25,10 +25,18 @@ export interface CallRecord {
   outputTokens?: number;
   latencyMs: number;
   costInr: number;
+  /** Which request this was. The rest is for those who want to see what the model was given and what it said. */
+  name?: string;
+  prompt?: string;
+  input?: string;
+  output?: string;
 }
 export interface CallOptions {
   onCall?: (record: CallRecord) => void | Promise<void>;
   timeoutMs?: number;
+  name?: string;
+  /** The fixed part of the instructions, when some of it changes with each request. */
+  prompt?: string;
 }
 export interface ChatOptions extends CallOptions {
   maxTokens?: number;
@@ -74,6 +82,15 @@ export interface ParsedPage {
   blocks: { kind: string; text: string }[];
 }
 
+/** What a call is recorded with, besides its figures. */
+interface Note<T> {
+  name: string | undefined;
+  prompt: string;
+  input: string;
+  output: (reply: T) => string;
+}
+const said = (r: z.infer<typeof ChatReply>) => r.choices[0]!.message.content ?? '';
+
 const MAX_ATTEMPTS = 3;
 const JSON_TRIES = 3;
 const withRule = (messages: Message[], rule: string): Message[] =>
@@ -89,6 +106,9 @@ function costOf(capability: CallRecord['capability'], input = 0, output = 0): nu
   return ((capability === 'chat' || capability === 'look' ? input * 10 + output * 25 : input * (capability === 'decide' ? 4 : 2)) / 1e6) * GST;
 }
 export const EMBEDDING_DIMENSIONS = 768;
+
+/** The same instructions always give the same few letters. */
+const version = (prompt: string) => createHash('sha256').update(prompt).digest('hex').slice(0, 7);
 
 export class SarvamClient {
   constructor(
@@ -136,7 +156,7 @@ export class SarvamClient {
         return good ? undefined : new SarvamError('validation', `Model output did not match ${name}: ${problem}`);
       };
       try {
-        await this.complete([...withRule(messages, rule), ...correction], strict ? enforced : undefined, { ...opts, think: opts.think && i === 0 }, read);
+        await this.complete([...withRule(messages, rule), ...correction], strict ? enforced : undefined, { ...opts, name, prompt: opts.prompt ?? messages[0]?.content, think: opts.think && i === 0 }, read);
         return (good as { data: T } | null)!.data;
       } catch (e) {
         if (!(e instanceof SarvamError) || !['model', 'validation'].includes(e.errorClass)) throw e;
@@ -151,7 +171,7 @@ export class SarvamClient {
   async look(ask: string, image: string, opts: ChatOptions = {}): Promise<string> {
     const model = this.config.SARVAM_IMAGE_MODEL;
     const body = { model, max_tokens: opts.maxTokens ?? 300, messages: [{ role: 'user', content: [{ type: 'text', text: ask }, { type: 'image_url', image_url: { url: image } }] }] };
-    const reply = await this.post('look', model, '/v2/chat/completions', body, ChatReply, opts, (r) => (r.choices[0]!.message.content?.trim() ? undefined : new SarvamError('model', 'The model returned an empty reply')));
+    const reply = await this.post('look', model, '/v2/chat/completions', body, ChatReply, opts, (r) => (r.choices[0]!.message.content?.trim() ? undefined : new SarvamError('model', 'The model returned an empty reply')), { name: opts.name, prompt: version(opts.prompt ?? ask), input: ask, output: said });
     return reply.choices[0]!.message.content!.trim();
   }
 
@@ -249,22 +269,22 @@ export class SarvamClient {
       if (choice.finish_reason === 'length') return new SarvamError('model', 'The model ran out of output tokens');
       if (!choice.message.content?.trim()) return new SarvamError('model', 'The model returned an empty reply');
       return check?.(choice.message.content);
-    });
+    }, { name: opts.name, prompt: version(opts.prompt ?? messages[0]!.content), input: messages.at(-1)!.content, output: said });
     return reply.choices[0]!.message.content!;
   }
 
-  private post<T>(capability: CallRecord['capability'], model: string, path: string, body: object, schema: ZodType<T>, opts: CallOptions, judge?: (reply: T) => SarvamError | undefined): Promise<T> {
-    return this.attempt(capability, model, schema, opts, () => [path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }], { judge });
+  private post<T>(capability: CallRecord['capability'], model: string, path: string, body: object, schema: ZodType<T>, opts: CallOptions, judge?: (reply: T) => SarvamError | undefined, note?: Note<T>): Promise<T> {
+    return this.attempt(capability, model, schema, opts, () => [path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }], { judge, note });
   }
 
-  private async attempt<T>(capability: CallRecord['capability'], model: string, schema: ZodType<T>, opts: CallOptions, request: () => [string, RequestInit], { judge, cost }: { judge?: (reply: T) => SarvamError | undefined; /** Rupees, for calls not priced by tokens. */ cost?: number } = {}): Promise<T> {
+  private async attempt<T>(capability: CallRecord['capability'], model: string, schema: ZodType<T>, opts: CallOptions, request: () => [string, RequestInit], { judge, cost, note }: { judge?: (reply: T) => SarvamError | undefined; note?: Note<T>; /** Rupees, for calls not priced by tokens. */ cost?: number } = {}): Promise<T> {
     if (!this.config.SARVAM_API_KEY) throw new SarvamError('permission', 'SARVAM_API_KEY is not set');
     const limit = opts.timeoutMs ?? 40_000;
     const begun = performance.now();
     for (let attempt = 1; ; attempt++) {
       const started = performance.now();
       const record = (r: Partial<CallRecord> & Pick<CallRecord, 'status'>) =>
-        opts.onCall?.({ capability, model, attempt, latencyMs: Math.round(performance.now() - started), costInr: 0, ...r });
+        opts.onCall?.({ capability, model, attempt, latencyMs: Math.round(performance.now() - started), costInr: 0, name: note?.name, prompt: note?.prompt, input: note?.input, ...r });
       let reply: T;
       try {
         const [path, init] = request();
@@ -283,6 +303,7 @@ export class SarvamClient {
       const bad = judge?.(reply);
       await record({
         status: bad ? 'error' : 'ok',
+        output: note?.output(reply),
         errorClass: bad?.errorClass,
         inputTokens: input,
         outputTokens: usage?.completion_tokens,

@@ -7,6 +7,8 @@ import { duration, plural, shortDay, WEEKDAYS } from '../format.ts';
 import { monday, progress, step, weekday } from '../study.ts';
 import { Bars, Legend, Path, Table } from '../ui/Charts.tsx';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Skeleton } from '../ui/kit.tsx';
+import { ConceptMap } from '../ui/ConceptMap.tsx';
+import { LearningResults } from '../ui/Recall.tsx';
 import { CheckLog, Confidence, Understanding } from '../ui/Understanding.tsx';
 
 export function Progress() {
@@ -91,6 +93,8 @@ export function Progress() {
         </Panel>
       </div>
       <Understanding goal={goal} topics={p.topics} />
+      <LearningResults goal={goal} />
+      <ConceptMap goal={goal} />
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <CheckLog goal={goal} checks={checks.data ?? []} />
         <Confidence checks={checks.data ?? []} />

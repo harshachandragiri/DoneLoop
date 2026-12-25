@@ -12,7 +12,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'nume
 const WHY: Record<string, string> = {
   transient: 'The service did not respond', validation: 'The reply failed its check', model: 'The reply was empty or cut off', permanent: 'The request was refused', permission: 'The key was refused', interrupted: 'The server restarted', internal: 'Something broke in DoneLoop',
 };
-const CALL: Record<string, string> = { chat: 'Reasoning', embedding: 'Search by meaning', document: 'Reading a document', listen: 'Listening', speak: 'Speaking', decide: 'Second opinion', translate: 'Translating' };
+const CALL: Record<string, string> = { chat: 'Reasoning', embedding: 'Search by meaning', document: 'Reading a document', listen: 'Listening', speak: 'Speaking', decide: 'Second opinion', translate: 'Translating', look: 'Looking at a picture' };
 const icon = (name: string): IconName => (/think/i.test(name) ? 'chat' : /search|look|find/i.test(name) ? 'search' : /guide|read|document/i.test(name) ? 'doc' : /write|draft|solve/i.test(name) ? 'doc' : /speech/i.test(name) ? 'sound' : /prepare|understand/i.test(name) ? 'sliders' : 'check');
 /** The trace each planned failure leaves. Without it, the failure never happened in that run. */
 const TRACE: Record<Fault, [string, string]> = { outage: ['chat', 'transient'], nonsense: ['chat', 'validation'], search: ['embedding', 'permanent'] };
@@ -65,6 +65,8 @@ function Flow({ steps, all, chosen, onChoose, first = false }: { steps: RunStep[
   );
 }
 
+const Words = ({ title, text }: { title: string; text: string }) => <details className="mt-1 text-sm"><summary className="min-h-8 cursor-pointer py-1 font-semibold text-accent">{title}</summary><p tabIndex={0} className="max-h-56 overflow-y-auto rounded-lg bg-solid p-2.5 break-words whitespace-pre-wrap">{text}</p></details>;
+
 function Graph({ run, reply }: { run: RunDetail; reply?: string }) {
   const [picked, setPicked] = useState<string | null>(null);
   const step = run.steps.find((s) => s.id === picked) ?? run.steps.find((s) => failed(s).length || s.status === 'failed') ?? null;
@@ -97,7 +99,10 @@ function Graph({ run, reply }: { run: RunDetail; reply?: string }) {
                     <li key={i} className="border-t border-line py-2.5">
                       <p className="flex items-center justify-between gap-2 font-medium">{`Call ${i + 1}, ${CALL[c.capability] ?? c.capability}`}<Pill tone={c.ok ? 'ok' : 'bad'}>{c.ok ? 'Worked' : 'Failed'}</Pill></p>
                       {!c.ok && <p className="text-sm text-bad">{WHY[c.errorClass ?? '']}</p>}
-                      <p className="text-sm text-mute">{`${c.model}, ${time(c.ms)}${c.tokens ? `, ${c.tokens.toLocaleString('en-IN')} tokens` : ''}, ${rupees(c.costInr)}`}</p>
+                      <p className="text-sm text-mute">{`${c.model}, ${time(c.ms)}${c.tokens ? `, ${c.tokens.toLocaleString('en-IN')} tokens` : ''}, ${rupees(c.costInr)}${c.prompt ? `, prompt ${c.prompt}` : ''}`}</p>
+                      {c.hidden && <p className="text-sm text-mute">The words are hidden, because they could give away the answers of a check.</p>}
+                      {c.input && <Words title="What the AI was asked" text={c.input} />}
+                      {c.output && <Words title="What it answered" text={c.output} />}
                     </li>
                   ))}
                 </ol>
@@ -143,6 +148,7 @@ export function Tower() {
       await qc.invalidateQueries({ queryKey: ['runs'] });
     },
   });
+  const costs = useQuery({ queryKey: ['costs'], queryFn: api.costs, staleTime: 0 }).data ?? [];
   const live = useQuery({ queryKey: ['live'], queryFn: api.live, enabled: test.isPending, refetchInterval: 400, staleTime: 0, gcTime: 0 }).data;
   const items = list.data ?? [];
   const id = test.isPending ? null : (params.get('run') ?? items[0]?.id ?? null);
@@ -180,6 +186,14 @@ export function Tower() {
             <div key={label} className="flex flex-col-reverse justify-end"><dt className="text-[15px] text-mute">{label}</dt><dd className="m-0 text-[27px] leading-tight font-bold">{n}</dd></div>
           ))}
         </dl>
+      )}
+      {costs.length > 0 && (
+        <details className="rounded-2xl border border-line px-5">
+          <summary className="flex min-h-13 cursor-pointer items-center font-semibold">What each kind of work costs</summary>
+          <ul className="pb-3">
+            {costs.map((c) => <li key={c.kind} className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-line py-2"><span className="font-medium">{c.kind}</span><span className="text-[15px] text-mute tabular-nums">{`${rupees(c.averageInr)} on average, ${c.runs} finished`}</span></li>)}
+          </ul>
+        </details>
       )}
       <div className="grid items-start gap-5 xl:grid-cols-[320px_minmax(0,1fr)]">
         <Panel aria-labelledby="runs">

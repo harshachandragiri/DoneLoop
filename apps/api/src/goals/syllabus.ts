@@ -48,7 +48,7 @@ type Learner = { title: string; background: string };
 const about = (g: Learner) => `<goal>${g.title}</goal>\n<background>${g.background || 'Not given. Assume a motivated beginner.'}</background>`;
 
 export const thinkThrough = (client: SarvamClient, goal: Learner, opts: CallOptions) =>
-  client.chat([{ role: 'system', content: THINK(new Date().getFullYear()) }, { role: 'user', content: about(goal) }], { ...opts, think: true, maxTokens: 12_000, timeoutMs: 45_000 });
+  client.chat([{ role: 'system', content: THINK(new Date().getFullYear()) }, { role: 'user', content: about(goal) }], { ...opts, name: 'outline', prompt: THINK(0), think: true, maxTokens: 12_000, timeoutMs: 45_000 });
 
 export async function structure(client: SarvamClient, goal: Learner, outline: string | null, opts: CallOptions): Promise<TopicInput[]> {
   const draft = await client.json('syllabus', Draft, [

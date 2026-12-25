@@ -129,8 +129,8 @@
 @media (forced-colors: active) { .tick { appearance: auto; } }
 
 /* Phones keep the glass look. From 64rem the app is solid: the test tubes are the only glass on the page. */
-:root { --done: #5B86F0; --planned: rgba(170,198,255,0.20); --plan-line: #8D97AB; --proven: #2E9E70; --sheet: #E9ECF2; --sheet-ink: #14161B; --tube: rgba(170,198,255,0.12); --tube-edge: #9AA6BD; --rack: #46506A; --sheen: rgba(255,255,255,0.10); --side: #0B0C0E; --side-ink: #B4B8C1; }
-:root[data-theme='light'] { --done: #1F4FD0; --planned: rgba(20,40,80,0.16); --plan-line: #767C88; --proven: #0E7A52; --sheet: #FFFFFF; --tube: rgba(60,90,140,0.07); --tube-edge: #6F7A8E; --rack: #3A3F4A; --sheen: rgba(255,255,255,0.5); --side: #15171C; }
+:root { --series-1: #338CED; --series-2: #E76624; --series-3: #00A888; --done: #5B86F0; --planned: rgba(170,198,255,0.20); --plan-line: #8D97AB; --proven: #2E9E70; --sheet: #E9ECF2; --sheet-ink: #14161B; --tube: rgba(170,198,255,0.12); --tube-edge: #9AA6BD; --rack: #46506A; --sheen: rgba(255,255,255,0.10); --side: #0B0C0E; --side-ink: #B4B8C1; }
+:root[data-theme='light'] { --series-1: #257DE0; --series-2: #F47230; --series-3: #00B894; --done: #1F4FD0; --planned: rgba(20,40,80,0.16); --plan-line: #767C88; --proven: #0E7A52; --sheet: #FFFFFF; --tube: rgba(60,90,140,0.07); --tube-edge: #6F7A8E; --rack: #3A3F4A; --sheen: rgba(255,255,255,0.5); --side: #15171C; }
 @media (min-width: 64rem) {
   :root { --bg: #121316; --solid: #1B1D21; --glass: #1B1D21; --well: #141518; --line: #34373E; --edge: #34373E; --ink: #F1F1EE; --mute: #A9ACB4; --accent: #86A9FF; --on-accent: #0A1024; --tint: rgba(134,169,255,0.13); --planned: #3A3F49; --rack: #565C69; }
   :root[data-theme='light'] { --bg: #F1F1EE; --solid: #FFFFFF; --glass: #FFFFFF; --well: #F7F7F4; --line: #DCDCD6; --edge: #DCDCD6; --ink: #15171C; --mute: #555962; --accent: #1F4FD0; --tint: rgba(31,79,208,0.08); --planned: #D3D6DC; }

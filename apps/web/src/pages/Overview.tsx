@@ -13,6 +13,8 @@ import { Vessels } from '../ui/Vessels.tsx';
 import { useMark } from '../useMark.ts';
 import { standing } from './Check.tsx';
 import { OpenSample } from '../ui/Sample.tsx';
+import { RecallDue } from '../ui/Recall.tsx';
+import { RemindMe } from '../ui/RemindMe.tsx';
 import { CreatePlan } from '../ui/CreatePlan.tsx';
 
 const LINK = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-accent px-4.5 font-semibold text-on-accent';
@@ -81,7 +83,10 @@ export function Overview() {
   return (
     <>
       <Greeting>{summary(goal, all)}</Greeting>
+      <Rack goal={goal} />
       <NextUp goal={goal} p={p} all={all} />
+      {missed.length > 0 && <RemindMe goal={goal} />}
+      <RecallDue goal={goal} />
       {mark.error && <ErrorNote error={mark.error} />}
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-5">
@@ -122,7 +127,6 @@ export function Overview() {
           <Link to="/schedule" className={MORE}>See the whole schedule</Link>
         </Panel>
       </div>
-      <Rack goal={goal} />
     </>
   );
 }

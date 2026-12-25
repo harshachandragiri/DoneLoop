@@ -1,9 +1,11 @@
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
+import { figures } from '../src/checks/examiner.ts';
 import { verify, type Source } from '../src/documents/answer.ts';
 import { fuse } from '../src/documents/documents.ts';
 import { countPages, sniff, splitPdf } from '../src/documents/files.ts';
 import { chunk, quoted, toPlain } from '../src/documents/text.ts';
+import { csv, kappa } from './marking/marking.ts';
 import { toTopics } from '../src/goals/syllabus.ts';
 
 describe('text', () => {
@@ -68,3 +70,14 @@ it('removes impossible prerequisites and repeats from a drafted syllabus', () =>
   const out = toTopics({ topics: [t(1, 'A', [1]), t(2, 'a', []), t(3, 'B', [1, 3, 4, 99]), t(4, 'C', [2, 3], 9999)] });
   expect(out.map((x) => [x.title, x.requires, x.minutes])).toEqual([['A', [], 90], ['B', [0], 90], ['C', [1], 1200]]);
 });
+
+describe('marking test tool', () => {
+  it('reads what a spreadsheet writes', () => expect(csv('"a, ""b""",c\r\n"two\nlines",d\r\n')).toEqual([['a, "b"', 'c'], ['two\nlines', 'd']]));
+  it('measures agreement beyond chance', () => {
+    expect(kappa([['yes', 'yes'], ['no', 'no'], ['partly', 'partly']])).toBe(1);
+    expect(kappa([['yes', 'no'], ['no', 'yes']])).toBe(-1);
+    expect(kappa([['yes', 'partly'], ['no', 'no'], ['yes', 'yes']])).toBeGreaterThan(kappa([['yes', 'no'], ['no', 'no'], ['yes', 'yes']]));
+  });
+});
+
+it('reads every figure a lesson states', () => expect([...figures('₹1,000 at १०% is 1100.5 in ௫ years, ౧౨')]).toEqual([1000, 10, 1100.5, 5, 12]));

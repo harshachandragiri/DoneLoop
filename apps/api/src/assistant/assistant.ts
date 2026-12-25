@@ -68,7 +68,7 @@ export class AssistantService {
       const opts = { onCall: ctx.onCall };
       const understand = async (request: string | null) => {
         const messages: Message[] = [{ role: 'system', content: `${SYSTEM}\n${about}` }, ...history, { role: 'user', content: request ? `${ask.message}\nWorked out from their records, so do exactly this: ${request}` : ask.message }];
-        return ctx.step('Understand the request', () => this.sarvam.client.json('intent', Intent, messages, { ...opts, timeoutMs: 25_000, maxTokens: 1500 }), (i) => i.action);
+        return ctx.step('Understand the request', () => this.sarvam.client.json('intent', Intent, messages, { ...opts, prompt: SYSTEM, timeoutMs: 25_000, maxTokens: 1500 }), (i) => i.action);
       };
       const prepare = (intent: Intent) => ctx.step('Check it and prepare a preview', async () => propose(intent, state, ask), (r) => r.proposal?.title ?? (r.asking ? `Ask about: ${r.asking.slot}` : 'Reply only'));
       if (ask.asking) {

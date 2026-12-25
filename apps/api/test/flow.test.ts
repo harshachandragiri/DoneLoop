@@ -330,3 +330,24 @@ it('dates finished study, and lets only the owner download the original', async 
   expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
   expect((await a('GET', `/documents/${up.id}/file`)).status).toBe(404);
 });
+
+it('answers a question about a picture, and forgets what was read when the document is deleted', async () => {
+  const a = await learner();
+  // One white dot, which is a complete PNG.
+  const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64'));
+  const up = await upload(a, png, 'diagram.png');
+  expect([up.status, up.body.picture]).toEqual([202, true]);
+  const image = 'data:image/jpeg;base64,/9j/4AAQ';
+  const look = (call: Call, id: string, body: object) => call<{ text: string }>('POST', `/documents/${id}/look`, body);
+  const r = await look(a, up.body.id, { question: 'What is joined?', image });
+  expect([r.status, r.body.text]).toEqual([200, 'Two boxes, orders and payments, joined by an arrow.']);
+  expect((await look(a, up.body.id, { question: 'What is joined?', image: 'https://example.com/a.jpg' })).status).toBe(400);
+  expect((await look(await learner(), up.body.id, { question: 'What is joined?', image })).status).toBe(404);
+  const doc = await upload(a, await pdf());
+  expect((await look(a, doc.body.id, { question: 'What is joined?', image })).status).toBe(409);
+  const run = (await a<{ items: { id: string; kind: string }[] }>('GET', '/runs')).body.items.find((x) => x.kind === 'Look at a picture')!;
+  const seen = async () => JSON.stringify((await a('GET', `/runs/${run.id}`)).body);
+  expect(await seen()).toContain('"output":"Two boxes');
+  await a('DELETE', `/documents/${up.body.id}`);
+  expect(await seen()).not.toContain('"output":"Two boxes');
+});

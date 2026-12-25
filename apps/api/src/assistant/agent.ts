@@ -106,7 +106,7 @@ export async function answerAnything(client: SarvamClient, ask: AskAssistant, hi
   for (let n = 1; n <= MOST; n++) {
     let s: Step;
     try {
-      s = await step(`Think, step ${n}`, () => client.json('step', Step, messages, { ...opts, timeoutMs: 25_000, maxTokens: 1800 }), (r) => r.thought.slice(0, 300) || `Chose: ${r.tool}`);
+      s = await step(`Think, step ${n}`, () => client.json('step', Step, messages, { ...opts, prompt: SYSTEM.toString(), timeoutMs: 25_000, maxTokens: 1800 }), (r) => r.thought.slice(0, 300) || `Chose: ${r.tool}`);
     } catch (e) {
       return recover(e);
     }

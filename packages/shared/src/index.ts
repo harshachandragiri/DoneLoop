@@ -134,6 +134,8 @@ export const DocumentInfo = z.object({
   error: z.string().nullable(),
   warning: z.string().nullable(),
   folder: z.string(),
+  /** An uploaded photo or picture, not a PDF. */
+  picture: z.boolean(),
   /** The first words of the document, for its card. */
   preview: z.string().nullable(),
   createdAt: z.string(),
@@ -159,6 +161,10 @@ export const Answer = z.object({
 });
 export type Answer = z.infer<typeof Answer>;
 export const AnswerList = z.object({ items: z.array(Answer) });
+/** A question about what a picture shows, not only the words in it. The browser sends a smaller copy. */
+export const AskPicture = z.strictObject({ question: z.string().trim().min(3).max(300), image: z.string().max(900_000, 'That picture is too large').regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/, 'The picture could not be read') });
+export type AskPicture = z.infer<typeof AskPicture>;
+export const PictureAnswer = z.object({ text: z.string() });
 export const DocumentPage = z.object({ documentId: z.string(), documentName: z.string(), page: z.number(), pageCount: z.number(), blocks: z.array(z.object({ kind: z.string(), text: z.string() })) });
 export type DocumentPage = z.infer<typeof DocumentPage>;
 
@@ -295,8 +301,19 @@ export const ConceptInfo = z.object({
 });
 export type ConceptInfo = z.infer<typeof ConceptInfo>;
 export const ConceptList = z.object({ items: z.array(ConceptInfo) });
+/** What changed between attempts, worked out from finished checks only. */
+export const LearningResults = z.object({
+  topics: z.array(z.object({
+    topicId: z.string(), checks: z.number(), first: z.number().nullable(), latest: z.number().nullable(),
+    /** `days` counts from the last check before it. */
+    recall: z.array(z.object({ score: z.number(), on: Day, days: z.number().nullable() })),
+  })),
+  /** Something wrong that they were certain about in more than one attempt. */
+  repeated: z.array(z.object({ conceptId: z.string(), topicId: z.string(), name: z.string(), believed: z.string(), times: z.number(), state: ConceptState })),
+});
+export type LearningResults = z.infer<typeof LearningResults>;
 /** Practice across one or several topics. It never marks a topic as done: that needs a check. */
-export const StartTest = z.strictObject({ topicIds: z.array(z.uuid()).min(1, 'Choose at least one topic').max(5, 'Choose at most five topics'), perTopic: z.union([z.literal(3), z.literal(5)]) });
+export const StartTest = z.strictObject({ topicIds: z.array(z.uuid()).min(1, 'Choose at least one topic').max(5, 'Choose at most five topics'), perTopic: z.union([z.literal(3), z.literal(5)]), /** Three quick questions on one topic, days after studying it. */ recall: z.boolean().optional() }).refine((t) => !t.recall || (t.topicIds.length === 1 && t.perTopic === 3), 'A recall check has three questions on one topic');
 export type StartTest = z.infer<typeof StartTest>;
 export const TestAnswers = z.strictObject({ answers: QuizAnswers.shape.answers.max(25) });
 export type TestAnswers = z.infer<typeof TestAnswers>;
@@ -306,6 +323,7 @@ export const TopicTest = z.object({
   topicIds: z.array(z.string()),
   /** Topics the AI could not write trustworthy questions for. */
   leftOut: z.array(z.string()),
+  recall: z.boolean(),
   questions: z.array(CheckQuestion.extend({ topicId: z.string() })),
   score: z.number().nullable(),
   review: z.array(CheckReview.shape.questions.element.extend({ topicId: z.string() })).nullable(),
@@ -317,8 +335,13 @@ export const TestList = z.object({ items: z.array(TopicTest) });
 export const StartCheck = z.strictObject({ topicId: z.uuid() });
 export const Explain = z.strictObject({ topicId: z.uuid(), about: z.string().trim().max(300).nullable(), language: Language });
 export type Explain = z.infer<typeof Explain>;
+/** Figures for one chart. The model gives the numbers and code draws them. */
+export const Figure = z.object({ kind: z.enum(['bar', 'line']), title: z.string(), unit: z.string(), labels: z.array(z.string()), series: z.array(z.object({ name: z.string(), values: z.array(z.number()) })) });
+export type Figure = z.infer<typeof Figure>;
 export const Lesson = z.object({
   text: z.string(),
+  /** Example figures for the lesson, when a chart helps. */
+  chart: Figure.nullable(),
   /** Passages in the learner's documents worth reading, with exact pages. */
   read: z.array(Citation),
 });
@@ -445,11 +468,16 @@ export const RunStep = z.object({
   /** Milliseconds after the run started. */
   from: z.number(),
   to: z.number().nullable(),
-  calls: z.array(z.object({ capability: z.string(), model: z.string(), ok: z.boolean(), errorClass: z.string().nullable(), ms: z.number(), tokens: z.number(), costInr: z.number() })),
+  calls: z.array(z.object({ capability: z.string(), model: z.string(), ok: z.boolean(), errorClass: z.string().nullable(), ms: z.number(), tokens: z.number(), costInr: z.number(),
+    /** What was asked and answered, cut short. Null when it could give away a check, or was not kept. */
+    prompt: z.string().nullable(), input: z.string().nullable(), output: z.string().nullable(), hidden: z.boolean() })),
 });
 export type RunStep = z.infer<typeof RunStep>;
 export const RunDetail = RunInfo.extend({ steps: z.array(RunStep) });
 export type RunDetail = z.infer<typeof RunDetail>;
+/** What one piece of work of each kind has cost this learner, on average. */
+export const RunCosts = z.object({ items: z.array(z.object({ kind: z.string(), runs: z.number(), averageInr: z.number() })) });
+export type RunCosts = z.infer<typeof RunCosts>;
 export const LiveRun = z.object({ run: RunDetail.nullable() });
 
 export const AssistantReply = z.object({

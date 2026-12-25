@@ -91,6 +91,8 @@ export interface Simulator {
   /** What the marker says about the correction, the situation and the drawing. */
   judged: object;
   imageDown: boolean;
+  /** Example figures for a lesson, or null for none. */
+  chart: object | null;
   /** Twilio requests, and the error code to answer with. */
   whatsapp: URLSearchParams[];
   whatsappError: number;
@@ -125,6 +127,7 @@ export function simulator(): Simulator {
     plausible: 0.05,
     judged: {},
     imageDown: false,
+    chart: { helps: true, kind: 'bar', title: 'Rows after the join', unit: 'rows', labels: ['Before', 'After'], series: [{ name: 'Orders', values: [100, 300] }] },
     whatsapp: [],
     whatsappError: 0,
     fetch: (async (url: string, init: RequestInit): Promise<Response> => {
@@ -154,7 +157,7 @@ export function simulator(): Simulator {
       const name = body.response_format?.json_schema.name ?? /match the "(\w+)" JSON Schema/.exec(body.messages[0]!.content)?.[1];
       const system = body.messages[0]!.content;
       if (!name && system.startsWith('You are a curious student')) return chat('What happens if you skip the first step?');
-      if (!name && system.startsWith('Teach one idea')) return chat('This is the idea in plain words.\n\nHere is one example.\n\nHere is the usual mistake.');
+      if (!name && system.startsWith('Teach one idea')) return chat('This is the idea in plain words.\n\nHere is one example, with 100 rows before and 300 rows after.\n\nHere is the usual mistake.');
       if (!name) return sim.thinkingFails ? chat('', 'length') : chat('A plan');
       if (sim.stuck > 0) {
         sim.stuck--;
@@ -167,6 +170,7 @@ export function simulator(): Simulator {
       }
       if (name === 'intent') return chat(JSON.stringify({ ...NOTHING, ...(sim.intent ?? guess(body.messages.at(-1)!.content)) }));
       if (name === 'concepts') return sim.conceptsDown ? json({}, 400) : chat(JSON.stringify({ concepts: ['First idea', 'Second idea', 'Third idea'].map((name, i) => ({ name, idea: ['An idea is useful once it is tried on real work', 'The first step decides the rest', 'Mistakes show where to look'][i], builds_on: i ? [i] : [3], builds_on_earlier: [1, 99] })) }));
+      if (name === 'chart') return sim.chart ? chat(JSON.stringify(sim.chart)) : json({}, 400);
       if (name === 'rewritten') return chat(JSON.stringify({ question: sim.rewritten ?? body.messages.at(-1)!.content.split('Last message: ').at(-1) }));
       if (name === 'mistake') return sim.mistakeDown ? json({}, 400) : chat(JSON.stringify({ idea: 2, wrong: MISTAKEN, right: 'The first step decides what the later ones can do.', says: 'So the first step does not matter, as long as I finish, right?' }));
       if (name === 'scene') return sim.sceneDown ? json({}, 400) : chat(JSON.stringify({ situation: 'A shop joins orders to payments, and one order has three payments. The total is three times too high. What would you do first, and why?', draw: 'The two tables and how the rows match' }));
