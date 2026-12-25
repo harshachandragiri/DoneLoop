@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- An account is needed to use DoneLoop. Signed out, every page shows the front page and the API answers 401. Only the made-up sample learners open without one. Work made earlier in a browser moves into the account created there.
+- "Log out" is always in the sidebar, and "Leave the sample" while looking around.
 - The assistant asks for the level, daily time and deadline, one at a time, before it makes a goal. Short follow-ups such as "in 30 days" belong to the goal being described.
 - Honest estimates: topic hours come from the goal and the level, not from the deadline. A plan that does not fit says how long it really takes and offers a later deadline, more time a day, or only the first topics.
 - "Suggest a deadline for me", in the chat and the form.

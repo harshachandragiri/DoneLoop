@@ -58,7 +58,7 @@ cp .env.example .env    # then set SARVAM_API_KEY
 pnpm dev
 ```
 
-Open http://localhost:55173, continue as a guest, and choose **See a sample learner** to look around with made-up data.
+Open http://localhost:55173, create an account, or open a sample learner under **Or look around first** to try it with made-up data.
 
 - No key yet? `pnpm dev:offline` runs the app with a simulated Sarvam and spends nothing.
 - AI spending stops at ₹600. Change `SARVAM_BUDGET_INR` in `.env` to move the limit.

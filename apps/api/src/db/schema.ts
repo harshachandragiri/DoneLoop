@@ -10,7 +10,7 @@ export const users = pgTable('users', {
   displayName: text('display_name').notNull(),
   /** A made-up learner. Never sent reminders. */
   sample: boolean('sample').notNull().default(false),
-  /** Both are empty for a guest. */
+  /** Both are empty for a sample learner. */
   email: text('email').unique(),
   passwordHash: text('password_hash'),
   /** Folder names for documents. Kept here so that an empty folder can exist. */

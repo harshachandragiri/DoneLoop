@@ -1,6 +1,6 @@
 import { DEMOS, type DemoId } from '@doneloop/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from '../api.ts';
 import { timezone } from '../format.ts';
 import { Button, ErrorNote, Icon } from '../ui/kit.tsx';
@@ -25,32 +25,42 @@ export function Welcome() {
   const [password, setPassword] = useState('');
   const [shown, setShown] = useState(false);
   const now = useQuery({ queryKey: ['current'], queryFn: api.current }).data;
-  const guest = now && !now.email && !now.sample;
-  const join = useMutation({ mutationFn: async () => {
-      if (mode === 'back') return api.login({ email, password });
-      // The new account belongs to this visitor, not to the sample learner they are looking at.
-      if (now?.sample) await api.closeSample();
-      return api.register({ email, password, displayName: name });
-    }, onSuccess: enter });
+  const mine = now?.email ? now : null;
+  /** Work made in this browser before accounts were needed. */
+  const waiting = now && !now.email && !now.sample;
+  const [want, setWant] = useState<{ way: 'talk' | 'form'; say?: string } | null>(null);
+  const nameBox = useRef<HTMLInputElement>(null);
+  const emailBox = useRef<HTMLInputElement>(null);
+  /** Opens the page that makes a plan. Someone who already has one makes the new one next to it, and it is replaced only at the end. */
+  const start = async (v: { way: 'talk' | 'form'; say?: string }) => `${(await api.goal()) ? '/plan?new=1&' : '/?'}${new URLSearchParams(v)}`;
+  const join = useMutation({
+    mutationFn: async () => {
+      if (mode === 'back') await api.login({ email, password });
+      else {
+        // The new account belongs to this visitor, not to the sample learner they are looking at.
+        if (now?.sample) await api.closeSample();
+        await api.register({ email, password, displayName: name });
+      }
+      return want ? start(want) : '/';
+    },
+    onSuccess: (to) => window.location.assign(to),
+  });
   const look = useMutation({
-    mutationFn: async (who: DemoId | null) => {
-      const me = await api.me();
-      if (!who) return;
-      if (me.sample) await api.closeSample();
+    mutationFn: async (who: DemoId) => {
+      if (now?.sample) await api.closeSample();
       await api.openSample(timezone(), who);
     },
     onSuccess: enter,
   });
-  /** Starts as a guest, on the page that makes a plan. */
-  const begin = useMutation({
-    mutationFn: async (v: { way: 'talk' | 'form'; say?: string }) => {
-      const me = await api.me();
-      // Someone who already has a plan makes a new one next to it, and it is replaced only at the end.
-      const goal = await api.goal();
-      return `${goal && !me.sample ? '/plan?new=1&' : '/?'}${new URLSearchParams(v)}`;
-    },
-    onSuccess: (to) => window.location.assign(to),
-  });
+  const leave = useMutation({ mutationFn: api.logout, onSuccess: () => window.location.assign('/') });
+  const go = useMutation({ mutationFn: start, onSuccess: (to) => window.location.assign(to) });
+  /** Signed in, it opens the planner. Otherwise it asks for an account and remembers what was chosen. */
+  const begin = (v: { way: 'talk' | 'form'; say?: string }) => {
+    if (mine) return go.mutate(v);
+    setWant(v);
+    document.getElementById('join')?.scrollIntoView();
+    (mode === 'new' ? nameBox : emailBox).current?.focus({ preventScroll: true });
+  };
   useEffect(() => {
     document.title = 'Welcome | DoneLoop';
   }, []);
@@ -58,25 +68,25 @@ export function Welcome() {
     setMode(m);
     join.reset();
   };
-  const busy = join.isPending || join.isSuccess || look.isPending || look.isSuccess || begin.isPending || begin.isSuccess;
+  const busy = join.isPending || join.isSuccess || look.isPending || look.isSuccess || go.isPending || go.isSuccess || leave.isPending || leave.isSuccess;
   return (
     <>
       <Terrain />
       <main className="mx-auto flex w-full max-w-[1120px] flex-col gap-16 p-5 pb-16 sm:p-8 sm:pb-20">
         <div className="flex items-center justify-between gap-4">
           <p className="flex items-center gap-2.5 text-[21px] font-bold"><span className="text-accent"><Icon name="vessel" size={26} /></span>DoneLoop</p>
-          {now ? <a href="/" className="inline-flex min-h-11 items-center rounded-xl border border-line bg-solid px-4 font-semibold">Back to my work</a> : <a href="#join" onClick={() => pick('back')} className="inline-flex min-h-11 items-center rounded-xl border border-line bg-solid px-4 font-semibold">Sign in</a>}
+          {mine || now?.sample ? <a href="/" className="inline-flex min-h-11 items-center rounded-xl border border-line bg-solid px-4 font-semibold">{mine ? 'Back to my work' : 'Back to the sample'}</a> : <a href="#join" onClick={() => pick('back')} className="inline-flex min-h-11 items-center rounded-xl border border-line bg-solid px-4 font-semibold">Sign in</a>}
         </div>
         <div className="grid items-center gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
           <header>
             <h1 className="max-w-[13ch] text-[42px] leading-[1.02] font-bold tracking-[-0.02em] sm:text-[64px]">Learn any skill by talking.</h1>
             <p className="mt-5 max-w-[48ch] text-lg text-mute">DoneLoop is a voice-first learning platform. Its AI agents plan your days, explain each topic, question you like an examiner and change the plan when life gets in the way. Speak any of ten Indian languages, English or a mix. Replies are in English.</p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Button className="min-h-13 px-6! text-base!" busy={busy} onClick={() => begin.mutate({ way: 'talk' })}><Icon name="mic" />Plan by talking</Button>
-              <Button kind="secondary" className="min-h-13 px-6! text-base!" busy={busy} onClick={() => begin.mutate({ way: 'form' })}><Icon name="doc" size={18} />Fill in a form</Button>
+              <Button className="min-h-13 px-6! text-base!" busy={busy} onClick={() => begin({ way: 'talk' })}><Icon name="mic" />Plan by talking</Button>
+              <Button kind="secondary" className="min-h-13 px-6! text-base!" busy={busy} onClick={() => begin({ way: 'form' })}><Icon name="doc" size={18} />Fill in a form</Button>
             </div>
-            <p className="mt-3 text-[15px] text-mute">Free, and no account needed to start.</p>
-            {begin.error && <div className="mt-3"><ErrorNote error={begin.error} /></div>}
+            <p className="mt-3 text-[15px] text-mute">{mine ? 'You are signed in, so it opens straight away.' : 'Free. You create an account first, so your plan is saved.'}</p>
+            {go.error && <div className="mt-3"><ErrorNote error={go.error} /></div>}
           </header>
           <figure className="glass m-0 flex flex-col gap-4 p-5 sm:p-6">
             <figcaption className="text-sm text-mute">An example conversation</figcaption>
@@ -100,7 +110,7 @@ export function Welcome() {
           <h2 id="learn" className="text-2xl font-bold sm:text-3xl">What do you want to learn?</h2>
           <p className="mt-2 max-w-[60ch] text-mute">Anything you can explain in your own words. Pick one to start, or say your own.</p>
           <div className="mt-5 flex flex-wrap gap-2.5">
-            {SKILLS.map((k) => <button key={k} type="button" disabled={busy} className="chip min-h-12 rounded-xl border border-line bg-solid px-4 text-base font-semibold disabled:opacity-60" onClick={() => begin.mutate({ way: 'talk', say: `I want to learn ${k.replace(/^(Machine|Digital|Class)/, (w) => w.toLowerCase())}` })}>{k}</button>)}
+            {SKILLS.map((k) => <button key={k} type="button" disabled={busy} className="chip min-h-12 rounded-xl border border-line bg-solid px-4 text-base font-semibold disabled:opacity-60" onClick={() => begin({ way: 'talk', say: `I want to learn ${k.replace(/^(Machine|Digital|Class)/, (w) => w.toLowerCase())}` })}>{k}</button>)}
           </div>
         </section>
         <section aria-labelledby="how">
@@ -120,35 +130,47 @@ export function Welcome() {
             <p className="mt-4 max-w-[46ch] text-lg text-mute">Watching a video does not finish a topic here. You pass a short quiz and explain it back aloud. An account keeps your work on every device.</p>
           </div>
           <section aria-labelledby="join" className="glass p-5 sm:p-6">
-            <h2 id="join" className="scroll-mt-10 text-xl font-semibold">{mode === 'new' ? 'Create your account' : 'Sign in'}</h2>
-            {guest && <p className="mt-1 text-[15px] text-mute">{mode === 'new' ? 'The work you did as a guest comes with you.' : 'Work you did as a guest stays behind. To keep it, create an account instead.'}</p>}
-            <form className="mt-4 flex flex-col gap-3.5" onSubmit={(e: FormEvent) => { e.preventDefault(); join.mutate(); }}>
-              {mode === 'new' && <label className="flex flex-col gap-1.5 font-medium">Name<input className={FIELD} value={name} maxLength={60} required autoComplete="name" onChange={(e) => setName(e.target.value)} /></label>}
-              <label className="flex flex-col gap-1.5 font-medium">Email<input className={FIELD} type="email" value={email} maxLength={200} required autoComplete="email" onChange={(e) => setEmail(e.target.value)} /></label>
-              <div className="flex flex-col gap-1.5">
-                <span className="flex items-end justify-between"><label htmlFor="password" className="font-medium">Password</label><button type="button" className="text-sm font-semibold text-accent" aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button></span>
-                <input id="password" className={FIELD} type={shown ? 'text' : 'password'} value={password} minLength={mode === 'new' ? 10 : 1} maxLength={200} required autoComplete={mode === 'new' ? 'new-password' : 'current-password'} aria-describedby="password-hint" onChange={(e) => setPassword(e.target.value)} />
-                <p id="password-hint" className="text-sm text-mute">{mode === 'new' ? 'At least 10 characters. It cannot be reset yet, so save it somewhere safe.' : 'Passwords cannot be reset yet.'}</p>
-              </div>
-              {join.error && <ErrorNote error={join.error} />}
-              <Button type="submit" className="min-h-12" busy={busy}>{mode === 'new' ? 'Create account' : 'Sign in'}</Button>
-            </form>
-            <p className="mt-3 text-[15px] text-mute">{mode === 'new' ? 'Already have one?' : 'New here?'} <button type="button" className="min-h-11 font-semibold text-accent" onClick={() => pick(mode === 'new' ? 'back' : 'new')}>{mode === 'new' ? 'Sign in' : 'Create an account'}</button></p>
+            {mine ? (
+              <>
+                <h2 id="join" className="scroll-mt-10 text-xl font-semibold">{`Signed in as ${mine.displayName}`}</h2>
+                <p className="mt-1 mb-4 break-words text-mute">{mine.email}</p>
+                <div className="flex flex-wrap gap-3">
+                  <Button busy={busy} onClick={enter}>Open my work</Button>
+                  <Button kind="secondary" busy={busy} onClick={() => leave.mutate()}>Log out</Button>
+                </div>
+                {leave.error && <div className="mt-3"><ErrorNote error={leave.error} /></div>}
+              </>
+            ) : (
+              <>
+              <h2 id="join" className="scroll-mt-10 text-xl font-semibold">{mode === 'new' ? 'Create your account' : 'Sign in'}</h2>
+              {want && <p role="status" className="mt-1 text-[15px] text-mute">{mode === 'new' ? 'Create an account, and your plan starts right after.' : 'Sign in, and your plan starts right after.'}</p>}
+                {waiting && <p className="mt-1 text-[15px] text-mute">{mode === 'new' ? 'The work already in this browser comes with you.' : 'Work already in this browser stays behind. To keep it, create an account instead.'}</p>}
+              <form className="mt-4 flex flex-col gap-3.5" onSubmit={(e: FormEvent) => { e.preventDefault(); join.mutate(); }}>
+                {mode === 'new' && <label className="flex flex-col gap-1.5 font-medium">Name<input ref={nameBox} className={FIELD} value={name} maxLength={60} required autoComplete="name" onChange={(e) => setName(e.target.value)} /></label>}
+                <label className="flex flex-col gap-1.5 font-medium">Email<input ref={emailBox} className={FIELD} type="email" value={email} maxLength={200} required autoComplete="email" onChange={(e) => setEmail(e.target.value)} /></label>
+                <div className="flex flex-col gap-1.5">
+                  <span className="flex items-end justify-between"><label htmlFor="password" className="font-medium">Password</label><button type="button" className="text-sm font-semibold text-accent" aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button></span>
+                  <input id="password" className={FIELD} type={shown ? 'text' : 'password'} value={password} minLength={mode === 'new' ? 10 : 1} maxLength={200} required autoComplete={mode === 'new' ? 'new-password' : 'current-password'} aria-describedby="password-hint" onChange={(e) => setPassword(e.target.value)} />
+                  <p id="password-hint" className="text-sm text-mute">{mode === 'new' ? 'At least 10 characters. It cannot be reset yet, so save it somewhere safe.' : 'Passwords cannot be reset yet.'}</p>
+                </div>
+                {join.error && <ErrorNote error={join.error} />}
+                <Button type="submit" className="min-h-12" busy={busy}>{mode === 'new' ? 'Create account' : 'Sign in'}</Button>
+              </form>
+              <p className="mt-3 text-[15px] text-mute">{mode === 'new' ? 'Already have one?' : 'New here?'} <button type="button" className="min-h-11 font-semibold text-accent" onClick={() => pick(mode === 'new' ? 'back' : 'new')}>{mode === 'new' ? 'Sign in' : 'Create an account'}</button></p>
+              </>
+            )}
           </section>
         </div>
         <section aria-labelledby="look" className="border-t border-line pt-6">
           <h2 id="look" className="text-lg font-semibold">Or look around first</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <p className="mt-1 text-mute">Made-up learners with study, checks and documents. No account needed, and nothing you do there is kept.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
             {(Object.entries(DEMOS) as [DemoId, (typeof DEMOS)[DemoId]][]).map(([id, d]) => (
               <button key={id} type="button" disabled={busy} onClick={() => look.mutate(id)} className="chip flex flex-col items-start rounded-2xl border border-line p-4 text-left disabled:opacity-60">
                 <span className="block font-semibold">{`Open ${d.name}'s account`}</span>
                 <span className="mt-1 block text-[15px] text-mute">{`Made-up learner. ${d.about}`}</span>
               </button>
             ))}
-            <button type="button" disabled={busy} onClick={() => look.mutate(null)} className="chip flex flex-col items-start rounded-2xl border border-line p-4 text-left disabled:opacity-60">
-              <span className="block font-semibold">Continue as a guest</span>
-              <span className="mt-1 block text-[15px] text-mute">Start with your own goal. You can create an account later and keep everything.</span>
-            </button>
           </div>
           {look.error && <div className="mt-3"><ErrorNote error={look.error} /></div>}
         </section>

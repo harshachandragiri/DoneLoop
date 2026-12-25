@@ -21,7 +21,7 @@ let opening = false;
 export function SamplePage() {
   const open = useMutation({
     mutationFn: async () => {
-      if (!(await api.me()).sample) await api.openSample(timezone());
+      if (!(await api.current())?.sample) await api.openSample(timezone());
     },
     onSuccess: restart,
     onError: () => {
@@ -47,8 +47,8 @@ export function SampleBanner() {
   if (!me.data?.sample) return null;
   return (
     <div role="note" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-warn bg-warn-tint px-4 py-2.5">
-      <p><strong>Sample data.</strong> {me.data.displayName} is made up. Try anything, your own work is untouched.</p>
-      <Button kind="secondary" className="print:hidden" busy={close.isPending || close.isSuccess} onClick={() => close.mutate()}>Back to my work</Button>
+      <p><strong>Sample data.</strong> {me.data.displayName} is made up. Try anything. Nothing here is kept.</p>
+      <Button kind="secondary" className="print:hidden" busy={close.isPending || close.isSuccess} onClick={() => close.mutate()}>Leave the sample</Button>
       {close.error && <p role="alert" className="w-full text-bad">{close.error.message}</p>}
     </div>
   );

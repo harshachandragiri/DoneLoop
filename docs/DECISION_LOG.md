@@ -30,6 +30,7 @@ D-001 to D-015 were **approved** by the owner on 2026-12-25. D-016 was requested
 | D-024 | Planned failures replace one reply from Sarvam, in one learner's next run only | The recovery shown is the everyday code, so the demo is honest. Nobody else is affected | Never remove the label on the run |
 | D-025 | Sarvam Prism gives a second opinion on each explained idea. Below 35% it lowers a full mark to a part mark | In live samples real explanations scored 63% to 97% and wrong or vague ones mostly under 30%. It ignored a request to be marked as perfect. It costs almost nothing and takes under a second. Exact quotes stay the main proof | Real learners are marked down wrongly |
 | D-026 | Mayura in everyday style translates on request, sentence by sentence | It keeps technical terms in English, as learners say them. The original stays the source. It costs about ₹2.36 for 1,000 characters | A formal style is wanted |
+| D-027 | An account is needed for everything except the sample learners. Replaces guest use in D-019 and D-020 | Personal work belongs to a person who can log out and come back. Judges can still look around at once in a sample | Accounts, front page |
 
 ## Conflicts found in the blueprint
 

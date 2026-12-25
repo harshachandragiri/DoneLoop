@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { AssistantReply, Goal, Me, Reminders, RunDetail, RunInfo, TopicTest } from '@doneloop/shared';
 import { eq } from 'drizzle-orm';
@@ -8,8 +9,10 @@ import { digits, problem, run, type Query, type Records } from '../src/assistant
 import { direct } from '../src/assistant/understand.ts';
 import { loadConfig } from '../src/config.ts';
 import { DB, type Db } from '../src/db/db.ts';
-import { tests, users } from '../src/db/schema.ts';
+import { authSessions, tests, users } from '../src/db/schema.ts';
+import { SessionService } from '../src/session/session.ts';
 import { SampleService } from '../src/sample/sample.ts';
+import { account } from './account.ts';
 import { simulator } from './simulator.ts';
 
 const sim = simulator();
@@ -44,9 +47,14 @@ function browser() {
 }
 type Call = ReturnType<typeof browser>['call'];
 const ask = (call: Call, message: string, more = {}) => call<AssistantReply>('POST', '/assistant', { message, page: '/', timezone: 'UTC', history: [], form: null, selected: [], ...more }).then((r) => r.body);
+async function learner() {
+  const { call, jar } = browser();
+  const { cookie } = await account(base, ORIGIN);
+  jar.set('dl_session', cookie.slice(cookie.indexOf('=') + 1));
+  return call;
+}
 async function sample(who = 'asha') {
   const { call } = browser();
-  await call('GET', '/me');
   expect((await call('POST', '/sample', { timezone: 'UTC', who })).status).toBe(200);
   return call;
 }
@@ -54,22 +62,25 @@ const query = (q: Partial<Query>): Query => ({ table: 'study', title: 'Figures',
 
 describe('accounts', () => {
   const password = 'quiet river lantern';
-  it('keeps guest work, signs in from another browser, and changes the token', async () => {
+  it('keeps work made before accounts were needed, signs in from another browser, and changes the token', async () => {
     const a = browser();
     expect((await a.call<{ me: null }>('GET', '/me/current')).body.me).toBeNull();
     expect(a.jar.size).toBe(0);
-    const guest = (await a.call<Me>('GET', '/me')).body;
-    const token = a.jar.get('dl_session');
+    const [guest] = await db.insert(users).values({ displayName: 'Learner' }).returning();
+    const token = 'an-older-session';
+    await db.insert(authSessions).values({ userId: guest!.id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 864e5) });
+    a.jar.set('dl_session', token);
+    expect((await a.call('GET', '/goal')).status).toBe(401);
     const made = await a.call<Me>('POST', '/auth/register', { email: ' Nila@Example.com ', password, displayName: 'Nila' });
-    expect(made.body).toMatchObject({ id: guest.id, email: 'nila@example.com', displayName: 'Nila' });
+    expect(made.body).toMatchObject({ id: guest!.id, email: 'nila@example.com', displayName: 'Nila' });
     expect(a.jar.get('dl_session')).not.toBe(token);
-    const [row] = await db.select().from(users).where(eq(users.id, guest.id));
+    const [row] = await db.select().from(users).where(eq(users.id, guest!.id));
     expect(row!.passwordHash).not.toContain(password);
     const b = browser();
     const wrong = await b.call('POST', '/auth/login', { email: 'nila@example.com', password: 'something else' });
     const unknown = await b.call('POST', '/auth/login', { email: 'nobody@example.com', password });
     expect([wrong.status, wrong.code, (wrong.body as { error: { message: string } }).error.message]).toEqual([unknown.status, unknown.code, (unknown.body as { error: { message: string } }).error.message]);
-    expect((await b.call<Me>('POST', '/auth/login', { email: 'nila@example.com', password })).body.id).toBe(guest.id);
+    expect((await b.call<Me>('POST', '/auth/login', { email: 'nila@example.com', password })).body.id).toBe(guest!.id);
     await b.call('POST', '/auth/logout');
     expect((await b.call('GET', '/goal')).status).toBe(401);
     expect((await a.call('GET', '/goal')).status).toBe(200);
@@ -173,8 +184,7 @@ describe('the reasoning loop', () => {
     expect(r.tables[0]!.title).toBe('Weak points');
   });
   it('answers about the app from the guide, and about a subject from general knowledge when documents cannot', async () => {
-    const { call } = browser();
-    await call('GET', '/me');
+    const call = await learner();
     expect(await ask(call, 'How do I take a practice test?')).toMatchObject({ sources: ['help'], proposal: null });
     expect(await ask(call, 'What is a join?')).toMatchObject({ sources: ['general'], steps: ['No documents to search'] });
   });
@@ -200,8 +210,7 @@ describe('the reasoning loop', () => {
       return (await ask(call, 'x?')).tables[0]!.rows[0];
     };
     expect(await see(asha)).not.toEqual(await see(ravi));
-    const { call } = browser();
-    await call('GET', '/me');
+    const call = await learner();
     sim.steps = [{ tool: 'records', queries: [plan] }, { tool: 'finish', text: 'Nothing yet.' }];
     expect((await ask(call, 'x?')).tables[0]!.rows).toEqual([]);
   });
@@ -219,8 +228,7 @@ describe('when the model gives nothing usable', () => {
     expect((r.body as AssistantReply).tables[1]!.rows.length).toBeGreaterThan(0);
   });
   it('still prepares what was asked for when only the thinking is stuck', async () => {
-    const { call } = browser();
-    await call('GET', '/me');
+    const call = await learner();
     sim.stuck = 3;
     sim.intent = { action: 'fill_goal', title: 'Learn SQL for work', background: 'knows Excel', daily_minutes: 60, deadline_in_days: 40 };
     expect((await ask(call, 'I want to learn SQL')).proposal).toMatchObject({ kind: 'goal' });
@@ -234,30 +242,36 @@ describe('bad input and misuse', () => {
     ['POST', '/assistant', { message: 'hi \0 there', page: '/', timezone: 'UTC', history: [], form: null, selected: [] }],
     ['POST', '/goals', { title: 'Learn SQL for work', background: '', dailyMinutes: 60, studyDays: [1], deadline: '2027-02-31', timezone: 'UTC' }],
   ])('refuses %s %s with text or dates that cannot be saved', async (method, path, body) => {
-    const { call } = browser();
-    await call('GET', '/me');
+    const call = await learner();
     expect(await call(method, path, body)).toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
   });
   it('gives no page for a number no document has', async () => {
-    const { call } = browser();
-    await call('GET', '/me');
+    const call = await learner();
     expect((await call('GET', '/documents/00000000-0000-4000-8000-000000000000/pages/99999999999999')).status).toBe(404);
   });
   it('builds one plan when the button is pressed many times', async () => {
-    const { call } = browser();
-    await call('GET', '/me');
+    const call = await learner();
     sim.delayMs = 40;
     const goal = { title: 'Learn SQL for work', background: '', dailyMinutes: 120, studyDays: [1, 2, 3, 4, 5, 6], deadline: new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10), timezone: 'UTC' };
     const all = await Promise.all([1, 2, 3].map(() => call('POST', '/goals', goal)));
     expect(all.map((r) => r.status).sort()).toEqual([201, 409, 409]);
     expect((await call('POST', '/goals', goal)).status).toBe(201);
   });
-  it('limits new guests from one address, and only new ones', async () => {
-    const from = (cookie = '') => fetch(`${base}/me`, { headers: { 'x-forwarded-for': '10.9.9.9', cookie } });
-    const first = (await from()).headers.getSetCookie()[0]!.split(';')[0]!;
-    const all = await Promise.all(Array.from({ length: 105 }, () => from()));
-    expect(all.filter((r) => r.status === 429)).toHaveLength(6);
-    expect((await from(first)).status).toBe(200);
+  it('limits how many samples one address can open', async () => {
+    const from = () => fetch(`${base}/sample`, { method: 'POST', headers: { 'x-forwarded-for': '10.9.9.9', origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ timezone: 'Nowhere/Else' }) });
+    expect((await from()).status).toBe(400);
+    const { visitors: seen } = app.get(SessionService) as unknown as { visitors: Map<string, { n: number; until: number }> };
+    seen.set('10.9.9.9', { n: 100, until: Date.now() + 60_000 });
+    const res = await fetch(`${base}/sample`, { method: 'POST', headers: { 'x-forwarded-for': '10.9.9.9', origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ timezone: 'UTC' }) });
+    expect(res.status).toBe(429);
+  });
+  it('opens a sample without an account, and closing it leaves nobody signed in', async () => {
+    const { call, jar } = browser();
+    expect((await call('POST', '/sample', { timezone: 'UTC' })).status).toBe(200);
+    expect((await call<Me>('GET', '/me')).body).toMatchObject({ sample: true });
+    expect((await call('DELETE', '/sample')).body).toEqual({ me: null });
+    expect(jar.size).toBe(0);
+    expect((await call('GET', '/goal')).status).toBe(401);
   });
   it('sends a security policy with every reply', async () => {
     const h = (await fetch(`${base}/me/current`)).headers;

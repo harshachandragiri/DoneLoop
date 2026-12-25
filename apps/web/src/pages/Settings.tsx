@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { api } from '../api.ts';
 import { Reminders } from '../ui/Reminders.tsx';
 import { OpenSample } from '../ui/Sample.tsx';
@@ -47,17 +46,8 @@ function Account({ email }: { email: string | null }) {
   return (
     <Panel aria-labelledby="account">
       <h2 id="account" className="text-xl font-semibold">Account</h2>
-      {email ? (
-        <>
-          <p className="mt-1 mb-4 break-words text-mute">Signed in as <strong className="text-ink">{email}</strong>. Your work is private to this account.</p>
-          <Button kind="secondary" busy={out.isPending || out.isSuccess} onClick={() => out.mutate()}>Sign out</Button>
-        </>
-      ) : (
-        <>
-          <p className="mt-1 mb-4 text-mute">You are a guest, so your work lives only in this browser. Create an account to keep it and open it on other devices.</p>
-          <Link to="/welcome" className="inline-flex min-h-11 items-center rounded-xl bg-accent px-4.5 font-semibold text-on-accent">Create an account or sign in</Link>
-        </>
-      )}
+      <p className="mt-1 mb-4 break-words text-mute">Signed in as <strong className="text-ink">{email}</strong>. Your work is private to this account.</p>
+      <Button kind="secondary" busy={out.isPending || out.isSuccess} onClick={() => out.mutate()}>Log out</Button>
       {out.error && <div className="mt-3"><ErrorNote error={out.error} /></div>}
     </Panel>
   );

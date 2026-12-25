@@ -18,10 +18,10 @@ Documents page: upload PDF, PNG or JPG files. PPTX and Word files are not suppor
 Chat: say what you want in English, an Indian language or a mix. Replies are in English for now. It shows a preview and changes nothing until you say yes. It also answers questions about your progress, your documents, DoneLoop and the subject itself, and shows where each answer came from.
 Voice: press the microphone to speak instead of typing, or start voice mode from the chat to talk hands-free. Before opening a page or changing anything, it asks, and you answer yes or no. Recordings are not stored.
 Reminders (Settings page): one message a day by email or WhatsApp at your chosen time, only when there is something to do. You confirm the address with a code first. They work only if this server has been connected to an email or WhatsApp account.
-Accounts: you can use DoneLoop as a guest, and your work stays in that browser. Creating an account keeps your work and lets you sign in from other devices. There is no password reset yet.
-Demo learners: Asha, Ravi and Meera are made up, to look around with. Your own work is not touched.
+Accounts: you need a free account with an email and password. Your work is saved to it, and you can sign in from any device. Log out is in the sidebar, and under More on a phone. There is no password reset yet.
+Demo learners: Asha, Ravi and Meera are made up, to look around with, and need no account. Your own work is not touched.
 Privacy: your work is visible only to you. Text you send to the AI goes to Sarvam AI.
-Limits: there is a daily limit on AI use for each person, and it resets over 24 hours. It is higher with an account than as a guest.
+Limits: there is a daily limit on AI use for each person, and it resets over 24 hours. It is higher with an account than in a demo learner.
 Theme: the sun or moon button switches between light and dark.
 Control Tower page: every AI run, drawn as a flow of steps with time, cost and retries. It also has a button to break the AI on purpose and watch it recover.
 Not available yet: sharing with others, mind maps, flashcards, running code and mobile apps.`;

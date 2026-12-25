@@ -25,9 +25,9 @@ type User = typeof users.$inferSelect;
 export const toMe = (u: User): Me => ({ id: u.id, displayName: u.displayName, createdAt: u.createdAt.toISOString(), sample: u.sample, email: u.email });
 
 /** High enough for a classroom behind one address. */
-const GUESTS_PER_HOUR = 100;
+const VISITS_PER_HOUR = 100;
 
-/** Guest sessions: each browser gets its own private account. Only the token's hash is stored. */
+/** Who may do what: an account can do everything, and a made-up sample learner can be opened to look around. Only the token's hash is stored. */
 @Injectable()
 export class SessionService {
   constructor(@Inject(DB) private readonly db: Db) {}
@@ -48,7 +48,8 @@ export class SessionService {
 
   async require(req: Request): Promise<User> {
     const user = await this.find(req);
-    if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'Your session has ended. Reload the page to continue.');
+    // Work made before accounts were needed has no email. It waits until its owner creates an account in the same browser.
+    if (!user || (!user.email && !user.sample)) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
     return user;
   }
 
@@ -76,7 +77,9 @@ export class SessionService {
   }
 
   /** Signs this browser in as the sample learner and keeps the way back. */
-  async visit(req: Request, res: Response, userId: string) {
+  async visit(req: Request, res: Response, make: () => Promise<string>) {
+    this.welcome(req.ip ?? '');
+    const userId = await make();
     const mine = readCookie(req);
     const token = randomBytes(32).toString('base64url');
     await this.db.insert(authSessions).values({ userId, tokenHash: hash(token), expiresAt: new Date(Date.now() + 864e5) });
@@ -94,29 +97,15 @@ export class SessionService {
     return user;
   }
 
-  /** New guests by address. A guest costs a database row and gets a fresh AI limit, so they cannot be made without end. */
-  private readonly guests = new Map<string, { n: number; until: number }>();
+  /** Sample visits by address. They need no account, and each one is a new learner with its own AI limit, so they cannot be opened without end. */
+  private readonly visitors = new Map<string, { n: number; until: number }>();
   private welcome(ip: string) {
     const now = Date.now();
-    if (this.guests.size > 5000) for (const [k, v] of this.guests) if (v.until < now) this.guests.delete(k);
-    const old = this.guests.get(ip);
+    if (this.visitors.size > 5000) for (const [k, v] of this.visitors) if (v.until < now) this.visitors.delete(k);
+    const old = this.visitors.get(ip);
     const g = old && old.until > now ? old : { n: 0, until: now + 3_600_000 };
-    this.guests.set(ip, g);
-    if (++g.n > GUESTS_PER_HOUR) throw new AppError(429, 'RATE_LIMITED', 'Many people started from this network in the last hour. Sign in, or try again later.');
-  }
-
-  async start(req: Request, res: Response): Promise<User> {
-    this.welcome(req.ip ?? '');
-    const token = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(Date.now() + DAYS * 864e5);
-    const user = await this.db.transaction(async (tx) => {
-      const [u] = await tx.insert(users).values({ displayName: 'Learner' }).returning();
-      if (!u) throw new Error('User was not created');
-      await tx.insert(authSessions).values({ userId: u.id, tokenHash: hash(token), expiresAt });
-      return u;
-    });
-    this.set(res, COOKIE, token, expiresAt);
-    return user;
+    this.visitors.set(ip, g);
+    if (++g.n > VISITS_PER_HOUR) throw new AppError(429, 'RATE_LIMITED', 'Many sample learners were opened from this network in the last hour. Try again later, or create an account.');
   }
 }
 
@@ -128,11 +117,11 @@ export class MeController {
   ) {}
 
   @Get()
-  async me(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<Me> {
-    return toMe((await this.sessions.find(req)) ?? (await this.sessions.start(req, res)));
+  async me(@Req() req: Request): Promise<Me> {
+    return toMe(await this.sessions.require(req));
   }
 
-  /** Unlike the plain read, this never creates a guest. */
+  /** Unlike the plain read, this answers when nobody is signed in. */
   @Get('current')
   async current(@Req() req: Request) {
     const user = await this.sessions.find(req);

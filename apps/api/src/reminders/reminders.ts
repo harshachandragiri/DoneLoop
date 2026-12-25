@@ -84,7 +84,7 @@ export class ReminderService {
     if (!send) throw new AppError(409, 'NOT_CONNECTED', `${channel === 'email' ? 'Email' : 'WhatsApp'} is not connected on this server yet.`);
     const to = channel === 'email' ? address.toLowerCase() : address;
     const day = new Date(Date.now() - 864e5);
-    // Counted per address across all visitors, because a new guest session is free.
+    // Counted per address across all visitors, because a new account is free.
     const recent = await this.db.select({ userId: contacts.userId, at: contacts.codeSentAt, n: contacts.codesSent }).from(contacts).where(and(eq(contacts.channel, channel), gt(contacts.codeSentAt, day), sql`(${contacts.address} = ${to} or ${contacts.userId} = ${user.id})`));
     if (recent.some((c) => Date.now() - c.at!.getTime() < 60_000)) throw new AppError(429, 'RATE_LIMITED', 'Wait a minute before asking for another code.', true);
     if (recent.reduce((n, c) => n + c.n, 0) >= CODES_A_DAY) throw new AppError(429, 'RATE_LIMITED', 'Too many codes today. Try again tomorrow.');

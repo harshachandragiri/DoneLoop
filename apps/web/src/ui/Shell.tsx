@@ -7,7 +7,7 @@ import { useAssist } from '../assist.tsx';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { Icon, type IconName } from './kit.tsx';
 import { SampleBanner } from './Sample.tsx';
-import { AccountMenu, AccountRow } from './Account.tsx';
+import { AccountMenu, AccountRow, LeaveButton } from './Account.tsx';
 import { VoiceMode } from './VoiceMode.tsx';
 import { Terrain } from './Terrain.tsx';
 
@@ -53,7 +53,7 @@ function ThemeButton() {
 const link = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-11 items-center gap-3 rounded-[11px] px-3 text-[15px] ${isActive ? 'bg-tint font-semibold text-ink' : 'font-medium text-mute hover:text-ink'}`;
 
-/** The sample is offered until it is open. Its banner then leads back. */
+/** The phone menu offers the sample until it is open. Its banner then leads back. */
 function useNav() {
   const me = useQuery({ queryKey: ['me'], queryFn: api.me });
   return me.data?.sample ? NAV : [...NAV, SAMPLE];
@@ -145,7 +145,6 @@ export function Shell() {
   const { pathname } = useLocation();
   const { chat: chatOpen, setChat, setFull, stage, voice, setVoice } = useAssist();
   const wide = useWide();
-  const nav = useNav();
   // Wide screens dock the chat beside the page. Narrower ones show it on top.
   useEffect(() => {
     if (chatOpen && !wide) chat.current?.showModal();
@@ -169,7 +168,7 @@ export function Shell() {
       <div className="flex flex-col gap-5 p-4 pb-40 lg:flex-row lg:items-start lg:gap-0 lg:p-0">
         <nav aria-label="Main" className="side sticky top-0 hidden h-dvh w-[92px] shrink-0 flex-col items-stretch gap-1 overflow-y-auto p-2 lg:flex print:hidden!">
           <NavLink to="/" aria-label="DoneLoop, home" className="mx-auto mt-1 mb-2 grid size-12 place-items-center"><Icon name="vessel" size={30} /></NavLink>
-          {nav.map((n) => (
+          {NAV.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => `rail flex min-h-15 flex-col items-center justify-center gap-1 rounded-2xl text-center text-[13px] leading-tight font-semibold ${isActive ? 'rail-on' : ''}`}>
               <Icon name={n.icon} size={21} />
               {n.label}
@@ -184,6 +183,7 @@ export function Shell() {
             Chat
           </button>
           <AccountMenu />
+          <LeaveButton />
           <div className="grid place-items-center pt-1 pb-1"><ThemeButton /></div>
         </nav>
         <header className="flex items-center justify-between lg:hidden">

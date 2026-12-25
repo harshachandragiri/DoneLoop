@@ -10,7 +10,7 @@ export const ErrorBody = z.object({
 });
 export type ErrorBody = z.infer<typeof ErrorBody>;
 
-export const Me = z.object({ id: z.string(), displayName: z.string(), createdAt: z.string(), /** A made-up learner, opened to look around. */ sample: z.boolean(), /** Null for a guest. */ email: z.string().nullable() });
+export const Me = z.object({ id: z.string(), displayName: z.string(), createdAt: z.string(), /** A made-up learner, opened to look around. */ sample: z.boolean(), /** Null for a sample learner, and for work made before accounts were needed. */ email: z.string().nullable() });
 export type Me = z.infer<typeof Me>;
 
 export const UpdateMe = z.strictObject({ displayName: z.string().trim().min(1).max(60) });

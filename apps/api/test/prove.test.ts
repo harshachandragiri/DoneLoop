@@ -1,3 +1,4 @@
+import { account } from './account.ts';
 import { createServer, type Server } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
@@ -81,7 +82,8 @@ async function learner() {
     const data = (await res.json()) as T & { error?: { code: string } };
     return { status: res.status, body: data, code: data.error?.code };
   };
-  await call('GET', '/me');
+  const { cookie } = await account(base, WEB_ORIGIN);
+  jar.set('dl_session', cookie.slice(cookie.indexOf('=') + 1));
   return call;
 }
 type Call = Awaited<ReturnType<typeof learner>>;
@@ -373,7 +375,7 @@ describe('the sample learner', () => {
     expect(changed.body.missedDays).toEqual(expect.arrayContaining([...goal.missedDays, ...missed]));
     const calls = async (id: string) => (await db.select({ n: sql<number>`count(*)::int` }).from(modelCalls).where(eq(modelCalls.userId, id)))[0]!.n;
     const before = (await calls(sample.id)) + (await calls(me.id));
-    expect((await a<Me>('DELETE', '/sample')).body.id).toBe(me.id);
+    expect((await a<{ me: Me }>('DELETE', '/sample')).body.me.id).toBe(me.id);
     expect((await a<{ goal: Goal }>('GET', '/goal')).body.goal.id).toBe(mine.id);
     expect(await db.select().from(users).where(eq(users.id, sample.id))).toEqual([]);
     expect(await calls(me.id)).toBe(before);

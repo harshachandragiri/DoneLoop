@@ -12,7 +12,7 @@ function useAccount() {
   const back = useMutation({ mutationFn: api.closeSample, onSuccess: restart });
   return { me, out, back };
 }
-/** What can be done depends on who is here: an account, a guest, or someone looking at a sample learner. */
+/** What can be done depends on who is here: an account, or someone looking at a sample learner. */
 function Choices({ onPick }: { onPick?: () => void }) {
   const { me, out, back } = useAccount();
   if (!me) return null;
@@ -21,10 +21,10 @@ function Choices({ onPick }: { onPick?: () => void }) {
     <>
       <div className="px-3 pb-2">
         <p className="font-semibold">{me.displayName}</p>
-        <p className="text-sm break-words text-mute">{me.sample ? 'Sample learner' : (me.email ?? 'Guest. Work is kept in this browser only')}</p>
+        <p className="text-sm break-words text-mute">{me.sample ? 'Sample learner' : me.email}</p>
       </div>
-      {me.sample && <button type="button" className={ITEM} disabled={back.isPending} onClick={() => back.mutate()}><Icon name="left" size={18} />Back to my work</button>}
-      {!me.email && <Link to="/welcome" className={ITEM} onClick={onPick}><Icon name="person" size={18} />{me.sample ? 'Sign in to an account' : 'Create an account or sign in'}</Link>}
+      {me.sample && <button type="button" className={ITEM} disabled={back.isPending} onClick={() => back.mutate()}><Icon name="left" size={18} />Leave the sample</button>}
+      {me.sample && <Link to="/welcome" className={ITEM} onClick={onPick}><Icon name="person" size={18} />Create an account or sign in</Link>}
       {!me.sample && <Link to="/settings" className={ITEM} onClick={onPick}><Icon name="sliders" size={18} />Settings</Link>}
       {me.email && <button type="button" className={ITEM} disabled={out.isPending} onClick={() => out.mutate()}><Icon name="logout" size={18} />Log out</button>}
       {failed && <p role="alert" className="px-3 text-sm text-bad">{failed.message}</p>}
@@ -42,6 +42,18 @@ export function AccountMenu() {
       </button>
       <div ref={menu} id="account-menu" popover="auto" className="fixed inset-auto bottom-4 left-[100px] m-0 w-72 rounded-2xl border border-line bg-solid p-2 pt-3 text-ink shadow-2xl"><Choices onPick={() => menu.current?.hidePopover()} /></div>
     </>
+  );
+}
+/** Always in sight, because leaving should never need a search. */
+export function LeaveButton() {
+  const { me, out, back } = useAccount();
+  if (!me) return null;
+  const leave = me.sample ? back : out;
+  return (
+    <button type="button" disabled={leave.isPending} onClick={() => leave.mutate()} className="rail flex min-h-13 flex-col items-center justify-center gap-1 rounded-2xl text-[13px] leading-tight font-semibold">
+      <Icon name="logout" size={21} />
+      {leave.isError ? 'Try again' : me.sample ? 'Leave' : 'Log out'}
+    </button>
   );
 }
 /** The same choices at the end of the phone menu. */

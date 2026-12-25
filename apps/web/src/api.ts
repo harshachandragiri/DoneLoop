@@ -27,6 +27,8 @@ async function call<T>(schema: ZodType<T>, method: string, path: string, body?: 
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const e = ErrorBody.safeParse(data);
+    // Signed out here or in another tab: back to the front page, which never asks for a session itself.
+    if (e.success && e.data.error.code === 'UNAUTHENTICATED') window.location.assign('/');
     if (e.success) throw new ApiError(e.data.error.message, e.data.error.code, e.data.error.retryable, e.data.error.correlationId);
     throw new ApiError('The DoneLoop server is not responding. Try again shortly.', 'UNAVAILABLE', true);
   }
@@ -70,7 +72,7 @@ export const api = {
   tests: async () => (await call(TestList, 'GET', '/tests')).items,
   startTest: (body: StartTest) => call(TopicTest, 'POST', '/tests', body),
   finishTest: (id: string, body: TestAnswers) => call(TopicTest, 'POST', `/tests/${id}/answers`, body),
-  closeSample: () => call(Me, 'DELETE', '/sample'),
+  closeSample: () => call(CurrentUser, 'DELETE', '/sample'),
   documents: async () => (await call(DocumentList, 'GET', '/documents')).items,
   folders: async () => (await call(FolderList, 'GET', '/documents/folders')).items,
   addFolder: (name: string) => call(FolderList, 'POST', '/documents/folders', { name }),

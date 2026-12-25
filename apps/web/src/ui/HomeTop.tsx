@@ -7,7 +7,7 @@ import { daysApart, type Progress, type Study } from '../study.ts';
 import { PageHeader, Panel } from './kit.tsx';
 
 const part = (hour: number) => (hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 17 ? 'Good afternoon' : 'Good evening');
-/** Guests are called "Learner" until they choose a name, so they get no name here. */
+/** "Learner" is not a chosen name, so it is left out here. */
 export function Greeting({ children }: { children: string }) {
   const name = useQuery({ queryKey: ['me'], queryFn: api.me }).data?.displayName;
   return <PageHeader title={`${part(new Date().getHours())}${name && name !== 'Learner' ? `, ${name}` : ''}`}>{children}</PageHeader>;

@@ -41,14 +41,14 @@ export class AuthService {
     if (t.n > most) throw new AppError(429, 'RATE_LIMITED', 'Too many tries. Wait 15 minutes, then try again.');
   }
 
-  /** Turns the current guest into an account, so their work comes with them. */
-  async register(guestId: string | null, input: z.output<typeof Register>, ip: string) {
+  /** Work made in this browser before accounts were needed comes with the new account. */
+  async register(earlierId: string | null, input: z.output<typeof Register>, ip: string) {
     this.count(`new ${ip}`, 20);
     if (COMMON.test(input.password) || input.password.toLowerCase().includes(input.email.split('@')[0]!)) throw new AppError(400, 'WEAK_PASSWORD', 'That password is easy to guess. Use a few unrelated words.');
     const values = { email: input.email, displayName: input.displayName, passwordHash: await hashPassword(input.password) };
     const [taken] = await this.db.select({ id: users.id }).from(users).where(eq(users.email, input.email));
     if (taken) throw new AppError(409, 'EMAIL_TAKEN', 'That email already has an account. Sign in instead.');
-    const [u] = guestId ? await this.db.update(users).set(values).where(and(eq(users.id, guestId), isNull(users.email))).returning() : await this.db.insert(users).values(values).onConflictDoNothing().returning();
+    const [u] = earlierId ? await this.db.update(users).set(values).where(and(eq(users.id, earlierId), isNull(users.email))).returning() : await this.db.insert(users).values(values).onConflictDoNothing().returning();
     if (!u) throw new AppError(409, 'INVALID_STATE', 'This account could not be created. Try again.');
     return u;
   }

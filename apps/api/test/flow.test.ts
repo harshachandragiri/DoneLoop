@@ -7,6 +7,7 @@ import { createApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { DB, type Db } from '../src/db/db.ts';
 import { dailyTime } from '../src/assistant/understand.ts';
+import { account } from './account.ts';
 import { SENTENCE, simulator } from './simulator.ts';
 
 const config = { ...loadConfig(), SARVAM_API_KEY: 'test-key' };
@@ -26,7 +27,7 @@ beforeEach(() => {
 });
 
 async function learner() {
-  const cookie = (await fetch(`${base}/me`)).headers.get('set-cookie')!.split(';')[0]!;
+  const { cookie } = await account(base, config.WEB_ORIGIN);
   return async <T>(method: string, path: string, body?: unknown): Promise<{ status: number; body: T }> => {
     const form = body instanceof FormData;
     const res = await fetch(base + path, { method, headers: { cookie, origin: config.WEB_ORIGIN, ...(body && !form ? { 'content-type': 'application/json' } : {}) }, body: form ? body : body ? JSON.stringify(body) : undefined });
@@ -318,7 +319,7 @@ it('dates finished study, and lets only the owner download the original', async 
   const s = (await a<Goal>('POST', `/goals/${g.id}/approve`)).body.sessions[0]!;
   expect((await a<Goal>('PATCH', `/sessions/${s.id}`, { done: true })).body.sessions[0]).toMatchObject({ done: true, doneOn: g.today });
   expect((await a<Goal>('PATCH', `/sessions/${s.id}`, { done: false })).body.sessions[0]!.doneOn).toBeNull();
-  const cookie = (await fetch(`${base}/me`)).headers.get('set-cookie')!.split(';')[0]!;
+  const { cookie } = await account(base, config.WEB_ORIGIN);
   const bytes = await pdf();
   const f = new FormData();
   f.append('language', 'en-IN');

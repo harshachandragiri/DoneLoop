@@ -99,6 +99,9 @@ async function pdf(paper: (typeof DOCUMENTS)[number]): Promise<Buffer> {
 
 const PIECES = DOCUMENTS.map((d) => chunk(d.pages.map((p, i) => ({ page: i + 1, blocks: [{ kind: 'section-title', text: p.title }, ...p.text.map((text) => ({ kind: 'paragraph', text }))] }))));
 
+/** Matches no user, so only the shared budget counts. */
+const NOBODY = '00000000-0000-0000-0000-000000000000';
+
 @Injectable()
 export class SampleService {
   /** The same text always has the same embeddings, so they are bought once. */
@@ -110,11 +113,11 @@ export class SampleService {
     @Inject(SarvamService) private readonly sarvam: SarvamService,
   ) {}
 
-  private async embeddings(userId: string): Promise<number[][]> {
+  private async embeddings(userId: string | null): Promise<number[][]> {
     const texts = PIECES.flat().map((c) => `${c.section}\n${c.content}`);
     if (!this.vectors) {
       try {
-        await this.runs.guard(userId);
+        await this.runs.guard(userId ?? NOBODY);
         this.vectors = await this.sarvam.client.embed('passage', texts, { onCall: this.sarvam.recorder(userId), timeoutMs: 8000 });
       } catch {
         // Word search still finds these documents without real embeddings.
@@ -144,7 +147,7 @@ export class SampleService {
   }
 
   /** Builds a throwaway sample learner, or fills the visitor's own new account with the same history. */
-  async create(visitor: string, timezone: string, who: DemoId = 'asha', account = false): Promise<string> {
+  async create(visitor: string | null, timezone: string, who: DemoId = 'asha', account = false): Promise<string> {
     const { days: DAYS, changed: CHANGED } = STORIES[who];
     const today = todayIn(timezone);
     const ago = (n: number, hour = 14) => new Date(Math.min(Date.now(), Date.parse(`${addDays(today, -n)}T${String(hour).padStart(2, '0')}:00:00Z`)));
@@ -153,7 +156,7 @@ export class SampleService {
     const papers = DOCUMENTS.flatMap((d, i) => (d.daysAgo < DAYS || i === 0 ? [i] : []));
     const [vectors, files] = await Promise.all([this.embeddings(visitor), Promise.all(DOCUMENTS.map(pdf))]);
     return this.db.transaction(async (tx) => {
-      const [u] = account ? [{ id: visitor }] : await tx.insert(users).values({ displayName: DEMOS[who].name, sample: true, createdAt: ago(DAYS, 4) }).returning({ id: users.id });
+      const [u] = account ? [{ id: visitor! }] : await tx.insert(users).values({ displayName: DEMOS[who].name, sample: true, createdAt: ago(DAYS, 4) }).returning({ id: users.id });
       const userId = u!.id;
       const [g] = await tx.insert(goals).values({ userId, ...GOAL, dailyMinutes: CHANGED === null ? 60 : 90, studyDays: h.studyDays, deadline: addDays(today, CHANGED === null ? 48 : 30), timezone, passMark: PASS_MARK, status: 'active', createdAt: ago(DAYS, 4) }).returning({ id: goals.id });
       const goalId = g!.id;
@@ -227,20 +230,20 @@ export class SampleController {
   @Post()
   @HttpCode(200)
   async open(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const user = await this.sessions.require(req);
-    if (user.sample) throw new AppError(409, 'INVALID_STATE', 'You are already looking at the sample learner.');
+    const user = await this.sessions.find(req);
+    if (user?.sample) throw new AppError(409, 'INVALID_STATE', 'You are already looking at the sample learner.');
     const { timezone, who } = parse(z.object({ timezone: SaveReminders.shape.timezone, who: z.enum(['asha', 'ravi', 'meera']).default('asha') }), req.body);
     if (!isTimezone(timezone)) throw new AppError(400, 'VALIDATION_FAILED', 'timezone: unknown time zone');
     await this.sample.tidy();
-    await this.sessions.visit(req, res, await this.sample.create(user.id, timezone, who));
+    await this.sessions.visit(req, res, () => this.sample.create(user?.id ?? null, timezone, who));
     return {};
   }
   @Delete()
-  async close(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<Me> {
+  async close(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<{ me: Me | null }> {
     const user = await this.sessions.require(req);
     if (!user.sample) throw new AppError(409, 'INVALID_STATE', 'You are already in your own work.');
-    const mine = (await this.sessions.home(req, res)) ?? (await this.sessions.start(req, res));
-    await this.sample.remove([user.id], mine.id);
-    return toMe(mine);
+    const mine = await this.sessions.home(req, res);
+    await this.sample.remove([user.id], mine?.id ?? null);
+    return { me: mine ? toMe(mine) : null };
   }
 }

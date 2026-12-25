@@ -27,7 +27,7 @@ export class SarvamService {
     this.client = new SarvamClient(config, async (url, init) => runs.sabotage(String(url)) ?? fetcher(url, init));
   }
 
-  recorder(userId: string) {
+  recorder(userId: string | null) {
     return async (r: CallRecord) => {
       await this.db.insert(modelCalls).values({ userId, ...r });
     };

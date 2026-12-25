@@ -17,8 +17,8 @@ export interface RunContext {
 const PER_MINUTE = 60;
 const PER_DAY = 800;
 const USER_DAY_INR = 50;
-/** Clearing cookies makes a new guest, so a guest gets less of the shared budget. */
-const GUEST_DAY_INR = 25;
+/** A sample learner is free to open, so each one gets less of the shared budget. */
+const SAMPLE_DAY_INR = 25;
 
 /** Which run and step the current code belongs to. It follows async calls, so nothing has to pass it along. */
 const here = new AsyncLocalStorage<{ ctx: RunContext; stepId: string | null; fault: { kind: Fault | null } }>();
@@ -44,7 +44,7 @@ export class RunService {
       this.db.select({ all: sql<number>`coalesce(sum(${documents.pageCount}), 0)::int`, mine: sql<number>`coalesce(sum(${documents.pageCount}) filter (where ${documents.userId} = ${userId}), 0)::int` }).from(documents).where(inArray(documents.status, ['queued', 'reading'])),
       this.db.select({ email: users.email }).from(users).where(eq(users.id, userId)),
     ]);
-    const most = who?.email ? USER_DAY_INR : GUEST_DAY_INR;
+    const most = who?.email ? USER_DAY_INR : SAMPLE_DAY_INR;
     if (total!.inr + (waiting!.all + pages) * PAGE_COST >= this.config.SARVAM_BUDGET_INR) throw new AppError(503, 'BUDGET_EXCEEDED', "DoneLoop has used its AI budget, so AI features are paused. Your plan and documents are safe.");
     if (mine!.inr + (waiting!.mine + pages) * PAGE_COST >= most) throw new AppError(429, 'BUDGET_EXCEEDED', `That would pass today's AI limit. ${pages ? 'Try a shorter document, or come back' : 'Come back'} tomorrow${who?.email ? '' : ', or create an account for a higher limit'}.`);
     const since = async (ms: number) => {

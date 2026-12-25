@@ -55,15 +55,17 @@ function App() {
 }
 
 const root = createRoot(document.getElementById('root')!);
-// These two addresses are opened from links, so they start a guest session by themselves. Everyone else chooses first.
-const direct = /^\/(sample|stop)$/.test(window.location.pathname);
-const me = await (direct ? api.me() : api.current()).catch(() => undefined);
-if (me) client.setQueryData(['me'], me);
+const me = await api.current().catch(() => undefined);
+// Work made before accounts were needed has no email, so its owner creates an account first.
+const out = me === null || (me && !me.email && !me.sample);
+// These two are opened from links and need no account.
+const open = { '/sample': <SamplePage />, '/stop': <Stop /> }[window.location.pathname];
+if (me && !out) client.setQueryData(['me'], me);
 root.render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <BrowserRouter>
-        {me === null ? <Welcome /> : <AssistProvider><App /></AssistProvider>}
+        {out ? open ? <main className="mx-auto flex w-full max-w-[760px] flex-col gap-5 p-5 sm:p-10">{open}</main> : <Welcome /> : <AssistProvider><App /></AssistProvider>}
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

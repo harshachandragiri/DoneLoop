@@ -41,3 +41,7 @@ All checks ran on a laptop with a simulated Sarvam and temporary databases, so t
 ## Later the same day: questions before planning, and honest estimates
 
 126 API and unit tests pass. With a simulated AI, browser journeys pass for chat on desktop and phone, voice, and the form, and 64 page views have no accessibility findings or overflow. The new prompts have not been tried with the real AI yet, so the hours it gives for a large goal are unconfirmed.
+
+## Accounts required
+
+128 API and unit tests pass. Browser journeys pass for signed-out pages, creating an account, signing in again, logging out, the back button, a session ended in another tab, and samples opened without an account. The guest limits described above now apply to samples.
