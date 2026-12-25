@@ -38,7 +38,9 @@ export const CONFIG = Symbol('CONFIG');
 export function loadConfig(): Config {
   const file = `${ROOT}.env`;
   if (process.env.NODE_ENV !== 'test' && existsSync(file)) process.loadEnvFile(file);
-  const parsed = Env.safeParse(process.env);
+  // Hosts such as Render choose the port and the public address themselves.
+  const { PORT, RENDER_EXTERNAL_URL } = process.env;
+  const parsed = Env.safeParse({ ...process.env, API_PORT: process.env.API_PORT || PORT, WEB_ORIGIN: process.env.WEB_ORIGIN || RENDER_EXTERNAL_URL });
   if (!parsed.success) {
     // Names only: a value could be a secret.
     const names = parsed.error.issues.map((i) => i.path.join('.')).join(', ');

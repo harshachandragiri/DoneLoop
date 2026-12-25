@@ -49,7 +49,7 @@ export class ErrorFilter implements ExceptionFilter {
     }
     if (status >= 500) {
       const e = err as Error;
-      console.error(JSON.stringify({ level: 'error', correlationId: id, code: body.code, name: e?.name, stack: e?.stack?.split('\n').slice(1, 5) }));
+      console.error(JSON.stringify({ level: 'error', correlationId: id, code: body.code, name: e?.name, cause: (e?.cause as { code?: string } | undefined)?.code, stack: e?.stack?.split('\n').slice(1, 5) }));
     }
     res.status(status).json({ error: body });
   }

@@ -1,0 +1,23 @@
+# One free web service that serves the website and the API at the same address.
+# In Render: New > Blueprint > this repository. Values marked "sync: false" are asked for there and never stored here.
+services:
+  - type: web
+    name: doneloop
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm build
+    startCommand: cd apps/api && exec node --max-old-space-size=320 --import tsx src/main.ts
+    healthCheckPath: /health/live
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.2
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: SARVAM_BUDGET_INR
+        value: 300
