@@ -13,6 +13,8 @@ export const users = pgTable('users', {
   /** Both are empty for a guest. */
   email: text('email').unique(),
   passwordHash: text('password_hash'),
+  /** Folder names for documents. Kept here so that an empty folder can exist. */
+  folders: text('folders').array().notNull().default([]),
   createdAt: createdAt(),
 });
 

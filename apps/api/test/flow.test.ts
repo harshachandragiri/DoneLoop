@@ -251,6 +251,26 @@ describe('assistant', () => {
   });
 });
 
+it('makes empty folders, keeps them, and never deletes documents with one', async () => {
+  const a = await learner();
+  const b = await learner();
+  const folders = async (who: typeof a) => (await who<{ items: string[] }>('GET', '/documents/folders')).body.items;
+  expect((await a('POST', '/documents/folders', { name: '  Unit 1/2 & notes ' })).status).toBe(201);
+  expect(await folders(a)).toEqual(['Unit 1/2 & notes']);
+  expect(await folders(b)).toEqual([]);
+  expect((await a('POST', '/documents/folders', { name: 'unit 1/2 & NOTES' })).status).toBe(409);
+  expect((await a('POST', '/documents/folders', { name: ' ' })).status).toBe(400);
+  const id = await ready(a);
+  await a('PATCH', `/documents/${id}`, { folder: 'Biology' });
+  await a('PATCH', `/documents/${id}`, { folder: 'Unit 1/2 & notes' });
+  expect(await folders(a)).toEqual(['Biology', 'Unit 1/2 & notes']);
+  await b('DELETE', `/documents/folders/${encodeURIComponent('Unit 1/2 & notes')}`);
+  expect((await a<{ items: DocumentInfo[] }>('GET', '/documents')).body.items[0]!.folder).toBe('Unit 1/2 & notes');
+  expect((await a('DELETE', `/documents/folders/${encodeURIComponent('Unit 1/2 & notes')}`)).status).toBe(200);
+  expect(await folders(a)).toEqual(['Biology']);
+  expect((await a<{ items: DocumentInfo[] }>('GET', '/documents')).body.items[0]).toMatchObject({ id, folder: '' });
+});
+
 it('dates finished study, and lets only the owner download the original', async () => {
   const a = await learner();
   const g = (await a<Goal>('POST', '/goals', newGoal(inDays(60)))).body;

@@ -41,6 +41,7 @@
 - Four proposed features, FR-25 to FR-28.
 
 ### Fixed
+- Documents has a New folder button. A folder can be empty, stays when its last document leaves, and can be removed without deleting its documents.
 - Each page now has one name, used in the menu, the title, the address and the assistant: Home, Schedule, Plan (`/plan`), Prove it (`/prove`) and Practice test (`/practice-test`). Old addresses still work.
 - Chat and voice can open the Control Tower and Practice test.
 - Structured replies that got stuck writing blank lines now recover (B-1).

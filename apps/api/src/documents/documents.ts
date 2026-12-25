@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Ask, LANGUAGES, type Answer, type DocumentInfo, type DocumentPage, UpdateDocument } from '@doneloop/shared';
+import { Ask, LANGUAGES, type Answer, type DocumentInfo, type DocumentPage, NewFolder, UpdateDocument } from '@doneloop/shared';
 import { and, asc, cosineDistance, desc, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { DB, type Db } from '../db/db.ts';
-import { answers, chunks, documentPages, documents } from '../db/schema.ts';
+import { answers, chunks, documentPages, documents, users } from '../db/schema.ts';
 import { AppError, parse } from '../errors.ts';
 import { RunService, type RunContext } from '../runs/runs.ts';
 import { SarvamError } from '../sarvam/client.ts';
@@ -17,6 +17,7 @@ import { chunk, toPlain, type Page } from './text.ts';
 
 const INFO = { id: documents.id, name: documents.name, sizeBytes: documents.sizeBytes, pageCount: documents.pageCount, status: documents.status, error: documents.error, warning: documents.warning, folder: documents.folder, preview: documents.preview, createdAt: documents.createdAt };
 const MAX_DOCUMENTS = 25;
+const MAX_FOLDERS = 30;
 const EMBED_BATCH = 32;
 const CANDIDATES = 20;
 const SOURCES = 6;
@@ -89,15 +90,51 @@ export class DocumentService {
   }
 
   async remove(userId: string, id: string): Promise<void> {
-    const [row] = await this.db.delete(documents).where(this.mine(userId, id)).returning({ id: documents.id });
+    const [row] = await this.db.delete(documents).where(this.mine(userId, id)).returning({ folder: documents.folder });
     if (!row) throw new AppError(404, 'NOT_FOUND', 'That document no longer exists.');
+    await this.keepFolders(userId, [row.folder]);
   }
 
   async update(userId: string, id: string, change: UpdateDocument): Promise<DocumentInfo> {
+    if (change.folder !== undefined) {
+      const [old] = await this.db.select({ folder: documents.folder }).from(documents).where(this.mine(userId, id));
+      if (old) await this.keepFolders(userId, [old.folder, change.folder]);
+    }
     if (Object.keys(change).length) await this.db.update(documents).set(change).where(this.mine(userId, id));
     const [row] = await this.db.select(INFO).from(documents).where(this.mine(userId, id));
     if (!row) throw new AppError(404, 'NOT_FOUND', 'That document no longer exists.');
     return { ...row, createdAt: row.createdAt.toISOString() };
+  }
+
+  /** Folders the learner made, and any that documents are already in. */
+  async folders(userId: string): Promise<string[]> {
+    const [me] = await this.db.select({ folders: users.folders }).from(users).where(eq(users.id, userId));
+    const used = await this.db.selectDistinct({ folder: documents.folder }).from(documents).where(eq(documents.userId, userId));
+    return [...new Set([...(me?.folders ?? []), ...used.map((d) => d.folder)])].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  }
+
+  async addFolder(userId: string, name: string): Promise<string[]> {
+    const have = await this.folders(userId);
+    const same = have.find((f) => f.toLowerCase() === name.toLowerCase());
+    if (same) throw new AppError(409, 'FOLDER_EXISTS', `You already have a folder called ${same}.`);
+    if (have.length >= MAX_FOLDERS) throw new AppError(409, 'TOO_MANY_FOLDERS', `You can keep up to ${MAX_FOLDERS} folders. Remove one first.`);
+    await this.keepFolders(userId, [name]);
+    return this.folders(userId);
+  }
+
+  /** Removes the folder only. Its documents stay, without a folder. */
+  async removeFolder(userId: string, name: string): Promise<string[]> {
+    await this.db.transaction(async (tx) => {
+      await tx.update(documents).set({ folder: '' }).where(and(eq(documents.userId, userId), eq(documents.folder, name)));
+      await tx.update(users).set({ folders: sql`array_remove(${users.folders}, ${name}::text)` }).where(eq(users.id, userId));
+    });
+    return this.folders(userId);
+  }
+
+  /** A folder stays when its last document leaves. Done in one statement, so two moves at once cannot lose a name. */
+  private async keepFolders(userId: string, names: string[]): Promise<void> {
+    for (const name of new Set(names.filter(Boolean)))
+      await this.db.update(users).set({ folders: sql`array_append(${users.folders}, ${name}::text)` }).where(and(eq(users.id, userId), sql`not (${name}::text = any(${users.folders}))`));
   }
 
   async original(userId: string, id: string) {
@@ -262,6 +299,18 @@ export class DocumentController {
   @HttpCode(200)
   async ask(@Req() req: Request, @Body() body: unknown) {
     return this.documents.ask(await this.uid(req), parse(Ask, body));
+  }
+  @Get('folders')
+  async folders(@Req() req: Request) {
+    return { items: await this.documents.folders(await this.uid(req)) };
+  }
+  @Post('folders')
+  async addFolder(@Req() req: Request, @Body() body: unknown) {
+    return { items: await this.documents.addFolder(await this.uid(req), parse(NewFolder, body).name) };
+  }
+  @Delete('folders/:name')
+  async removeFolder(@Req() req: Request, @Param('name') name: string) {
+    return { items: await this.documents.removeFolder(await this.uid(req), name) };
   }
   @Get(':id/file')
   async file(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {

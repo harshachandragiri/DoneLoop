@@ -23,31 +23,36 @@ const SORTS = {
 const CONTROL = 'h-11 rounded-xl border border-line bg-well px-3';
 const ACTION = 'min-h-11 font-semibold text-accent disabled:opacity-60';
 
-type Edit = { kind: 'move'; ids: string[] } | { kind: 'rename'; doc: DocumentInfo } | { kind: 'delete'; ids: string[] };
+type Edit = { kind: 'move'; ids: string[] } | { kind: 'rename'; doc: DocumentInfo } | { kind: 'delete'; ids: string[] } | { kind: 'folder' } | { kind: 'unfolder'; name: string };
 
-/** One dialog for the three things that change documents already here. */
-function EditDialog({ edit, folders, onClose }: { edit: Edit; folders: string[]; onClose: () => void }) {
+/** One dialog for everything that changes documents and folders already here. */
+function EditDialog({ edit, folders, onFolder, onClose }: { edit: Edit; folders: string[]; onFolder: (name: string | null) => void; onClose: () => void }) {
   const qc = useQueryClient();
   const { selected, setSelected } = useAssist();
   const ref = useRef<HTMLDialogElement>(null);
   const [text, setText] = useState(edit.kind === 'rename' ? edit.doc.name : '');
   useEffect(() => void ref.current?.showModal(), []);
   const save = useMutation({
-    mutationFn: async (value: string) => {
+    mutationFn: async (value: string): Promise<unknown> => {
+      if (edit.kind === 'folder') return api.addFolder(value);
+      if (edit.kind === 'unfolder') return api.removeFolder(edit.name);
       if (edit.kind === 'rename') return api.updateDocument(edit.doc.id, { name: value });
       return Promise.all(edit.ids.map((id) => (edit.kind === 'move' ? api.updateDocument(id, { folder: value }) : api.deleteDocument(id))));
     },
-    onSuccess: () => {
+    onSuccess: (_, value) => {
+      if (edit.kind === 'folder') onFolder(value);
+      if (edit.kind === 'unfolder') onFolder(null);
       if (edit.kind === 'delete') setSelected(selected.filter((id) => !edit.ids.includes(id)));
       ref.current?.close();
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['documents'] }),
   });
-  const title = edit.kind === 'rename' ? 'Rename document' : edit.kind === 'move' ? `Move ${plural(edit.ids.length, 'document')}` : `Delete ${plural(edit.ids.length, 'document')} for good?`;
+  const title = edit.kind === 'folder' ? 'New folder' : edit.kind === 'unfolder' ? `Remove the folder ${edit.name}?` : edit.kind === 'rename' ? 'Rename document' : edit.kind === 'move' ? `Move ${plural(edit.ids.length, 'document')}` : `Delete ${plural(edit.ids.length, 'document')} for good?`;
   return (
     <dialog ref={ref} aria-label={title} onClose={onClose} onClick={(e) => e.target === e.currentTarget && ref.current?.close()} className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-3xl border border-line bg-solid p-5 text-ink backdrop:bg-black/60">
       <h2 className="text-xl font-semibold">{title}</h2>
       {edit.kind === 'delete' && <p className="mt-1 text-mute">The file, its text and its search data are removed. This cannot be undone.</p>}
+      {edit.kind === 'unfolder' && <p className="mt-1 text-mute">Its documents are kept. They move to No folder.</p>}
       {edit.kind === 'move' && (
         <div className="mt-3 flex flex-wrap gap-2">
           {folders.map((f) => <Button key={f} kind="secondary" busy={save.isPending} onClick={() => save.mutate(f)}>{f}</Button>)}
@@ -61,15 +66,15 @@ function EditDialog({ edit, folders, onClose }: { edit: Edit; folders: string[];
           save.mutate(text.trim());
         }}
       >
-        {edit.kind !== 'delete' && (
+        {edit.kind !== 'delete' && edit.kind !== 'unfolder' && (
           <label className="flex flex-col gap-1.5 font-medium">
-            {edit.kind === 'rename' ? 'Name' : 'New folder'}
+            {edit.kind === 'move' ? 'New folder' : 'Name'}
             <input className={CONTROL} value={text} required maxLength={edit.kind === 'rename' ? 160 : 40} onChange={(e) => setText(e.target.value)} />
           </label>
         )}
         {save.error && <ErrorNote error={save.error} />}
         <div className="flex gap-2">
-          <Button type="submit" busy={save.isPending}>{edit.kind === 'delete' ? 'Delete' : edit.kind === 'move' ? 'Create and move' : 'Save'}</Button>
+          <Button type="submit" busy={save.isPending}>{edit.kind === 'delete' ? 'Delete' : edit.kind === 'folder' ? 'Create folder' : edit.kind === 'unfolder' ? 'Remove folder' : edit.kind === 'move' ? 'Create and move' : 'Save'}</Button>
           <Button kind="secondary" onClick={() => ref.current?.close()}>Cancel</Button>
         </div>
       </form>
@@ -182,6 +187,7 @@ export function Documents() {
   const qc = useQueryClient();
   const { selected, setSelected, chat } = useAssist();
   const docs = useQuery({ queryKey: ['documents'], queryFn: api.documents, refetchInterval: (q) => (q.state.data?.some(busy) ? 1500 : false) });
+  const made = useQuery({ queryKey: ['documents', 'folders'], queryFn: api.folders });
   const refresh = () => qc.invalidateQueries({ queryKey: ['documents'] });
   const [language, setLanguage] = useState('en-IN');
   const [folder, setFolder] = useState<string | null>(null);
@@ -205,15 +211,15 @@ export function Documents() {
   if (docs.isPending) return <Skeleton className="h-96" />;
   if (docs.error) return <ErrorNote error={docs.error} onRetry={() => void docs.refetch()} />;
   const all = docs.data;
-  const folders = [...new Set(all.map((d) => d.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  // A folder disappears with its last document.
+  const folders = [...new Set([...(made.data ?? []), ...all.map((d) => d.folder).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
   const current = folder && !folders.includes(folder) ? null : folder;
   const shown = all
     .filter((d) => (current === null || d.folder === current) && `${d.name} ${d.preview ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()))
     .sort(SORTS[sort][1]);
+  const empty = current !== null && !all.some((d) => d.folder === current);
   const ready = all.filter((d) => d.status === 'ready').length;
   const picked = selected.filter((id) => all.some((d) => d.id === id));
-  const error = upload.error ?? retry.error ?? move.error;
+  const error = upload.error ?? retry.error ?? move.error ?? made.error;
   const isFile = (e: React.DragEvent) => e.dataTransfer.types.includes('Files');
   return (
     <div
@@ -256,12 +262,14 @@ export function Documents() {
         <p className="w-full text-sm text-mute">{dropping ? 'Drop to upload.' : "Drop files anywhere here. PDF, PNG or JPG, up to 15 MB and 80 pages. Sarvam reads them, so don't upload anything confidential."}</p>
       </Panel>
       {error && <ErrorNote error={error} />}
-      {all.length > 0 && (
+      <div className="flex flex-col gap-1">
         <div role="group" aria-label="Folders" className="flex gap-3 overflow-x-auto px-1 pt-2 pb-3">
           <Folder name="All documents" count={all.length} on={current === null} onClick={() => setFolder(null)} onDrop={(id) => move.mutate({ id, folder: '' })} />
+          <button type="button" className="folder folder-new flex min-h-24 min-w-36 shrink-0 flex-col items-start justify-center gap-1 p-3 pt-5 font-semibold text-accent" onClick={() => setEdit({ kind: 'folder' })}><Icon name="folder" size={20} />New folder</button>
           {folders.map((f) => <Folder key={f} name={f} count={all.filter((d) => d.folder === f).length} on={current === f} onClick={() => setFolder(f)} onDrop={(id) => move.mutate({ id, folder: f })} />)}
         </div>
-      )}
+        {current !== null && <button type="button" className={`${ACTION} self-start px-1`} onClick={() => setEdit({ kind: 'unfolder', name: current })}>Remove this folder</button>}
+      </div>
       {picked.length > 0 && (
         <div role="status" className="flex flex-wrap items-center gap-x-5 rounded-2xl bg-tint px-4 py-1">
           <span className="font-semibold">{`${picked.length} selected`}</span>
@@ -283,12 +291,12 @@ export function Documents() {
       ) : (
         <Panel className="grid place-items-center gap-1 py-12 text-center">
           <span aria-hidden="true" className="sheets relative mb-4 block h-32 w-28"><span className="sheet sheet-3" /><span className="sheet sheet-2" /><span className="sheet sheet-1" /></span>
-          <h2 className="text-xl font-semibold">{all.length ? 'No document matches' : 'Nothing here yet'}</h2>
-          <p className="text-mute">{all.length ? 'Try another word or folder.' : 'Upload notes, a chapter or a photo of a page.'}</p>
+          <h2 className="text-xl font-semibold">{empty ? `${current} is empty` : all.length ? 'No document matches' : 'Nothing here yet'}</h2>
+          <p className="text-mute">{empty ? 'Upload now to add files to this folder, or use Move on a document you already have.' : all.length ? 'Try another word or folder.' : 'Upload notes, a chapter or a photo of a page.'}</p>
         </Panel>
       )}
       <div className={chat ? 'xl:hidden' : ''}><Questions ready={ready} /></div>
-      {edit && <EditDialog edit={edit} folders={folders} onClose={() => setEdit(null)} />}
+      {edit && <EditDialog edit={edit} folders={folders} onFolder={setFolder} onClose={() => setEdit(null)} />}
       {open && <PageView at={{ documentId: open.id, documentName: open.name, page: 1 }} onClose={() => setOpen(null)} />}
     </div>
   );

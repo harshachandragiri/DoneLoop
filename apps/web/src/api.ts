@@ -1,4 +1,4 @@
-import { Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
+import { Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, FolderList, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
 import { z, type ZodType } from 'zod';
 
 export class ApiError extends Error {
@@ -72,6 +72,9 @@ export const api = {
   finishTest: (id: string, body: TestAnswers) => call(TopicTest, 'POST', `/tests/${id}/answers`, body),
   closeSample: () => call(Me, 'DELETE', '/sample'),
   documents: async () => (await call(DocumentList, 'GET', '/documents')).items,
+  folders: async () => (await call(FolderList, 'GET', '/documents/folders')).items,
+  addFolder: (name: string) => call(FolderList, 'POST', '/documents/folders', { name }),
+  removeFolder: (name: string) => call(FolderList, 'DELETE', `/documents/folders/${encodeURIComponent(name)}`),
   upload: (file: File, language: string) => {
     const form = new FormData();
     form.append('language', language);

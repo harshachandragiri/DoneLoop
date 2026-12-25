@@ -135,6 +135,8 @@ export type DocumentInfo = z.infer<typeof DocumentInfo>;
 const Folder = z.string().trim().max(40, 'Use a shorter folder name');
 export const UpdateDocument = z.strictObject({ name: z.string().trim().min(1).max(160).optional(), folder: Folder.optional() });
 export type UpdateDocument = z.infer<typeof UpdateDocument>;
+export const NewFolder = z.strictObject({ name: Folder.min(1, 'Give the folder a name') });
+export const FolderList = z.object({ items: z.array(z.string()) });
 export const DocumentList = z.object({ items: z.array(DocumentInfo) });
 
 export const Ask = z.strictObject({ question: z.string().trim().min(3).max(600), documentIds: z.array(z.uuid()).max(50) });

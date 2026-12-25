@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "folders" text[] DEFAULT '{}' NOT NULL;

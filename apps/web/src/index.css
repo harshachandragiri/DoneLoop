@@ -181,6 +181,7 @@
 
 .folder { position: relative; border: 1px solid var(--line); border-radius: 3px 12px 12px 12px; background: var(--solid); }
 .folder::before { content: ''; position: absolute; top: -8px; left: -1px; width: 46%; height: 8px; border: 1px solid var(--line); border-bottom: 0; border-radius: 6px 8px 0 0; background: var(--solid); }
+.folder-new, .folder-new::before { border-style: dashed; }
 .folder:hover, .folder-on, .folder-on::before, .folder-over { border-color: var(--accent); }
 .folder-on, .folder-over { background: linear-gradient(var(--tint), var(--tint)), var(--solid); }
 
