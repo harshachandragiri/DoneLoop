@@ -102,18 +102,18 @@ export function dailyTime(text: string): number | null {
   return h || m ? Math.round(Number(h?.[1] ?? 0) * 60 + Number(m?.[1] ?? 0)) : null;
 }
 
-const NOTHING = { links: [], sources: [], tables: [], answer: null, steps: [] };
+const NOTHING = { runId: null, links: [], sources: [], tables: [], answer: null, steps: [] };
 /** Asks before opening, because speech is easy to mishear. */
 const opens = (to: string, label: string): AssistantReply => ({ ...NOTHING, reply: `Do you mean open ${label}?`, proposal: { kind: 'open', to, title: `Open ${label}`, rows: [], note: null } });
 
 const WORDS: [RegExp, keyof typeof PAGES][] = [
-  [/progress|प्रोग्रेस/, 'progress'], [/schedule|calendar|शेड्यूल/, 'schedule'], [/documents?|docs|files|डॉक्यूमेंट/, 'documents'], [/settings?|सेटिंग/, 'settings'],
+  [/progress|प्रोग्रेस|ప్రోగ్రెస్/, 'progress'], [/schedule|calendar|शेड्यूल|షెడ్యూల్/, 'schedule'], [/documents?|docs|files|डॉक्यूमेंट|డాక్యుమెంట్స్|డాక్యుమెంట్/, 'documents'], [/settings?|सेटिंग/, 'settings'],
   [/overview|home|होम/, 'overview'], [/prove|quiz(zes)?|tests?|checks?/, 'check'], [/goal|plan/, 'goal'],
 ];
 /** A plain "open my progress" needs no model. It is instant and free. */
 export function direct(message: string): AssistantReply | null {
   const m = message.toLowerCase().replace(/[.!?।,]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const page = (/^(?:please )?(?:open|show(?: me)?|go to|take me to|see) (?:my |the |me )*([\p{L}\p{M}]+(?: it)?)(?: page| section| screen)?(?: please)?$/u.exec(m) ?? /^(?:mera |meri |mere |मेरा |मेरी |मेरे )?([\p{L}\p{M}]+)(?: page)? (?:kholo|khol do|dikhao|dikha do|खोलो|खोल दो|दिखाओ|दिखा दो|open karo|ओपन करो)$/u.exec(m))?.[1];
+  const page = (/^(?:please )?(?:open|show(?: me)?|go to|take me to|see) (?:my |the |me )*([\p{L}\p{M}]+(?: it)?)(?: page| section| screen)?(?: please)?$/u.exec(m) ?? /^(?:mera |meri |mere |मेरा |मेरी |मेरे )?([\p{L}\p{M}]+)(?: page)? (?:kholo|khol do|dikhao|dikha do|खोलो|खोल दो|दिखाओ|दिखा दो|open karo|ओपन करो)$/u.exec(m) ?? /^(?:please |నా |na |my |en |என் |ನನ್ನ )?([\p{L}\p{M}]+)(?: page)? (?:open|ఓపెన్|ஓபன்|ಓಪನ್|ओपन|ওপেন|chupinchu|చూపించు|చూపించండి|காட்டு|ತೋರಿಸು)(?: [\p{L}\p{M}]+)?$/u.exec(m))?.[1];
   const hit = page && WORDS.find(([r]) => new RegExp(`^(?:${r.source})(?: it)?$`, 'u').test(page));
   return hit ? opens(PAGES[hit[1]][0], PAGES[hit[1]][1]) : null;
 }

@@ -39,7 +39,7 @@ export class AssistantService {
     const history = ask.history.map((h): Message => ({ role: h.from === 'you' ? 'user' : 'assistant', content: h.text }));
     const ready = new Set(documents.filter((d) => d.status === 'ready').map((d) => d.id));
     const picked = ask.selected.filter((id) => ready.has(id));
-    return this.runs.run(userId, 'Assistant', (ctx) => {
+    return this.runs.run(userId, 'Assistant', async (ctx) => {
       const opts = { onCall: ctx.onCall };
       const tools: Tools = {
         records: async () => {
@@ -53,8 +53,8 @@ export class AssistantService {
           return ctx.step('Check it and prepare a preview', async () => propose(intent, state, ask), (r) => r.proposal?.title ?? 'Reply only');
         },
       };
-      return answerAnything(this.sarvam.client, ask, history, outline(state, ask), state.today, tools, ctx.step, opts);
-    });
+      return { ...(await answerAnything(this.sarvam.client, ask, history, outline(state, ask), state.today, tools, ctx.step, opts)), runId: ctx.runId };
+    }, ask.message);
   }
 }
 

@@ -1,0 +1,48 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
+import { Link } from 'react-router';
+import { api } from '../api.ts';
+import { Icon } from './kit.tsx';
+
+const ITEM = 'flex min-h-11 w-full items-center gap-3 rounded-[11px] px-3 text-left text-[15px] font-medium text-ink! hover:bg-tint!';
+function useAccount() {
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me }).data;
+  const restart = () => window.location.assign('/');
+  const out = useMutation({ mutationFn: api.logout, onSuccess: restart });
+  const back = useMutation({ mutationFn: api.closeSample, onSuccess: restart });
+  return { me, out, back };
+}
+/** What can be done depends on who is here: an account, a guest, or someone looking at a sample learner. */
+function Choices({ onPick }: { onPick?: () => void }) {
+  const { me, out, back } = useAccount();
+  if (!me) return null;
+  const failed = out.error ?? back.error;
+  return (
+    <>
+      <div className="px-3 pb-2">
+        <p className="font-semibold">{me.displayName}</p>
+        <p className="text-sm break-words text-mute">{me.sample ? 'Sample learner' : (me.email ?? 'Guest. Work is kept in this browser only')}</p>
+      </div>
+      {me.sample && <button type="button" className={ITEM} disabled={back.isPending} onClick={() => back.mutate()}><Icon name="left" size={18} />Back to my work</button>}
+      {!me.email && <Link to="/welcome" className={ITEM} onClick={onPick}><Icon name="person" size={18} />{me.sample ? 'Sign in to an account' : 'Create an account or sign in'}</Link>}
+      {!me.sample && <Link to="/settings" className={ITEM} onClick={onPick}><Icon name="sliders" size={18} />Settings</Link>}
+      {me.email && <button type="button" className={ITEM} disabled={out.isPending} onClick={() => out.mutate()}><Icon name="logout" size={18} />Log out</button>}
+      {failed && <p role="alert" className="px-3 text-sm text-bad">{failed.message}</p>}
+    </>
+  );
+}
+export function AccountMenu() {
+  const { me } = useAccount();
+  const menu = useRef<HTMLDivElement>(null);
+  return (
+    <>
+      <button type="button" popoverTarget="account-menu" aria-label={`Account, ${me?.displayName ?? ''}`} className="rail flex min-h-15 flex-col items-center justify-center gap-1 rounded-2xl text-[13px] leading-tight font-semibold">
+        <span className="grid size-7 place-items-center rounded-full border border-current uppercase">{(me?.displayName ?? '?').slice(0, 1)}</span>
+        Account
+      </button>
+      <div ref={menu} id="account-menu" popover="auto" className="fixed inset-auto bottom-4 left-[100px] m-0 w-72 rounded-2xl border border-line bg-solid p-2 pt-3 text-ink shadow-2xl"><Choices onPick={() => menu.current?.hidePopover()} /></div>
+    </>
+  );
+}
+/** The same choices at the end of the phone menu. */
+export const AccountRow = () => <div className="mt-2 border-t border-line pt-3"><Choices /></div>;

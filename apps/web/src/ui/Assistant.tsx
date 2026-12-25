@@ -76,7 +76,20 @@ function Reply({ m }: { m: Message }) {
       {b && b.steps.length > 0 && (
         <details className="text-sm text-mute"><summary className="min-h-8 cursor-pointer py-1 font-semibold">How I found this</summary><ol className="list-decimal pl-5">{b.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></details>
       )}
+      {b?.runId && <Link to={`/control-tower?run=${b.runId}`} className="inline-flex min-h-8 items-center gap-1.5 text-sm font-semibold text-accent"><Icon name="tower" size={16} />See the flow</Link>}
     </>
+  );
+}
+
+/** The recorded steps of the answer being worked out right now. */
+function Working({ fallback }: { fallback: string }) {
+  const run = useQuery({ queryKey: ['live'], queryFn: api.live, refetchInterval: 600, gcTime: 0, staleTime: 0 }).data;
+  const steps = run?.kind === 'Assistant' ? run.steps : [];
+  return (
+    <div role="status" className="text-mute">
+      {steps.filter((s) => s.status !== 'running').slice(-4).map((s) => <p key={s.id} className="flex items-center gap-2.5 text-sm"><Icon name={s.status === 'failed' ? 'close' : 'check'} size={14} />{s.name}</p>)}
+      <p className="flex items-center gap-2.5"><span className="size-2.5 animate-pulse rounded-full bg-accent" aria-hidden="true" />{steps.findLast((s) => s.status === 'running')?.name ?? fallback}</p>
+    </div>
   );
 }
 
@@ -100,7 +113,7 @@ export function Assistant({ autoFocus = false }: { autoFocus?: boolean }) {
   const [text, setText] = useState('');
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (messages.length) end.current?.parentElement?.scrollTo({ top: end.current.offsetTop });
+    if (messages.length) end.current?.parentElement?.scrollTo({ top: end.current.parentElement.scrollHeight });
   }, [messages, busy]);
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
@@ -146,7 +159,7 @@ export function Assistant({ autoFocus = false }: { autoFocus?: boolean }) {
             </div>
           ),
         )}
-        {busy && <p role="status" className="flex items-center gap-2.5 text-mute"><span className="size-2.5 animate-pulse rounded-full bg-accent" aria-hidden="true" />{busy}</p>}
+        {busy && <Working fallback={busy} />}
         <div ref={end} />
       </div>
       {selected.length > 0 && (

@@ -327,7 +327,52 @@ export const Proposal = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('move'), documentIds: z.array(z.string()), folder: z.string(), ...shown }),
 ]);
 export type Proposal = z.infer<typeof Proposal>;
+/* Control Tower. Everything here was recorded while a run was happening. */
+export const FAULTS = {
+  outage: { name: 'Sarvam is down for a moment', shows: 'The call is made again after a short wait.' },
+  nonsense: { name: 'The AI replies with garbage', shows: 'The reply fails its check, and the AI is asked again.' },
+  search: { name: 'Search by meaning stops working', shows: 'Search by words takes over.' },
+} as const;
+export type Fault = keyof typeof FAULTS;
+export const BreakNext = z.strictObject({ fault: z.enum(['outage', 'nonsense', 'search']) });
+const RunStatus = z.enum(['running', 'succeeded', 'failed']);
+export const RunInfo = z.object({
+  id: z.string(),
+  kind: z.string(),
+  /** What started it, such as the question asked. */
+  about: z.string().nullable(),
+  status: RunStatus,
+  error: z.string().nullable(),
+  fault: z.enum(['outage', 'nonsense', 'search']).nullable(),
+  startedAt: z.string(),
+  ms: z.number().nullable(),
+  calls: z.number(),
+  /** AI calls or steps that failed on the way. */
+  problems: z.number(),
+  costInr: z.number(),
+});
+export type RunInfo = z.infer<typeof RunInfo>;
+export const RunList = z.object({ items: z.array(RunInfo) });
+export const RunStep = z.object({
+  id: z.string(),
+  parentId: z.string().nullable(),
+  name: z.string(),
+  status: RunStatus,
+  detail: z.string().nullable(),
+  errorClass: z.string().nullable(),
+  /** Milliseconds after the run started. */
+  from: z.number(),
+  to: z.number().nullable(),
+  calls: z.array(z.object({ capability: z.string(), model: z.string(), ok: z.boolean(), errorClass: z.string().nullable(), ms: z.number(), tokens: z.number(), costInr: z.number() })),
+});
+export type RunStep = z.infer<typeof RunStep>;
+export const RunDetail = RunInfo.extend({ steps: z.array(RunStep) });
+export type RunDetail = z.infer<typeof RunDetail>;
+export const LiveRun = z.object({ run: RunDetail.nullable() });
+
 export const AssistantReply = z.object({
+  /** Opens the recorded steps in the Control Tower. Null when no AI was needed. */
+  runId: z.string().nullable(),
   reply: z.string(),
   proposal: Proposal.nullable(),
   links: z.array(z.object({ to: z.string(), label: z.string() })),

@@ -9,7 +9,8 @@ import { Documents } from './pages/Documents.tsx';
 import { GoalPage } from './pages/Goal.tsx';
 import { CheckPage } from './pages/Check.tsx';
 import { Stop } from './pages/Stop.tsx';
-import { NotFound, Planned } from './pages/Planned.tsx';
+import { NotFound } from './pages/NotFound.tsx';
+import { Tower } from './pages/Tower.tsx';
 import { Progress } from './pages/Progress.tsx';
 import { Schedule } from './pages/Schedule.tsx';
 import { Settings } from './pages/Settings.tsx';
@@ -37,7 +38,7 @@ function App() {
         <Route path="check/test" element={<TestPage />} />
         <Route path="sample" element={<SamplePage />} />
         <Route path="stop" element={<Stop />} />
-        <Route path="control-tower" element={<Planned title="Control Tower" will="Every AI run, step by step, including retries and failures." />} />
+        <Route path="control-tower" element={<Tower />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<NotFound />} />
       </Route>

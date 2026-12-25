@@ -71,10 +71,10 @@ export async function answerAnything(client: SarvamClient, ask: AskAssistant, hi
   let rejected = false;
   let sent = false;
   const tables = () => looked.map((l) => l.result);
-  const done = (reply: string): AssistantReply => ({ reply, proposal: null, links: [], sources: [...sources], tables: tables(), answer, steps });
+  const done = (reply: string): AssistantReply => ({ runId: null, reply, proposal: null, links: [], sources: [...sources], tables: tables(), answer, steps });
 
   for (let n = 1; n <= MOST; n++) {
-    const s = await step(`Think, step ${n}`, () => client.json('step', Step, messages, { ...opts, timeoutMs: 25_000, maxTokens: 1800 }), (r) => `${r.tool}: ${r.thought}`.slice(0, 300));
+    const s = await step(`Think, step ${n}`, () => client.json('step', Step, messages, { ...opts, timeoutMs: 25_000, maxTokens: 1800 }), (r) => r.thought.slice(0, 300) || `Chose: ${r.tool}`);
     let result: string;
     if (s.tool === 'finish') {
       const reply = tidy(s.text);
@@ -94,7 +94,7 @@ export async function answerAnything(client: SarvamClient, ask: AskAssistant, hi
         return done(reply);
       }
     } else if (s.tool === 'do') {
-      const p = await tools.act(n === 1 ? null : s.text.trim() || null);
+      const p = await step('Prepare what you asked for', () => tools.act(n === 1 ? null : s.text.trim() || null), (r) => r.proposal?.title ?? 'Reply only');
       // What was found on the way is shown with the preview.
       return { ...p, sources: [...sources], tables: tables(), answer, steps };
     } else if (s.tool === 'records') {
@@ -115,7 +115,8 @@ export async function answerAnything(client: SarvamClient, ask: AskAssistant, hi
       if (searched) result = 'The documents were already searched. Finish now.';
       else {
         searched = true;
-        const found = await tools.documents(s.text.trim().length > 2 ? s.text.trim().slice(0, 500) : ask.message);
+        const about = s.text.trim().length > 2 ? s.text.trim().slice(0, 500) : ask.message;
+        const found = await step('Search your documents', () => tools.documents(about), (r) => (!r ? 'No documents ready' : r.parts.length ? 'Found an answer with exact quotes' : 'No answer there'));
         steps.push(!found ? 'No documents to search' : found.parts.length ? 'Found it in your documents' : 'Searched your documents, no answer there');
         if (found?.parts.length) {
           answer = found;
@@ -126,7 +127,7 @@ export async function answerAnything(client: SarvamClient, ask: AskAssistant, hi
     } else {
       sources.add('help');
       if (!steps.includes('Read the DoneLoop guide')) steps.push('Read the DoneLoop guide');
-      result = HELP;
+      result = await step('Read the DoneLoop guide', async () => HELP);
     }
     seen += `\n${result}`;
     messages.push({ role: 'assistant', content: JSON.stringify(s) }, { role: 'user', content: `${wrap(result)}${n === MOST - 1 ? '\nThis is your last step. Use finish.' : ''}` });

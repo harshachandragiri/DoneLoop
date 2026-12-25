@@ -26,7 +26,7 @@ You finished it, but can you prove it? Upload → cited answer → quiz with con
 | 26 Dec | Goal, syllabus, schedule; PDF upload with cited answers | Built and checked live on 25 December |
 | 27 Dec | Teach back by voice, with a typed backup | Built on 25 December. Live speech checked with synthetic speech, not yet with a person |
 | 28 Dec | Quiz with confidence, mastery vessels, plan change, what-if slider | Built on 25 December. Live quiz checked on two topics |
-| 29 Dec | Control Tower with failure recovery, deployment, video, submission by evening | Not Started |
+| 29 Dec | Control Tower with failure recovery, deployment, video, submission by evening | Control Tower built on 25 December. The rest is not started |
 
 ## Changes for the deadline
 

@@ -21,4 +21,5 @@ Demo learners: Asha, Ravi and Meera are made up, to look around with. Your own w
 Privacy: your work is visible only to you. Text you send to the AI goes to Sarvam AI.
 Limits: there is a daily limit on AI use for each person, and it resets over 24 hours.
 Theme: the sun or moon button switches between light and dark.
-Not available yet: the Control Tower page, sharing with others, mind maps, flashcards, running code and mobile apps.`;
+Control Tower page: every AI run, drawn as a flow of steps with time, cost and retries. It also has a button to break the AI on purpose and watch it recover.
+Not available yet: sharing with others, mind maps, flashcards, running code and mobile apps.`;

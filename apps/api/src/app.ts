@@ -16,6 +16,7 @@ import { correlationId, ErrorFilter } from './errors.ts';
 import { GoalController, GoalService } from './goals/goals.ts';
 import { ReminderController, ReminderService } from './reminders/reminders.ts';
 import { RunService } from './runs/runs.ts';
+import { RunController } from './runs/tower.ts';
 import { SampleController, SampleService } from './sample/sample.ts';
 import { FETCH, SarvamController, SarvamService } from './sarvam/sarvam.ts';
 import { MeController, SessionService } from './session/session.ts';
@@ -39,7 +40,7 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
   const { db, close } = await openDb(config);
 
   @Module({
-    controllers: [HealthController, MeController, SarvamController, GoalController, DocumentController, AssistantController, CheckController, TestController, AuthController, SpeechController, ReminderController, SampleController],
+    controllers: [HealthController, MeController, SarvamController, RunController, GoalController, DocumentController, AssistantController, CheckController, TestController, AuthController, SpeechController, ReminderController, SampleController],
     providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService, AssistantService, CheckService, TestService, AuthService, SpeechService, ReminderService, SampleService],
   })
   class AppModule {

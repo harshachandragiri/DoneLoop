@@ -15,11 +15,15 @@ interface Table {
   fields: Record<string, [Kind, string]>;
 }
 export const CATALOGUE = {
+  what_next: {
+    about: 'Everything still to do, already in the right order, first thing first. Use it for "what is next", "what should I do" and "what is planned today or tomorrow". Never sort it.',
+    fields: { order: ['number', '1 is the next thing'], action: ['text', 'study, revise, take the check, or prepare and try the check again'], topic: ['text', 'topic title'], day: ['date', 'planned day. Checks are for today'], length: ['minutes', 'how long, empty for a check'] },
+  },
   study: {
-    about: 'One row for each planned study block, past and future. Use it for study time, what is planned on a day, and missed work.',
+    about: 'One row for each planned study block, past and future. Use it for study time in a period, what is planned on a day, and missed work.',
     fields: {
       day: ['date', 'planned day'], week: ['date', 'the Monday of the planned week'], topic: ['text', 'topic title'], topic_number: ['number', 'topic number'],
-      kind: ['text', 'learn or revise'], minutes: ['minutes', 'length'], status: ['text', 'done, missed, today (still to do today) or upcoming'], done_on: ['date', 'day it was finished, empty if not done'], done_week: ['date', 'the Monday of the week it was finished'],
+      kind: ['text', 'learn or revise'], studied_minutes: ['minutes', 'time really studied, 0 if not done'], planned_minutes: ['minutes', 'planned length, done or not'], to_do: ['yesno', 'still ahead, today or later'], status: ['text', 'done, missed, today (still to do today) or upcoming'], done_on: ['date', 'day it was finished, empty if not done'], done_week: ['date', 'the Monday of the week it was finished'],
     },
   },
   topics: {
@@ -57,7 +61,7 @@ export const CATALOGUE = {
     about: 'A single row about the plan as a whole.',
     fields: {
       goal: ['text', 'the goal'], daily_time: ['minutes', 'study time per study day'], deadline: ['date', 'deadline'], finishes: ['date', 'day the learning finishes at the present pace'], days_to_spare: ['number', 'days between finishing and the deadline, negative if late'],
-      studied: ['percent', 'share of the learning time done'], behind: ['minutes', 'study time behind today, 0 if on time'], topics_total: ['number', 'number of topics'], topics_proven: ['number', 'number of proven topics'], pass_mark: ['percent', 'score a check needs'], days_in_a_row: ['number', 'study days in a row, today included once something is done'],
+      studied: ['percent', 'share of the learning time done'], total_studied: ['minutes', 'all time really studied so far, with revision'], total_planned: ['minutes', 'all time in the plan'], behind: ['minutes', 'study time behind today, 0 if on time'], topics_total: ['number', 'number of topics'], topics_proven: ['number', 'number of proven topics'], pass_mark: ['percent', 'score a check needs'], days_in_a_row: ['number', 'study days in a row, today included once something is done'],
     },
   },
 } as const satisfies Record<string, Table>;
@@ -84,10 +88,17 @@ export function records(goal: Goal | null, checks: Check[], tests: TopicTest[], 
     if (active.has(d)) streak++;
     else if (planned.has(d) && d !== today) break;
   }
+  const ahead = sessions.filter((s) => !s.done && s.day >= today).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  const left = (id: string) => sessions.some((s) => s.topicId === id && s.kind === 'learn' && !s.done);
+  const started = (id: string) => sessions.some((s) => s.topicId === id && s.kind === 'learn' && s.done);
+  // Today's study first, then checks that can be taken now, then the days after.
+  const block = (s: Goal['sessions'][number]) => ({ action: s.kind === 'learn' ? 'study' : 'revise', topic: title(s.topicId), day: s.day, length: s.minutes });
+  const toProve = (goal?.topics ?? []).filter((t) => !t.passed && started(t.id) && !left(t.id)).map((t) => ({ action: t.best === null ? 'take the check' : 'prepare and try the check again', topic: t.title, day: today, length: null }));
   return {
+    what_next: [...ahead.filter((s) => s.day === today).map(block), ...toProve, ...ahead.filter((s) => s.day > today).map(block)].map((r, i) => ({ order: i + 1, ...r })),
     study: sessions.map((s) => {
       const d = on(s);
-      return { day: s.day, week: monday(s.day), topic: title(s.topicId), topic_number: goal!.topics.findIndex((t) => t.id === s.topicId) + 1, kind: s.kind, minutes: s.minutes, status: s.done ? 'done' : s.day < today ? 'missed' : s.day === today ? 'today' : 'upcoming', done_on: d, done_week: d && monday(d) };
+      return { day: s.day, week: monday(s.day), topic: title(s.topicId), topic_number: goal!.topics.findIndex((t) => t.id === s.topicId) + 1, kind: s.kind, studied_minutes: s.done ? s.minutes : 0, planned_minutes: s.minutes, to_do: !s.done && s.day >= today, status: s.done ? 'done' : s.day < today ? 'missed' : s.day === today ? 'today' : 'upcoming', done_on: d, done_week: d && monday(d) };
     }),
     topics: (goal?.topics ?? []).map((t, i) => {
       const mine = sessions.filter((s) => s.topicId === t.id && s.kind === 'learn');
@@ -110,7 +121,7 @@ export function records(goal: Goal | null, checks: Check[], tests: TopicTest[], 
       return { channel, state: !c.connected ? 'not available on this server' : !c.verified ? 'not set up' : c.on ? 'on' : 'off', time: usable ? reminders.time : null, weekly_summary: usable ? reminders.weekly : null, last_sent: reminders.sent.find((x) => x.channel === channel && x.status === 'sent')?.day ?? null };
     }),
     plan: goal
-      ? [{ goal: goal.title, daily_time: goal.dailyMinutes, deadline: goal.deadline, finishes: goal.feasibility.finish, days_to_spare: daysBetween(goal.feasibility.finish, goal.deadline), studied: goal.completion, behind: Math.max(0, sum(sessions.filter((s) => s.day < today)) - sum(sessions.filter((s) => s.done))), topics_total: goal.topics.length, topics_proven: goal.topics.filter((t) => t.passed).length, pass_mark: goal.passMark, days_in_a_row: streak }]
+      ? [{ goal: goal.title, daily_time: goal.dailyMinutes, deadline: goal.deadline, finishes: goal.feasibility.finish, days_to_spare: daysBetween(goal.feasibility.finish, goal.deadline), studied: goal.completion, total_studied: sum(sessions.filter((s) => s.done)), total_planned: sum(sessions), behind: Math.max(0, sum(sessions.filter((s) => s.day < today)) - sum(sessions.filter((s) => s.done))), topics_total: goal.topics.length, topics_proven: goal.topics.filter((t) => t.passed).length, pass_mark: goal.passMark, days_in_a_row: streak }]
       : [],
   };
 }
@@ -198,7 +209,7 @@ export function run(q: Query, all: Records): Result {
     return values.sort(compare)[q.measure === 'lowest' ? 0 : values.length - 1]!;
   };
   const kind: Kind = q.measure === 'count' || q.measure === 'list' ? 'number' : f[q.of!]![0];
-  const label = q.measure === 'count' || q.measure === 'list' ? 'Count' : q.measure === 'sum' ? 'Total' : word(q.measure);
+  const label = q.measure === 'count' || q.measure === 'list' ? 'Count' : word(`${q.measure === 'sum' ? 'total' : q.measure} ${q.of}`);
   const turn = q.descending ? -1 : 1;
   const limit = q.limit ?? 30;
   if (q.group_by) {
@@ -210,7 +221,8 @@ export function run(q: Query, all: Records): Result {
   }
   if (q.measure !== 'list') return { title: q.title, columns: [label], rows: [[show(measured(rows), kind)]] };
   const columns = q.show.length ? [...new Set(q.show)] : Object.keys(f).slice(0, 5);
-  const by = q.sort_by && f[q.sort_by] ? q.sort_by : null;
+  // This one is in order already, and a reversed list would answer with the last thing instead of the next.
+  const by = q.table !== 'what_next' && q.sort_by && f[q.sort_by] ? q.sort_by : null;
   const sorted = by ? [...rows].sort((a, b) => turn * compare(a[by] ?? null, b[by] ?? null)) : rows;
   const shown = sorted.slice(0, limit).map((r) => columns.map((c) => show(r[c] ?? null, f[c]![0])));
   return { title: rows.length > shown.length ? `${q.title} (${shown.length} of ${rows.length})` : q.title, columns: columns.map(word), rows: shown };
@@ -224,10 +236,10 @@ How to fill a query:
 - group_by: a field, to get one figure for each value. Otherwise null.
 - show: for list, the fields to show. Otherwise empty.
 - sort_by, descending and limit: for "best", "worst", "next" or "latest".
-- What comes next: study where status = upcoming, or status = today, sorted by day, with a limit.
+- What comes next, or what to do: what_next, measure list, limit 3.
 - Weakest: weak_points first, then checks with the lowest score. A topic that is not started or not checked is not weak.
 - title: 2 to 6 words that name the figure, in the language of the question.
-- Time actually studied is the sum of study.minutes where status is done, by done_on. Use the plan and topics tables when they already hold the answer.
+- Time really studied is the sum of study.studied_minutes. For a week or a day, filter by done_on or done_week. The total so far is plan.total_studied. Never report planned time as studied.
 Today is ${today}. This week started on ${monday(today)}, and last week was ${addDays(monday(today), -7)} to ${addDays(monday(today), -1)}.`;
 
 /** Digits of the Indian scripts sit in blocks of 128 characters, so all of them map to 0 to 9 the same way. */

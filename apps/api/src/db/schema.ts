@@ -31,6 +31,7 @@ export const modelCalls = pgTable(
     id: id(),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
     runId: uuid('run_id'),
+    stepId: uuid('step_id'),
     capability: text('capability').notNull(),
     model: text('model').notNull(),
     attempt: integer('attempt').notNull(),
@@ -42,7 +43,7 @@ export const modelCalls = pgTable(
     costInr: doublePrecision('cost_inr').notNull().default(0),
     createdAt: createdAt(),
   },
-  (t) => [index('model_calls_user_created').on(t.userId, t.createdAt)],
+  (t) => [index('model_calls_user_created').on(t.userId, t.createdAt), index('model_calls_run').on(t.runId)],
 );
 
 const bytea = customType<{ data: Buffer; driverData: Uint8Array }>({
@@ -59,6 +60,10 @@ export const runs = pgTable(
     id: id(),
     userId: owner(),
     kind: text('kind').notNull(),
+    /** What started it, such as the question asked. */
+    about: text('about'),
+    /** A failure the learner added on purpose, to watch the recovery. */
+    fault: text('fault').$type<'outage' | 'nonsense' | 'search'>(),
     status: text('status').$type<'running' | 'succeeded' | 'failed'>().notNull(),
     error: text('error'),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
@@ -71,6 +76,8 @@ export const runSteps = pgTable(
   {
     id: id(),
     runId: uuid('run_id').notNull().references(() => runs.id, { onDelete: 'cascade' }),
+    /** The step this one happened inside. */
+    parentId: uuid('parent_id'),
     seq: integer('seq').notNull(),
     name: text('name').notNull(),
     status: text('status').$type<'running' | 'succeeded' | 'failed'>().notNull(),

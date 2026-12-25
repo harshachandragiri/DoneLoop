@@ -117,25 +117,29 @@ export class SarvamClient {
     for (let i = 0; i < JSON_TRIES; i++) {
       const strict = i === 0 && !opts.think;
       const rule = strict ? compact : `${compact} Reply with nothing else. It must match the "${name}" JSON Schema:\n${JSON.stringify(shape)}`;
-      let text: string;
-      try {
-        text = await this.complete([...withRule(messages, rule), ...correction], strict ? enforced : undefined, { ...opts, think: opts.think && i === 0 });
-      } catch (e) {
-        if (!(e instanceof SarvamError) || e.errorClass !== 'model') throw e;
-        last = e;
-        correction = [];
-        continue;
-      }
+      let good: { data: T } | null = null;
+      let text = '';
       let problem = 'The reply was not valid JSON';
+      // Checked before the call is recorded, so a rejected reply shows as a failure.
+      const read = (reply: string) => {
+        text = reply;
+        try {
+          const r = schema.safeParse(JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)));
+          if (r.success) good = { data: r.data };
+          else problem = r.error.issues.slice(0, 5).map((x) => `${x.path.join('.')}: ${x.message}`).join('; ');
+        } catch {
+          // Keep the default problem.
+        }
+        return good ? undefined : new SarvamError('validation', `Model output did not match ${name}: ${problem}`);
+      };
       try {
-        const r = schema.safeParse(JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)));
-        if (r.success) return r.data;
-        problem = r.error.issues.slice(0, 5).map((x) => `${x.path.join('.')}: ${x.message}`).join('; ');
-      } catch {
-        // Keep the default problem.
+        await this.complete([...withRule(messages, rule), ...correction], strict ? enforced : undefined, { ...opts, think: opts.think && i === 0 }, read);
+        return (good as { data: T } | null)!.data;
+      } catch (e) {
+        if (!(e instanceof SarvamError) || !['model', 'validation'].includes(e.errorClass)) throw e;
+        last = e;
+        correction = e.errorClass === 'model' ? [] : [{ role: 'assistant', content: text }, { role: 'user', content: `That reply was rejected. ${problem}. Reply again with corrected JSON only.` }];
       }
-      last = new SarvamError('validation', `Model output did not match ${name}: ${problem}`);
-      correction = [{ role: 'assistant', content: text }, { role: 'user', content: `That reply was rejected. ${problem}. Reply again with corrected JSON only.` }];
     }
     throw last;
   }
@@ -209,14 +213,15 @@ export class SarvamClient {
     return reply.audios[0]!;
   }
 
-  private async complete(messages: Message[], format: object | undefined, opts: ChatOptions): Promise<string> {
+  private async complete(messages: Message[], format: object | undefined, opts: ChatOptions, check?: (text: string) => SarvamError | undefined): Promise<string> {
     const model = this.config.SARVAM_CHAT_MODEL;
     const body = { model, messages, max_tokens: opts.maxTokens ?? 2000, reasoning_effort: opts.think ? 'low' : 'none', ...(format && { response_format: format }) };
     // Judged before the call is recorded, so a useless reply shows as a failure and not as a success.
     const reply = await this.post('chat', model, '/v2/chat/completions', body, ChatReply, opts, (r) => {
       const choice = r.choices[0]!;
       if (choice.finish_reason === 'length') return new SarvamError('model', 'The model ran out of output tokens');
-      return choice.message.content?.trim() ? undefined : new SarvamError('model', 'The model returned an empty reply');
+      if (!choice.message.content?.trim()) return new SarvamError('model', 'The model returned an empty reply');
+      return check?.(choice.message.content);
     });
     return reply.choices[0]!.message.content!;
   }

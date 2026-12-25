@@ -27,6 +27,7 @@ D-001 to D-015 were **approved** by the owner on 2026-12-25. D-016 was requested
 | D-021 | One assistant that runs a ReAct loop of at most five steps, with tools for records, documents, the DoneLoop guide and previews | One place answers anything. Tools only read, and a change is still only a preview. Figures come from a tool result, checked in code | A question needs more than five steps |
 | D-022 | Our own described query layer over eight kinds of records, plus the plan as a whole. No outside query engine | The model picks tables and fields, code checks and runs the choice for one learner, and no SQL is written. Streaks, missed work and proven topics are computed in code, not stored. drizzle-cube (MIT) was the closest fit. WrenAI and QueryWeaver need their own service, QueryWeaver is AGPL, and Vanna is archived. exto-go is proprietary and was not used | Reports across many learners. Then drizzle-cube |
 | D-023 | Practice tests over one to five topics never mark a topic as proven | Only a check, which includes explaining it back, shows understanding | Learners ask for it |
+| D-024 | Planned failures replace one reply from Sarvam, in one learner's next run only | The recovery shown is the everyday code, so the demo is honest. Nobody else is affected | Never remove the label on the run |
 
 ## Conflicts found in the blueprint
 

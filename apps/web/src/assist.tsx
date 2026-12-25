@@ -14,7 +14,7 @@ export interface Message {
   undo?: () => Promise<unknown>;
   links?: AssistantReply['links'];
   /** What an answer rests on. */
-  basis?: Pick<AssistantReply, 'sources' | 'answer' | 'tables' | 'steps'>;
+  basis?: Pick<AssistantReply, 'sources' | 'answer' | 'tables' | 'steps' | 'runId'>;
   failed?: boolean;
 }
 interface Assist {
@@ -46,8 +46,19 @@ export function useAssist(): Assist {
 }
 
 const EMPTY = (): GoalDraft => ({ title: '', background: '', dailyMinutes: 120, studyDays: [1, 2, 3, 4, 5, 6], deadline: localDay(30) });
-const YES = /^(yes|yeah|yep|yup|ok|okay|sure|correct|right|do it|go ahead|open it|apply|accept|haan|han|ha|हाँ|हां|हा|जी|ஆம்|ஆமா|అవును|ಹೌದು|হ্যাঁ|હા|ਹਾਂ|അതെ|हो)([\s,]+(yes|please|sure|open it|open that|do it|do that|go ahead|that's right|correct|ji|जी|haan|हाँ|हां|kholo|खोलो|kar do|कर दो|open karo))*[.!।\s]*$/i;
-const NO = /^(no|nope|cancel|stop|don'?t|nahi|nahin|नहीं|नही|இல்லை|కాదు|వద్దు|ಇಲ್ಲ|না|ના|ਨਹੀਂ|അല്ല|नाही)([\s,]+(no|thanks|thank you|don'?t|cancel|leave it|stop|नहीं|ji|जी))*[.!।\s]*$/i;
+const YES = /^(yes|yeah|yep|yup|ok|okay|sure|correct|right|do it|go ahead|open it|apply|accept|haan|han|ha|avunu|aamam|हाँ|हां|हा|जी|ஆம்|ஆமா|అవును|సరే|ಹೌದು|ಸರಿ|হ্যাঁ|હા|ਹਾਂ|അതെ|हो)(?=$|[\s,.!।])/i;
+const NO = /^(no|nope|cancel|stop|don'?t|nahi|nahin|vaddu|नहीं|नही|இல்லை|వద్దు|లేదు|కాదు|ಬೇಡ|ಇಲ್ಲ|না|ના|ਨਹੀਂ|അല്ല|വേണ്ട|नाही|नको)(?=$|[\s,.!।])/i;
+/** Words that may follow a yes without changing what was asked. */
+const FILLER = /^(yes|please|sure|open|it|that|this|do|go|ahead|thanks|thank|you|ji|जी|haan|हाँ|हां|kholo|खोलो|kar|कर|karo|करो|do|दो|cheyyi|cheyi|chey|చెయ్|చేయి|చెయ్యి|చేయండి|ఓపెన్|ఓకే|పర్వాలేదు|பண்ணு|பண்ணுங்க|திற|ಮಾಡಿ|ಮಾಡು|ಓಪನ್|করো|খোলো|કરો|ਕਰੋ|ചെയ്യൂ|करा|ओपन)$/i;
+/** Anything more than a plain yes, such as "yes, but on weekdays", goes to the assistant as a new request. */
+export function agrees(text: string, opening: boolean): boolean {
+  const t = text.trim();
+  if (!YES.test(t)) return false;
+  const rest = t.replace(YES, '').split(/[\s,.!।]+/).filter(Boolean);
+  // Opening a page is harmless, so a short sentence in any language is enough.
+  return rest.every((w) => FILLER.test(w)) || (opening && rest.length <= 3 && !/\d|\?|^(but|not|no|instead)$/i.test(rest.join(' ')));
+}
+const refuses = (text: string) => NO.test(text.trim()) && text.trim().split(/\s+/).length <= 4;
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
 
 export function AssistProvider({ children }: { children: ReactNode }) {
@@ -161,11 +172,15 @@ export function AssistProvider({ children }: { children: ReactNode }) {
   const send = async (text: string, aloud = false): Promise<string> => {
     const open = messages.findLast((m) => m.state === 'open');
     add({ from: 'you', text });
-    if (open && YES.test(text)) return accept(open);
-    if (open && NO.test(text)) {
+    if (open && agrees(text, open.proposal?.kind === 'open')) return accept(open);
+    if (open && refuses(text)) {
       dismiss(open);
       add({ from: 'assistant', text: 'Left as it was.' });
       return 'Okay, I left it as it was.';
+    }
+    if (!open && messages.findLast((m) => m.from === 'assistant')?.state === 'done' && agrees(text, true)) {
+      add({ from: 'assistant', text: 'That is already done.' });
+      return 'That is already done.';
     }
     setBusy('Looking into it');
     try {
@@ -178,13 +193,14 @@ export function AssistProvider({ children }: { children: ReactNode }) {
       if (r.answer) void qc.invalidateQueries({ queryKey: ['answers'] });
       // A newer preview replaces the older one, so "yes" always means the last one.
       if (r.proposal) setMessages((all) => all.map((m) => (m.state === 'open' ? { ...m, state: 'dismissed' } : m)));
-      add({ from: 'assistant', text: r.reply, links: r.links, basis: { sources: r.sources, answer: r.answer, tables: r.tables, steps: r.steps }, ...(r.proposal && { proposal: r.proposal, state: 'open' as const }) });
+      add({ from: 'assistant', text: r.reply, links: r.links, basis: { sources: r.sources, answer: r.answer, tables: r.tables, steps: r.steps, runId: r.runId }, ...(r.proposal && { proposal: r.proposal, state: 'open' as const }) });
       if (!r.proposal || r.proposal.kind === 'open') return r.reply;
       return `${r.proposal.title}. ${r.proposal.rows.slice(0, 4).map((x) => `${x.label}: ${x.to}`).join('. ')}. ${r.proposal.note ?? ''} Shall I do it?`;
     } catch (e) {
       add({ from: 'assistant', text: message(e), failed: true });
       return message(e);
     } finally {
+      void qc.invalidateQueries({ queryKey: ['runs'] });
       setBusy(null);
     }
   };

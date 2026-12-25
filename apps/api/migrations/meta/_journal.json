@@ -50,6 +50,13 @@
       "when": 1798190010629,
       "tag": "0006_grey_vanisher",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798192423676,
+      "tag": "0007_silent_caretaker",
+      "breakpoints": true
     }
   ]
 }

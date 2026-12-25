@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import type { AssistantReply, Goal, Me, Reminders, TopicTest } from '@doneloop/shared';
+import type { AssistantReply, Goal, Me, Reminders, RunDetail, RunInfo, TopicTest } from '@doneloop/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
@@ -99,18 +99,18 @@ it('makes sign-in accounts with data once, and never points reminders at them', 
 
 describe('queries over records', () => {
   const rows = [
-    { day: '2026-12-01', topic: 'Joins', minutes: 60, status: 'done' },
-    { day: '2026-12-02', topic: 'Joins', minutes: 30, status: 'missed' },
-    { day: '2026-12-03', topic: 'Windows', minutes: 90, status: 'done' },
+    { day: '2026-12-01', topic: 'Joins', planned_minutes: 60, status: 'done' },
+    { day: '2026-12-02', topic: 'Joins', planned_minutes: 30, status: 'missed' },
+    { day: '2026-12-03', topic: 'Windows', planned_minutes: 90, status: 'done' },
   ];
   const all = { study: rows } as unknown as Records;
   it('filters, groups, sorts and formats without a model', () => {
     const done = [{ field: 'status', is: '=' as const, value: 'Done' }];
-    expect(run(query({ measure: 'sum', of: 'minutes', where: done }), all).rows).toEqual([['2 h 30 min']]);
-    expect(run(query({ measure: 'sum', of: 'minutes', group_by: 'topic', sort_by: 'minutes', descending: true, limit: 1 }), all).rows).toEqual([['Joins', '1 h 30 min']]);
-    expect(run(query({ measure: 'sum', of: 'minutes', where: done, group_by: 'topic', sort_by: 'minutes', descending: true, limit: 1 }), all).rows).toEqual([['Windows', '1 h 30 min']]);
+    expect(run(query({ measure: 'sum', of: 'planned_minutes', where: done }), all).rows).toEqual([['2 h 30 min']]);
+    expect(run(query({ measure: 'sum', of: 'planned_minutes', group_by: 'topic', sort_by: 'planned_minutes', descending: true, limit: 1 }), all).rows).toEqual([['Joins', '1 h 30 min']]);
+    expect(run(query({ measure: 'sum', of: 'planned_minutes', where: done, group_by: 'topic', sort_by: 'planned_minutes', descending: true, limit: 1 }), all).rows).toEqual([['Windows', '1 h 30 min']]);
     expect(run(query({ measure: 'list', show: ['topic'], where: [{ field: 'day', is: '>', value: '2026-12-01' }], sort_by: 'day', descending: true }), all).rows).toEqual([['Windows'], ['Joins']]);
-    expect(run(query({ measure: 'average', of: 'minutes', where: [{ field: 'topic', is: '=', value: 'None' }] }), all).rows).toEqual([['None']]);
+    expect(run(query({ measure: 'average', of: 'planned_minutes', where: [{ field: 'topic', is: '=', value: 'None' }] }), all).rows).toEqual([['None']]);
   });
   it('explains what is wrong with a query', () => {
     expect(problem(query({ group_by: 'salary' }))).toContain('no field salary');
@@ -126,7 +126,7 @@ describe('queries over records', () => {
 });
 
 describe('the reasoning loop', () => {
-  it.each([['Open my progress', '/progress'], ['show me my schedule please', '/schedule'], ['मेरा प्रोग्रेस दिखाओ', '/progress'], ['mera schedule kholo', '/schedule'], ['Open Prove it.', '/check']])('asks before opening for "%s"', (text, to) => {
+  it.each([['Open my progress', '/progress'], ['show me my schedule please', '/schedule'], ['मेरा प्रोग्रेस दिखाओ', '/progress'], ['mera schedule kholo', '/schedule'], ['Open Prove it.', '/check'], ['Documents ఓపెన్ చెయ్.', '/documents'], ['నా progress చూపించు', '/progress']])('asks before opening for "%s"', (text, to) => {
     expect(direct(text)).toMatchObject({ proposal: { kind: 'open', to } });
     expect(direct(text)!.reply).toMatch(/^Do you mean/);
   });
@@ -138,9 +138,22 @@ describe('the reasoning loop', () => {
     expect(r.sources).toEqual(['records']);
     expect(r.tables[0]!.title).toBe('Time studied');
     expect(r.reply).toBe(`You have studied ${r.tables[0]!.rows[0]![0]}.`);
+    const { goal } = (await a<{ goal: Goal }>('GET', '/goal')).body;
+    const done = goal.sessions.filter((s) => s.done).reduce((n, s) => n + s.minutes, 0);
+    expect(r.tables[0]!.rows[0]![0]).toBe([`${Math.floor(done / 60)} h`, done % 60 && `${done % 60} min`].filter(Boolean).join(' '));
+    expect(r.tables[0]!.columns).toEqual(['Total studied minutes']);
     expect(r.steps).toEqual(['Looked up: Time studied']);
     expect(sim.thoughts).toHaveLength(2);
     expect(sim.thoughts[1]!.at(-1)!.content).toContain('<result>');
+  });
+  it('says what is next in the right order, even when the model asks for it backwards', async () => {
+    const a = await sample();
+    const { goal } = (await a<{ goal: Goal }>('GET', '/goal')).body;
+    sim.steps = [{ tool: 'records', queries: [query({ table: 'what_next', title: 'Next', measure: 'list', show: ['order', 'action', 'topic', 'day'], sort_by: 'day', descending: true, limit: 3 })] }, { tool: 'finish', text: 'Here it is.' }];
+    const { rows } = (await ask(a, 'What should I do next?')).tables[0]!;
+    expect(rows.map((r) => r[0])).toEqual(['1', '2', '3']);
+    const first = goal.sessions.filter((s) => !s.done && s.day >= goal.today).sort((x, y) => (x.day < y.day ? -1 : 1))[0]!;
+    expect(goal.topics.find((t) => t.id === first.topicId)!.title).toBe(rows[0]![2]);
   });
   it('recovers from a query that cannot run, and rejects an invented number', async () => {
     const a = await sample();
@@ -191,6 +204,35 @@ describe('the reasoning loop', () => {
     await call('GET', '/me');
     sim.steps = [{ tool: 'records', queries: [plan] }, { tool: 'finish', text: 'Nothing yet.' }];
     expect((await ask(call, 'x?')).tables[0]!.rows).toEqual([]);
+  });
+});
+
+describe('control tower', () => {
+  const runs = async (call: Call) => (await call<{ items: RunInfo[] }>('GET', '/runs')).body.items;
+  it('records one run with nested steps and the calls each step made', async () => {
+    const a = await sample();
+    const r = await ask(a, 'What does a join do?');
+    const run = (await a<RunDetail>('GET', `/runs/${r.runId}`)).body;
+    expect(run).toMatchObject({ kind: 'Assistant', about: 'What does a join do?', status: 'succeeded', fault: null });
+    const outer = run.steps.find((s) => s.name === 'Search your documents')!;
+    expect(run.steps.filter((s) => s.parentId === outer.id).map((s) => s.name)).toEqual(expect.arrayContaining(['Search by meaning', 'Search by words', 'Write and check the answer']));
+    expect(run.steps.flatMap((s) => s.calls)).toHaveLength(run.calls);
+    expect((await runs(a)).filter((x) => x.kind !== 'Assistant')).toEqual([]);
+    const b = await sample();
+    expect((await b('GET', `/runs/${r.runId}`)).status).toBe(404);
+    expect((await a<{ run: null }>('GET', '/runs/live')).body.run).toBeNull();
+  });
+  it.each([['outage', 'transient', 'How much have I studied?'], ['nonsense', 'validation', 'How much have I studied?'], ['search', 'permanent', 'What does a join do?']])('recovers from "%s", once, for one learner', async (fault, errorClass, question) => {
+    const [a, b] = await Promise.all([sample(), sample()]);
+    await a('POST', '/runs/fault', { fault });
+    const [mine, other] = await Promise.all([ask(a, question), ask(b, question)]);
+    expect(mine.reply.length).toBeGreaterThan(5);
+    const run = (await a<RunDetail>('GET', `/runs/${mine.runId}`)).body;
+    expect(run).toMatchObject({ status: 'succeeded', fault, problems: 1 });
+    expect(run.steps.flatMap((s) => s.calls).filter((c) => !c.ok).map((c) => c.errorClass)).toEqual([errorClass]);
+    expect((await b<RunDetail>('GET', `/runs/${other.runId}`)).body).toMatchObject({ fault: null, problems: 0 });
+    await ask(a, question);
+    expect((await runs(a))[0]).toMatchObject({ fault: null, problems: 0 });
   });
 });
 

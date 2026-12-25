@@ -24,7 +24,7 @@ function guess(m: string): object {
 }
 
 const STEP = { thought: 'Simulated thought.', tool: 'finish', queries: [], text: '', own_knowledge: false };
-const STUDIED = { table: 'study', title: 'Time studied', where: [{ field: 'status', is: '=', value: 'done' }], group_by: null, measure: 'sum', of: 'minutes', show: [], sort_by: null, descending: false, limit: null };
+const STUDIED = { table: 'study', title: 'Time studied', where: [], group_by: null, measure: 'sum', of: 'studied_minutes', show: [], sort_by: null, descending: false, limit: null };
 /** A small stand-in for the reasoning loop. */
 function think(messages: { content: string }[]): object {
   const last = messages.at(-1)!.content;
@@ -37,7 +37,7 @@ function think(messages: { content: string }[]): object {
   }
   if (!/\?$/.test(last)) return /^(hi|hello|thanks)/i.test(last) ? { text: 'Hello. What do you want to do?' } : { tool: 'do' };
   if (/how do i|donel?oop|can i|which files/i.test(last)) return { tool: 'guide' };
-  if (/\b(my|i|studied|week|next|streak)\b/i.test(last)) return { tool: 'records', queries: [STUDIED] };
+  if (!/documents/i.test(last) && /\b(my|i|studied|week|next|streak)\b/i.test(last)) return { tool: 'records', queries: [STUDIED] };
   return { tool: 'documents', text: last };
 }
 

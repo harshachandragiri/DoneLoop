@@ -1,4 +1,4 @@
-import { Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
+import { LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe } from '@doneloop/shared';
 import { z, type ZodType } from 'zod';
 
 export class ApiError extends Error {
@@ -57,6 +57,11 @@ export const api = {
   confirmCode: (body: Confirm) => call(Reminders, 'POST', '/reminders/confirm', body),
   stopReminders: (token: string) => call(Empty, 'POST', '/reminders/stop', { token }),
   openSample: (tz: string, who: DemoId = 'asha') => call(Empty, 'POST', '/sample', { timezone: tz, who }),
+  runs: async () => (await call(RunList, 'GET', '/runs')).items,
+  run: (id: string) => call(RunDetail, 'GET', `/runs/${id}`),
+  live: async () => (await call(LiveRun, 'GET', '/runs/live')).run,
+  breakNext: (fault: Fault) => call(Empty, 'POST', '/runs/fault', { fault }),
+  mend: () => call(Empty, 'DELETE', '/runs/fault'),
   current: async () => (await call(CurrentUser, 'GET', '/me/current')).me,
   register: (body: Register) => call(Me, 'POST', '/auth/register', body),
   login: (body: Login) => call(Me, 'POST', '/auth/login', body),

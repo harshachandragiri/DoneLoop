@@ -208,3 +208,14 @@
   svg[role='img'] { width: 100% !important; height: auto !important; }
   .glass { box-shadow: none; break-inside: avoid; }
 }
+
+/* Control Tower. Lines join steps in order. Lanes are steps that ran at the same time. */
+.flow-line { position: relative; width: 2px; height: 26px; background: var(--mute); opacity: 0.55; }
+.flow-line::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 8px; height: 8px; border: solid var(--mute); border-width: 0 2px 2px 0; transform: translateX(-50%) rotate(45deg); }
+.flow-lane { position: relative; padding-top: 16px; }
+.flow-lane::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--mute); opacity: 0.55; }
+.flow-lane:first-child::before { left: 50%; }
+.flow-lane:last-child::before { right: 50%; }
+.flow-lane::after { content: ''; position: absolute; top: 0; left: 50%; width: 2px; height: 16px; background: var(--mute); opacity: 0.55; }
+.flow-on { animation: working 1.1s ease-in-out infinite alternate; }
+@keyframes working { from { box-shadow: 0 0 0 0 var(--tint); } to { box-shadow: 0 0 0 6px var(--tint); } }

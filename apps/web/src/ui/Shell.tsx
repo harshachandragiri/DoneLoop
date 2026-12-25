@@ -7,6 +7,7 @@ import { useAssist } from '../assist.tsx';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { Icon, type IconName } from './kit.tsx';
 import { SampleBanner } from './Sample.tsx';
+import { AccountMenu, AccountRow } from './Account.tsx';
 import { VoiceMode } from './VoiceMode.tsx';
 import { Terrain } from './Terrain.tsx';
 
@@ -84,12 +85,59 @@ const watch = (f: () => void) => {
 };
 const useWide = () => useSyncExternalStore(watch, () => matchMedia(WIDE).matches);
 
+const WIDTH = 'dl-chat-width';
+const NARROW = 340;
+/** The chat beside the page. Its left edge can be dragged, or moved with the arrow keys, and it remembers its width. */
+function SideChat() {
+  const [width, setWidth] = useState(() => {
+    try {
+      return Number(localStorage.getItem(WIDTH)) || 400;
+    } catch {
+      return 400;
+    }
+  });
+  const most = Math.max(NARROW, Math.min(900, Math.round(window.innerWidth * 0.55)));
+  const shown = Math.min(most, Math.max(NARROW, width));
+  const [dragging, setDragging] = useState(false);
+  const place = (n: number) => {
+    const v = Math.min(most, Math.max(NARROW, Math.round(n)));
+    setWidth(v);
+    try {
+      localStorage.setItem(WIDTH, String(v));
+    } catch {
+      // Storage can be blocked. The width still changes for this visit.
+    }
+  };
+  return (
+    <aside aria-label="Chat" className="sticky top-0 h-dvh shrink-0 border-l border-line bg-solid p-4 print:hidden" style={{ width: shown }}>
+      <div
+        role="separator" aria-orientation="vertical" aria-label="Chat width" aria-valuemin={NARROW} aria-valuemax={most} aria-valuenow={shown} tabIndex={0} title="Drag to resize. Double-click to reset."
+        className={`group absolute inset-y-0 -left-2 z-10 grid w-4 cursor-col-resize touch-none place-items-center ${dragging ? 'select-none' : ''}`}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setDragging(true);
+        }}
+        onPointerMove={(e) => dragging && place(document.documentElement.clientWidth - e.clientX)}
+        onPointerUp={() => setDragging(false)} onPointerCancel={() => setDragging(false)} onDoubleClick={() => place(400)}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+          e.preventDefault();
+          place(shown + (e.key === 'ArrowLeft' ? 40 : -40));
+        }}
+      >
+        <span className={`h-14 w-1.5 rounded-full ${dragging ? 'bg-accent' : 'bg-(--planned) group-hover:bg-accent'}`} />
+      </div>
+      <Assistant autoFocus />
+    </aside>
+  );
+}
+
 export function Shell() {
   const menu = useRef<HTMLDialogElement>(null);
   const chat = useRef<HTMLDialogElement>(null);
   const { pathname } = useLocation();
   const { chat: chatOpen, setChat, voice, setVoice } = useAssist();
-  const me = useQuery({ queryKey: ['me'], queryFn: api.me }).data;
   const wide = useWide();
   const nav = useNav();
   // Wide screens dock the chat beside the page. Narrower ones show it on top.
@@ -127,7 +175,7 @@ export function Shell() {
             <Icon name="chat" size={21} />
             Chat
           </button>
-          <NavLink to="/settings" aria-label={`Account, ${me?.displayName ?? ''}`} title={me?.email ?? me?.displayName} className="rail mx-auto grid size-11 shrink-0 place-items-center rounded-full border border-[#42454E] font-semibold uppercase">{(me?.displayName ?? '?').slice(0, 1)}</NavLink>
+          <AccountMenu />
           <div className="grid place-items-center pt-1 pb-1"><ThemeButton /></div>
         </nav>
         <div className="flex items-center justify-between lg:hidden">
@@ -138,7 +186,7 @@ export function Shell() {
           <SampleBanner />
           <Outlet />
         </main>
-        {chatOpen && wide && <aside aria-label="Chat" className="sticky top-0 h-dvh w-[400px] shrink-0 border-l border-line bg-solid p-4 print:hidden"><Assistant autoFocus /></aside>}
+        {chatOpen && wide && <SideChat />}
       </div>
 
       {voice && <VoiceMode />}
@@ -180,6 +228,7 @@ export function Shell() {
         <nav aria-label="All pages" className="flex flex-col" onClick={() => menu.current?.close()}>
           <Links />
           <button type="button" className="flex min-h-11 items-center gap-3 rounded-[11px] px-3 text-[15px] font-medium text-mute hover:text-ink" onClick={() => setVoice(true)}><Icon name="mic" size={19} />Voice mode</button>
+          <AccountRow />
         </nav>
       </dialog>
     </>

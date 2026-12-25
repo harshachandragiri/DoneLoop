@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- Control Tower: every AI run drawn as a flow of steps, with time, cost, retries and what happened inside each step. It updates while a run is going.
+- "Break the AI": adds one real failure to the learner's own next run, and shows the ordinary recovery.
+- Chat shows each step as it happens and links to its flow. On wide screens its width can be dragged.
+- Account menu with "Log out" in the sidebar and the phone menu.
+- The assistant knows what comes next from an ordered list, and keeps studied and planned time apart.
 - Accounts with email and password, a welcome page, and sign-out. A guest who creates an account keeps their work.
 - Practice tests over one to five topics, with results for each topic.
 - The assistant answers anything through a ReAct loop: study records, documents, how DoneLoop works, and the subject itself. Each answer shows its source and how it was found.

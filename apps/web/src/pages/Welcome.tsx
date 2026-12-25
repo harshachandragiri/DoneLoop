@@ -18,7 +18,12 @@ export function Welcome() {
   const [shown, setShown] = useState(false);
   const now = useQuery({ queryKey: ['current'], queryFn: api.current }).data;
   const guest = now && !now.email && !now.sample;
-  const join = useMutation({ mutationFn: () => (mode === 'new' ? api.register({ email, password, displayName: name }) : api.login({ email, password })), onSuccess: enter });
+  const join = useMutation({ mutationFn: async () => {
+      if (mode === 'back') return api.login({ email, password });
+      // The new account belongs to this visitor, not to the sample learner they are looking at.
+      if (now?.sample) await api.closeSample();
+      return api.register({ email, password, displayName: name });
+    }, onSuccess: enter });
   const look = useMutation({
     mutationFn: async (who: DemoId | null) => {
       const me = await api.me();

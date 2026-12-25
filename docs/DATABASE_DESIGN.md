@@ -185,3 +185,5 @@ A purged document's citations keep only the document name and page number. The q
 **Added in migration 0005:** `checks` (one open per topic, with the answer key and the pass mark at the time), `reminders`, `contacts` (confirmed addresses, codes stored as hashes), `deliveries` (unique per person, channel and day), `goals.pass_mark` and `users.sample`.
 
 **Added in migration 0006:** `tests` (practice tests, one open per goal), `users.email` (unique, stored in lower case) and `users.password_hash`. Both are empty for a guest.
+
+**Added in migration 0007:** `run_steps.parent_id`, `model_calls.step_id`, `runs.about` (what started it) and `runs.fault` (a failure added on purpose).
