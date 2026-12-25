@@ -78,8 +78,17 @@ export function useRecorder(onText: (text: string) => void, onEnd?: (text: strin
     }
     const ctx = new AudioContext();
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
-    await ctx.audioWorklet.addModule(url);
-    URL.revokeObjectURL(url);
+    try {
+      await ctx.audioWorklet.addModule(url);
+    } catch {
+      // The microphone must not stay on when recording cannot start.
+      stream.getTracks().forEach((t) => t.stop());
+      void ctx.close();
+      setState('idle');
+      return setError('Recording could not start in this browser. Type instead.');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
     let parts: Float32Array[] = [];
     let size = 0;
     let total = 0;

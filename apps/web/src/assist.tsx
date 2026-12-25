@@ -72,7 +72,7 @@ export function useAssist(): Assist {
 
 const EMPTY = (): GoalDraft => ({ title: '', background: '', dailyMinutes: 120, studyDays: [1, 2, 3, 4, 5, 6], deadline: localDay(30) });
 const YES = /^(yes|yeah|yep|yup|ok|okay|sure|correct|right|do it|go ahead|open it|apply|accept|haan|han|ha|avunu|aamam|हाँ|हां|हा|जी|ஆம்|ஆமா|అవును|సరే|ಹೌದು|ಸರಿ|হ্যাঁ|હા|ਹਾਂ|അതെ|हो)(?=$|[\s,.!।])/i;
-const NO = /^(no|nope|cancel|stop|don'?t|nahi|nahin|vaddu|नहीं|नही|இல்லை|వద్దు|లేదు|కాదు|ಬೇಡ|ಇಲ್ಲ|না|ના|ਨਹੀਂ|അല്ല|വേണ്ട|नाही|नको)(?=$|[\s,.!।])/i;
+const NO = /^(no|nope|cancel|stop|don'?t|nahi|nahin|vaddu|नहीं|नही|இல்லை|வேண்டாம்|వద్దు|లేదు|కాదు|ಬೇಡ|ಇಲ್ಲ|না|ના|ਨਹੀਂ|അല്ല|വേണ്ട|नाही|नको)(?=$|[\s,.!।])/i;
 /** Words that may follow a yes without changing what was asked. */
 const FILLER = /^(yes|please|sure|open|it|that|this|do|go|ahead|thanks|thank|you|ji|जी|haan|हाँ|हां|kholo|खोलो|kar|कर|karo|करो|do|दो|cheyyi|cheyi|chey|చెయ్|చేయి|చెయ్యి|చేయండి|ఓపెన్|ఓకే|పర్వాలేదు|பண்ணு|பண்ணுங்க|திற|ಮಾಡಿ|ಮಾಡು|ಓಪನ್|করো|খোলো|કરો|ਕਰੋ|ചെയ്യൂ|करा|ओपन)$/i;
 /** Anything more than a plain yes, such as "yes, but on weekdays", goes to the assistant as a new request. */
@@ -83,7 +83,14 @@ export function agrees(text: string, opening: boolean): boolean {
   // Opening a page is harmless, so a short sentence in any language is enough.
   return rest.every((w) => FILLER.test(w)) || (opening && rest.length <= 3 && !/\d|\?|^(but|not|no|instead)$/i.test(rest.join(' ')));
 }
-const refuses = (text: string) => NO.test(text.trim()) && text.trim().split(/\s+/).length <= 4;
+/** Latin words that may follow a no without asking for something else, as in "no, leave it". */
+const POLITE = /^(no|nope|thanks|thank|you|please|it|that|this|do|don'?t|not|now|yet|later|leave|want|need|cancel|stop|sorry|nahi|nahin|chahiye|mat|karo|rehne|vaddu|ji|sir|maam)$/i;
+/** "No, weekdays only" is a change to what was offered, so it goes to the assistant like any other request. */
+export const refuses = (text: string) => {
+  const t = text.trim();
+  if (!NO.test(t) || t.split(/\s+/).length > 4 || /\d/.test(t)) return false;
+  return t.replace(NO, '').split(/[\s,.!।]+/).every((w) => !/[a-z]/i.test(w) || POLITE.test(w));
+};
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
 
 export function AssistProvider({ children }: { children: ReactNode }) {
@@ -308,7 +315,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
       add({ from: 'assistant', text: 'Left as it was.' });
       return 'Okay, I left it as it was.';
     }
-    if (!open && messages.findLast((m) => m.from === 'assistant')?.state === 'done' && agrees(text, true)) {
+    if (!open && messages.findLast((m) => m.from === 'assistant')?.state === 'done' && agrees(text, false)) {
       keep('you', text);
       add({ from: 'assistant', text: 'That is already done.' });
       return 'That is already done.';

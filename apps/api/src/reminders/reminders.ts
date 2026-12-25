@@ -138,7 +138,11 @@ export class ReminderService {
         const send = this.senders[channel];
         const past = minutes(clock(r.timezone, now)) - minutes(r.time);
         if (!send || past < 0 || past >= LATE) continue;
-        const lines = compose(await this.goals.current(r.userId), r.weekly);
+        // One learner's plan that cannot be read must not stop everyone after them.
+        const lines = await this.goals.current(r.userId).then((g) => compose(g, r.weekly)).catch((e: unknown) => {
+          console.error(JSON.stringify({ level: 'error', msg: 'Reminder not written', name: (e as Error)?.name }));
+          return null;
+        });
         if (!lines) continue;
         const [claimed] = await this.db.insert(deliveries).values({ userId: r.userId, channel, day: todayIn(r.timezone, now) }).onConflictDoNothing().returning({ id: deliveries.id });
         if (!claimed) continue;

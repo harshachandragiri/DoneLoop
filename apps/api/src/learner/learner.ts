@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { DB, type Db } from '../db/db.ts';
-import { checks, concepts, evidence, tests, users, type KeyedQuestion } from '../db/schema.ts';
+import { checks, concepts, documents, evidence, tests, users, type KeyedQuestion } from '../db/schema.ts';
 import { parse } from '../errors.ts';
 import { GoalService } from '../goals/goals.ts';
 import { daysBetween } from '../goals/scheduler.ts';
@@ -53,7 +53,11 @@ export class LearnerService {
 
   async preferences(userId: string): Promise<Preferences> {
     const [u] = await this.db.select({ p: users.preferences }).from(users).where(eq(users.id, userId));
-    return { ...NONE, ...u?.p };
+    const p = { ...NONE, ...u?.p };
+    if (!p.references.length) return p;
+    // A deleted document must not go on using one of the places.
+    const there = new Set((await this.db.select({ id: documents.id }).from(documents).where(and(eq(documents.userId, userId), inArray(documents.id, p.references)))).map((d) => d.id));
+    return { ...p, references: p.references.filter((id) => there.has(id)) };
   }
   async save(userId: string, p: Preferences): Promise<Preferences> {
     await this.db.update(users).set({ preferences: p }).where(eq(users.id, userId));

@@ -1,11 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
 import type { Answer, AssistantReply, DocumentInfo, Goal } from '@doneloop/shared';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { DB, type Db } from '../src/db/db.ts';
+import { studySessions } from '../src/db/schema.ts';
 import { dailyTime } from '../src/assistant/understand.ts';
 import { account } from './account.ts';
 import { SENTENCE, simulator } from './simulator.ts';
@@ -318,7 +319,13 @@ it('dates finished study, and lets only the owner download the original', async 
   const g = (await a<Goal>('POST', '/goals', newGoal(inDays(60)))).body;
   const s = (await a<Goal>('POST', `/goals/${g.id}/approve`)).body.sessions[0]!;
   expect((await a<Goal>('PATCH', `/sessions/${s.id}`, { done: true })).body.sessions[0]).toMatchObject({ done: true, doneOn: g.today });
+  // Marking it again keeps the first date.
+  await app.get<Db>(DB).update(studySessions).set({ doneOn: '2026-01-05' }).where(eq(studySessions.id, s.id));
+  expect((await a<Goal>('PATCH', `/sessions/${s.id}`, { done: true })).body.sessions[0]!.doneOn).toBe('2026-01-05');
   expect((await a<Goal>('PATCH', `/sessions/${s.id}`, { done: false })).body.sessions[0]!.doneOn).toBeNull();
+  // A page left open on the older plan cannot change it.
+  expect((await a('POST', `/goals/${g.id}/replan`, { version: 1, dailyMinutes: 180 })).status).toBe(200);
+  expect((await a('PATCH', `/sessions/${s.id}`, { done: true })).status).toBe(404);
   const { cookie } = await account(base, config.WEB_ORIGIN);
   const bytes = await pdf();
   const f = new FormData();

@@ -1,11 +1,11 @@
 import type { INestApplication } from '@nestjs/common';
 import type { AssistantReply, Check, ChatInfo, ChatLog, ConceptInfo, Goal, LearningResults, Lesson, Preferences, RunCosts, RunDetail, RunInfo, TopicTest } from '@doneloop/shared';
-import { eq } from 'drizzle-orm';
+import { count, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { DB, type Db } from '../src/db/db.ts';
-import { checks, evidence, tests } from '../src/db/schema.ts';
+import { chats, checks, evidence, tests } from '../src/db/schema.ts';
 import { leans } from '../src/learner/learner.ts';
 import { root, stand, type Seen } from '../src/learner/understanding.ts';
 import { repeats } from '../src/assistant/chats.ts';
@@ -83,6 +83,9 @@ it('keeps preferences for one learner, and refuses unknown fields', async () => 
   expect((await a('GET', '/learner/preferences')).body).toEqual(mine);
   expect((await b('GET', '/learner/preferences')).body).toEqual({ about: '', purpose: '', style: 'direct', references: [] });
   expect((await a('PUT', '/learner/preferences', { ...mine, admin: true })).status).toBe(400);
+  // A document that is gone does not keep its place among the references.
+  await a('PUT', '/learner/preferences', { ...mine, references: [crypto.randomUUID()] });
+  expect((await a<Preferences>('GET', '/learner/preferences')).body.references).toEqual([]);
   await active(a);
   expect(sent[0]!.messages[1]!.content).toContain('I am an accountant');
 });
@@ -174,6 +177,14 @@ describe('kept chats', () => {
 
     const topic = (await a<ChatInfo>('POST', '/chats', { topicId: g.topics[2]!.id })).body;
     expect((await a<ChatInfo>('POST', '/chats', { topicId: g.topics[2]!.id })).body.id).toBe(topic.id);
+    // At the limit, opening a chat that exists deletes nothing.
+    const [me] = await db.select({ userId: chats.userId }).from(chats).where(eq(chats.id, topic.id));
+    const [{ n }] = (await db.select({ n: count() }).from(chats).where(eq(chats.userId, me!.userId))) as [{ n: number }];
+    const extra = await db.insert(chats).values(Array.from({ length: 60 - n }, (_, i) => ({ userId: me!.userId, title: `Filler ${i}` }))).returning({ id: chats.id });
+    await db.update(chats).set({ updatedAt: new Date('2026-01-01') }).where(eq(chats.id, topic.id));
+    expect((await a<ChatInfo>('POST', '/chats', { topicId: g.topics[2]!.id })).body.id).toBe(topic.id);
+    await db.delete(chats).where(inArray(chats.id, extra.map((x) => x.id)));
+    await db.update(chats).set({ updatedAt: new Date() }).where(eq(chats.id, topic.id));
     sim.thoughts = [];
     await say(a, 'Is it hard?', topic.id);
     const told = sim.thoughts[0]![0]!.content;

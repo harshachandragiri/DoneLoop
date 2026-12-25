@@ -114,7 +114,8 @@ export class GoalService {
           : feasibility(left({ topics: shown, sessions, today, dailyMinutes: g.dailyMinutes, studyDays: g.studyDays }).input, g.deadline, learn.findLast((s) => s.done)?.day ?? today),
       sessions,
       passMark: g.passMark, planVersion: active?.version ?? null, planReason: active?.reason ?? null, missedDays,
-      completion: total ? Math.round((100 * learn.filter((s) => s.done).reduce((n, s) => n + s.minutes, 0)) / total) : 0,
+      // 100% is only for a plan with nothing left, however little that is.
+      completion: !total ? 0 : learn.every((s) => s.done) ? 100 : Math.min(99, Math.round((100 * learn.filter((s) => s.done).reduce((n, s) => n + s.minutes, 0)) / total)),
     };
   }
 
@@ -153,8 +154,12 @@ export class GoalService {
   }
 
   async setDone(userId: string, sessionId: string, done: boolean): Promise<Goal> {
-    const today = (await this.current(userId))?.today;
-    const [s] = await this.db.update(studySessions).set({ done, doneOn: done ? today : null }).where(and(eq(studySessions.userId, userId), eq(studySessions.id, sessionId))).returning({ id: studySessions.id });
+    const goal = await this.current(userId);
+    // A page left open can still show an older plan. Its sessions are history and stay as they were.
+    if (!goal?.sessions.some((s) => s.id === sessionId)) throw new AppError(404, 'NOT_FOUND', 'That study session no longer exists.');
+    // Marking it again must not move the day it was finished.
+    const doneOn = done ? sql`case when ${studySessions.done} then ${studySessions.doneOn} else ${goal.today}::date end` : null;
+    const [s] = await this.db.update(studySessions).set({ done, doneOn }).where(and(eq(studySessions.userId, userId), eq(studySessions.id, sessionId))).returning({ id: studySessions.id });
     if (!s) throw new AppError(404, 'NOT_FOUND', 'That study session no longer exists.');
     return (await this.current(userId))!;
   }

@@ -44,10 +44,13 @@ export class ChatService {
     if (topicId) {
       const topic = (await this.goals.current(userId))?.topics.find((t) => t.id === topicId);
       if (!topic) throw new AppError(404, 'NOT_FOUND', 'That topic is not in your plan.');
+      const find = async () => (await this.db.select().from(chats).where(and(eq(chats.userId, userId), eq(chats.topicId, topicId))))[0];
+      // Room is made only for a new chat, so opening one can never delete another.
+      const had = await find();
+      if (had) return info(had);
       await this.room(userId);
       await this.db.insert(chats).values({ userId, topicId, title: topic.title }).onConflictDoNothing();
-      const [row] = await this.db.select().from(chats).where(and(eq(chats.userId, userId), eq(chats.topicId, topicId)));
-      return info(row!);
+      return info((await find())!);
     }
     // An empty chat is used again, so opening the page many times leaves nothing behind.
     const [empty] = await this.db.select().from(chats).where(and(eq(chats.userId, userId), sql`${chats.topicId} is null and not exists (select 1 from ${chatMessages} where ${chatMessages.chatId} = ${chats.id})`)).limit(1);
