@@ -6,7 +6,7 @@ import { DB, type Db } from '../db/db.ts';
 import { modelCalls } from '../db/schema.ts';
 import { AppError } from '../errors.ts';
 import { RunService } from '../runs/runs.ts';
-import { SessionService } from '../session/session.ts';
+import { ANYONE, SessionService } from '../session/session.ts';
 import { SarvamClient, SarvamError, type CallRecord } from './client.ts';
 
 /** Replaceable so tests never spend credits. */
@@ -70,13 +70,13 @@ export class SarvamController {
 
   @Get()
   async status(@Req() req: Request) {
-    await this.sessions.require(req);
+    await this.sessions.require(req, ANYONE);
     return this.sarvam.status();
   }
 
   @Post('check')
   @HttpCode(200)
   async check(@Req() req: Request) {
-    return this.sarvam.check((await this.sessions.require(req)).id);
+    return this.sarvam.check((await this.sessions.require(req, ANYONE)).id);
   }
 }

@@ -1,23 +1,144 @@
-import type { ChatLog, CheckReview, Citation, Gap, Preferences, Turn } from '@doneloop/shared';
+import type { ChatLog, CheckReview, Citation, Gap, InstituteKind, Preferences, Role, Turn } from '@doneloop/shared';
 import { sql } from 'drizzle-orm';
-import { boolean, customType, date, foreignKey, index, doublePrecision, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid, vector } from 'drizzle-orm/pg-core';
+import { boolean, check, customType, date, foreignKey, index, doublePrecision, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid, vector } from 'drizzle-orm/pg-core';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
-export const users = pgTable('users', {
-  id: id(),
-  displayName: text('display_name').notNull(),
-  /** A made-up learner. Never sent reminders. */
-  sample: boolean('sample').notNull().default(false),
-  /** Both are empty for a sample learner. */
-  email: text('email').unique(),
-  passwordHash: text('password_hash'),
-  /** Folder names for documents. Kept here so that an empty folder can exist. */
-  folders: text('folders').array().notNull().default([]),
-  preferences: jsonb('preferences').$type<Partial<Preferences>>().notNull().default({}),
-  createdAt: createdAt(),
-});
+/** A school, college or training centre. It is the tenant: everything its people share carries its id. */
+export const institutes = pgTable(
+  'institutes',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    kind: text('kind').$type<InstituteKind>().notNull(),
+    city: text('city').notNull(),
+    /** Made-up data, always labelled as such. */
+    sample: boolean('sample').notNull().default(false),
+    /** A demo teacher's own throwaway copy. Nobody can join it, and it is in no list. */
+    visitor: boolean('visitor').notNull().default(false),
+    paused: boolean('paused').notNull().default(false),
+    /** Lets someone who already has an account join by themselves. */
+    joinToken: text('join_token').notNull().unique(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('institutes_name_city').on(sql`lower(${t.name})`, sql`lower(${t.city})`).where(sql`not ${t.visitor}`)],
+);
+
+/** The people an institute teaches together. A school calls it a class, a training institute a batch: see WORDS in the shared package. */
+export const groups = pgTable(
+  'groups',
+  {
+    id: id(),
+    instituteId: uuid('institute_id').notNull().references(() => institutes.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('groups_owner').on(t.instituteId, t.id), uniqueIndex('groups_name').on(t.instituteId, sql`lower(${t.name})`)],
+);
+
+export const users = pgTable(
+  'users',
+  {
+    id: id(),
+    displayName: text('display_name').notNull(),
+    /** A made-up learner. Never sent reminders. */
+    sample: boolean('sample').notNull().default(false),
+    /** Both are empty for a sample learner. */
+    email: text('email').unique(),
+    passwordHash: text('password_hash'),
+    role: text('role').$type<Role>().notNull().default('learner'),
+    /** Empty for someone who learns on their own, and for a super admin. */
+    instituteId: uuid('institute_id').references(() => institutes.id),
+    /** The one group a student is in. Empty until an admin chooses it. */
+    groupId: uuid('group_id'),
+    /** Made by the institute, which may then give it a new password. Someone's own account never is. */
+    managed: boolean('managed').notNull().default(false),
+    mustChangePassword: boolean('must_change_password').notNull().default(false),
+    lastActiveAt: timestamp('last_active_at', { withTimezone: true }),
+    /** Folder names for documents. Kept here so that an empty folder can exist. */
+    folders: text('folders').array().notNull().default([]),
+    preferences: jsonb('preferences').$type<Partial<Preferences>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('users_institute').on(t.instituteId, t.role),
+    // Both ids together, so nobody can be in a group of another institute.
+    foreignKey({ name: 'users_group_fk', columns: [t.instituteId, t.groupId], foreignColumns: [groups.instituteId, groups.id] }),
+    check('users_group_role', sql`${t.groupId} is null or (${t.instituteId} is not null and ${t.role} = 'learner')`),
+    check('users_role', sql`${t.role} in ('learner', 'admin', 'super')`),
+    check('users_role_institute', sql`(${t.role} <> 'admin' or ${t.instituteId} is not null) and (${t.role} <> 'super' or ${t.instituteId} is null) and (not ${t.managed} or ${t.instituteId} is not null)`),
+  ],
+);
+
+/** What admins and super admins did, for each institute. Added to, never changed. */
+export const activity = pgTable(
+  'activity',
+  {
+    id: id(),
+    instituteId: uuid('institute_id').notNull().references(() => institutes.id, { onDelete: 'cascade' }),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Kept as it was then, so the line still makes sense after the person is gone. */
+    actor: text('actor').notNull(),
+    action: text('action').notNull(),
+    about: text('about').notNull().default(''),
+    createdAt: createdAt(),
+  },
+  (t) => [index('activity_institute').on(t.instituteId, t.createdAt)],
+);
+
+/** What a teacher sets for the class. A student who starts one gets an ordinary plan made from it. */
+export const courses = pgTable(
+  'courses',
+  {
+    id: id(),
+    instituteId: uuid('institute_id').notNull().references(() => institutes.id, { onDelete: 'cascade' }),
+    teacherId: uuid('teacher_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Empty means that it is for everyone in the institute. */
+    groupId: uuid('group_id'),
+    title: text('title').notNull(),
+    dueOn: date('due_on').notNull(),
+    passMark: integer('pass_mark').notNull().default(70),
+    status: text('status').$type<'draft' | 'published'>().notNull().default('draft'),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('courses_owner').on(t.instituteId, t.id), foreignKey({ name: 'courses_group_fk', columns: [t.instituteId, t.groupId], foreignColumns: [groups.instituteId, groups.id] })],
+);
+export const courseTopics = pgTable(
+  'course_topics',
+  {
+    id: id(),
+    instituteId: uuid('institute_id').notNull(),
+    courseId: uuid('course_id').notNull(),
+    position: integer('position').notNull(),
+    title: text('title').notNull(),
+    objective: text('objective').notNull(),
+    minutes: integer('minutes').notNull(),
+    requires: integer('requires').array().notNull(),
+  },
+  (t) => [
+    unique('course_topics_owner').on(t.instituteId, t.id),
+    unique('course_topics_place').on(t.courseId, t.position),
+    foreignKey({ name: 'course_topics_course_fk', columns: [t.instituteId, t.courseId], foreignColumns: [courses.instituteId, courses.id] }).onDelete('cascade'),
+  ],
+);
+/** Written once for the whole class, so the results of two students can be compared. */
+export const courseConcepts = pgTable(
+  'course_concepts',
+  {
+    id: id(),
+    instituteId: uuid('institute_id').notNull(),
+    courseTopicId: uuid('course_topic_id').notNull(),
+    position: integer('position').notNull(),
+    name: text('name').notNull(),
+    idea: text('idea').notNull(),
+    requires: uuid('requires').array().notNull(),
+  },
+  (t) => [
+    unique('course_concepts_place').on(t.courseTopicId, t.position),
+    foreignKey({ name: 'course_concepts_topic_fk', columns: [t.instituteId, t.courseTopicId], foreignColumns: [courseTopics.instituteId, courseTopics.id] }).onDelete('cascade'),
+  ],
+);
 
 export const authSessions = pgTable('auth_sessions', {
   id: id(),
@@ -111,10 +232,12 @@ export const goals = pgTable(
     deadline: date('deadline').notNull(),
     timezone: text('timezone').notNull(),
     passMark: integer('pass_mark').notNull().default(70),
+    /** The course this plan was made from, if there was one. */
+    courseId: uuid('course_id').references(() => courses.id, { onDelete: 'set null' }),
     status: text('status').$type<'draft' | 'active' | 'archived'>().notNull().default('draft'),
     createdAt: createdAt(),
   },
-  (t) => [unique('goals_owner').on(t.userId, t.id), uniqueIndex('goals_one_current').on(t.userId).where(sql`status <> 'archived'`)],
+  (t) => [unique('goals_owner').on(t.userId, t.id), index('goals_course').on(t.courseId), uniqueIndex('goals_one_current').on(t.userId).where(sql`status <> 'archived'`)],
 );
 export const topics = pgTable(
   'topics',
@@ -122,6 +245,7 @@ export const topics = pgTable(
     id: id(),
     userId: uuid('user_id').notNull(),
     goalId: uuid('goal_id').notNull(),
+    courseTopicId: uuid('course_topic_id').references(() => courseTopics.id, { onDelete: 'set null' }),
     position: integer('position').notNull(),
     title: text('title').notNull(),
     objective: text('objective').notNull(),
@@ -263,7 +387,7 @@ export const checks = pgTable(
     /** The concept behind each point, in the same order. Empty when there are none. */
     conceptIds: jsonb('concept_ids').$type<string[]>().notNull().default([]),
     answers: jsonb('answers').$type<{ choice: number; sure: 1 | 2 | 3 }[]>(),
-    turns: jsonb('turns').$type<Turn[]>().notNull().default([]),
+    turns: jsonb('turns').$type<(Turn & { /** The idea an interview question was about. Never sent to the learner. */ idea?: number })[]>().notNull().default([]),
     /** The student's deliberate mistake. It stays secret until the check is finished. */
     twist: jsonb('twist').$type<{ point: number; wrong: string; right: string }>(),
     /** The real situation asked about last. */
@@ -294,6 +418,7 @@ export const concepts = pgTable(
     id: id(),
     userId: uuid('user_id').notNull(),
     topicId: uuid('topic_id').notNull(),
+    courseConceptId: uuid('course_concept_id').references(() => courseConcepts.id, { onDelete: 'set null' }),
     position: integer('position').notNull(),
     name: text('name').notNull(),
     idea: text('idea').notNull(),
@@ -383,6 +508,14 @@ export const chatMessages = pgTable(
     foreignKey({ name: 'chat_messages_chat_fk', columns: [t.userId, t.chatId], foreignColumns: [chats.userId, chats.id] }).onDelete('cascade'),
   ],
 );
+
+/** A question the assistant asked back. The rest of its work waits here until it is answered. */
+export const assistantWaits = pgTable('assistant_waits', {
+  id: uuid('id').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  state: jsonb('state').$type<{ choices: string[]; checkpoint: Record<string, unknown[]>; writes: Record<string, Record<string, unknown[]>> }>().notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('assistant_waits_user').on(t.userId)]);
 
 export const reminders = pgTable('reminders', {
   userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),

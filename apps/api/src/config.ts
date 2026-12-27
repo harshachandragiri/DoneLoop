@@ -10,6 +10,8 @@ const Env = z.object({
   API_PORT: z.preprocess(blank, z.coerce.number().int().default(53000)),
   WEB_ORIGIN: z.preprocess(blank, z.url().default('http://localhost:55173')),
   DATABASE_URL: z.preprocess(blank, z.string().optional()),
+  /** Where the embedded database is kept, when it is not the usual folder. */
+  DATA_DIR: z.preprocess(blank, z.string().optional()),
   SARVAM_API_KEY: z.preprocess(blank, z.string().optional()),
   SARVAM_BASE_URL: z.preprocess(blank, z.url().default('https://api.sarvam.ai')),
   /** Rupees. AI features stop when the calls recorded in this database reach it. */

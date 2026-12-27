@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Body, Controller, Get, Inject, Injectable, Patch, Req, Res } from '@nestjs/common';
-import { UpdateMe, type Me } from '@doneloop/shared';
-import { and, eq, gt } from 'drizzle-orm';
+import { UpdateMe, type Me, type Role } from '@doneloop/shared';
+import { and, eq, gt, ne } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { DB, type Db } from '../db/db.ts';
-import { authSessions, users } from '../db/schema.ts';
+import { authSessions, institutes, users } from '../db/schema.ts';
 import { AppError, parse } from '../errors.ts';
 
 export const COOKIE = 'dl_session';
@@ -21,13 +21,21 @@ function readCookie(req: Request, name = COOKIE): string | undefined {
   return undefined;
 }
 
-type User = typeof users.$inferSelect;
-export const toMe = (u: User): Me => ({ id: u.id, displayName: u.displayName, createdAt: u.createdAt.toISOString(), sample: u.sample, email: u.email });
+export type User = typeof users.$inferSelect & { institute: typeof institutes.$inferSelect | null };
+export const toMe = ({ institute: i, ...u }: User): Me => ({
+  id: u.id, displayName: u.displayName, createdAt: u.createdAt.toISOString(), sample: u.sample, email: u.email, role: u.role, managed: u.managed, mustChangePassword: u.mustChangePassword,
+  institute: i && { id: i.id, name: i.name, kind: i.kind, city: i.city, paused: i.paused, sample: i.sample },
+});
+/** For what people of every role may use, such as the chat. */
+export const ANYONE: Role[] = ['learner', 'admin', 'super'];
+/** An institute's own accounts stop with it. Someone who joined with their own account keeps their work. */
+const stopped = (u: User) => Boolean(u.institute?.paused && (u.role === 'admin' || u.managed));
+const RECENT = 10 * 60_000;
 
 /** High enough for a classroom behind one address. */
 const VISITS_PER_HOUR = 100;
 
-/** Who may do what: an account can do everything, and a made-up sample learner can be opened to look around. Only the token's hash is stored. */
+/** Who is here, and what they may do. Only the token's hash is stored. */
 @Injectable()
 export class SessionService {
   constructor(@Inject(DB) private readonly db: Db) {}
@@ -39,14 +47,31 @@ export class SessionService {
   private async owner(token: string | undefined): Promise<User | null> {
     if (!token) return null;
     const [row] = await this.db
-      .select({ user: users })
+      .select({ user: users, institute: institutes })
       .from(authSessions)
       .innerJoin(users, eq(users.id, authSessions.userId))
+      .leftJoin(institutes, eq(institutes.id, users.instituteId))
       .where(and(eq(authSessions.tokenHash, hash(token)), gt(authSessions.expiresAt, new Date())));
-    return row?.user ?? null;
+    return row ? { ...row.user, institute: row.institute } : null;
   }
 
-  async require(req: Request): Promise<User> {
+  /** Pages for one role name it. Everything else is for learners, so a new page is closed to staff until someone decides otherwise. */
+  async require(req: Request, as: Role[] = ['learner']): Promise<User> {
+    const user = await this.known(req);
+    if (user.mustChangePassword) throw new AppError(403, 'PASSWORD_CHANGE', 'Choose your own password first.');
+    if (stopped(user)) throw new AppError(403, 'PAUSED', `${user.institute!.name} is paused on DoneLoop. Ask your institute about it.`);
+    if (!as.includes(user.role)) throw new AppError(403, 'FORBIDDEN', 'Your account cannot use this.');
+    if (Date.now() - (user.lastActiveAt?.getTime() ?? 0) > RECENT) await this.db.update(users).set({ lastActiveAt: new Date() }).where(eq(users.id, user.id));
+    return user;
+  }
+  /** An admin with the institute they run. The id always comes from the account, never from the request. */
+  async admin(req: Request) {
+    const user = await this.require(req, ['admin']);
+    return { user, instituteId: user.instituteId! };
+  }
+
+  /** Signed in, and nothing more. Only for reading who it is and for changing the password. */
+  async known(req: Request): Promise<User> {
     const user = await this.find(req);
     // Work made before accounts were needed has no email. It waits until its owner creates an account in the same browser.
     if (!user || (!user.email && !user.sample)) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
@@ -58,13 +83,19 @@ export class SessionService {
   }
 
   /** A new token at every sign-in, so an old one cannot be reused. */
-  async signIn(req: Request, res: Response, userId: string) {
+  async signIn(req: Request, res: Response, userId: string): Promise<User> {
     await this.end(req);
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + DAYS * 864e5);
     await this.db.insert(authSessions).values({ userId, tokenHash: hash(token), expiresAt });
     this.set(res, COOKIE, token, expiresAt);
     res.clearCookie(HOME, { path: '/' });
+    return (await this.owner(token))!;
+  }
+  /** Signs the account out everywhere, or everywhere but here. */
+  async endAll(userId: string, except?: Request) {
+    const here = except && readCookie(except);
+    await this.db.delete(authSessions).where(and(eq(authSessions.userId, userId), here ? ne(authSessions.tokenHash, hash(here)) : undefined));
   }
   private async end(req: Request) {
     const token = readCookie(req);
@@ -76,15 +107,18 @@ export class SessionService {
     res.clearCookie(HOME, { path: '/' });
   }
 
-  /** Signs this browser in as the sample learner and keeps the way back. */
-  async visit(req: Request, res: Response, make: () => Promise<string>) {
+  /** Signs this browser in as a sample learner and keeps the way back. */
+  async visit(req: Request, res: Response, make: () => Promise<string>): Promise<User> {
     this.welcome(req.ip ?? '');
+    const now = await this.find(req);
+    // From one sample to another, the way back stays the person's own work.
+    const mine = now && !now.sample ? readCookie(req) : readCookie(req, HOME);
     const userId = await make();
-    const mine = readCookie(req);
     const token = randomBytes(32).toString('base64url');
     await this.db.insert(authSessions).values({ userId, tokenHash: hash(token), expiresAt: new Date(Date.now() + 864e5) });
     if (mine) this.set(res, HOME, mine);
     this.set(res, COOKIE, token);
+    return (await this.owner(token))!;
   }
 
   /** The learner to go back to, or null if that session is gone. */
@@ -97,7 +131,7 @@ export class SessionService {
     return user;
   }
 
-  /** Sample visits by address. They need no account, and each one is a new learner with its own AI limit, so they cannot be opened without end. */
+  /** Sample visits by address. Each one is a new learner with its own AI limit, so they cannot be opened without end. */
   private readonly visitors = new Map<string, { n: number; until: number }>();
   private welcome(ip: string) {
     const now = Date.now();
@@ -118,7 +152,7 @@ export class MeController {
 
   @Get()
   async me(@Req() req: Request): Promise<Me> {
-    return toMe(await this.sessions.require(req));
+    return toMe(await this.sessions.known(req));
   }
 
   /** Unlike the plain read, this answers when nobody is signed in. */
@@ -130,8 +164,8 @@ export class MeController {
 
   @Patch()
   async update(@Req() req: Request, @Body() body: unknown): Promise<Me> {
-    const user = await this.sessions.require(req);
+    const user = await this.sessions.require(req, ANYONE);
     const [u] = await this.db.update(users).set(parse(UpdateMe, body)).where(eq(users.id, user.id)).returning();
-    return toMe(u ?? user);
+    return toMe({ ...user, ...u });
   }
 }

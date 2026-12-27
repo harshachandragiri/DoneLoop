@@ -92,8 +92,51 @@ interface Note<T> {
 }
 const said = (r: z.infer<typeof ChatReply>) => r.choices[0]!.message.content ?? '';
 
+/** With an enforced shape the model sometimes writes blank lines until its tokens run out. A line break inside words is written as \\n, so this never cuts an answer. */
+const BLANKS = ['\n\n\n', '\n \n \n', '\n  \n  \n', '\n    \n    \n'];
 const MAX_ATTEMPTS = 3;
 const JSON_TRIES = 3;
+/**
+ * The JSON of a reply. The model sometimes writes its own control marks after good JSON, as in `{"tool":"records"<|tool_calls...`,
+ * and leaves the last brackets out. What stands before the marks is kept and closed. The schema still decides whether it is usable.
+ */
+export function whole(reply: string): string {
+  const mark = reply.indexOf('<|', reply.indexOf('{'));
+  if (mark >= 0) return closed(reply.slice(reply.indexOf('{'), mark).replace(/[\s,]+$/, ''));
+  const text = reply.slice(reply.indexOf('{')).trimEnd();
+  const tries = [
+    text.slice(0, text.lastIndexOf('}') + 1),
+    // Stopped in the blank lines after a finished value.
+    ...(/["\]}\w]\s*,?$/.test(text) ? [closed(text.replace(/[\s,]+$/, ''), false)] : []),
+    // Only the closing marks at the very end are wrong, as in `...DESC"}]"}"`. Those are written again. Words are never cut.
+    ...(/[\]}][\s",]*$/.test(text) ? [closed(text.replace(/[\s,"\]}]+$/, ''))] : []),
+  ];
+  return tries.find((t) => {
+    try {
+      return Boolean(JSON.parse(t));
+    } catch {
+      return false;
+    }
+  }) ?? tries[0]!;
+}
+/** Closes what is still open. Empty when it ends inside words and `words` is false. */
+function closed(text: string, words = true): string {
+  const open: string[] = [];
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (quoted) {
+      if (c === '\\') i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === '{' || c === '[') open.push(c === '{' ? '}' : ']');
+    else if (c === '}' || c === ']') open.pop();
+    // Everything after the first whole object is a repeat.
+    if (!quoted && i && !open.length) return text.slice(0, i + 1);
+  }
+  if (quoted && !words) return '';
+  return text + (quoted ? '"' : '') + open.reverse().join('');
+}
 const withRule = (messages: Message[], rule: string): Message[] =>
   messages[0]?.role === 'system' ? [{ role: 'system', content: `${messages[0].content}\n${rule}` }, ...messages.slice(1)] : [{ role: 'system', content: rule }, ...messages];
 
@@ -149,7 +192,7 @@ export class SarvamClient {
       const read = (reply: string) => {
         text = reply;
         try {
-          const r = schema.safeParse(JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)));
+          const r = schema.safeParse(JSON.parse(whole(text)));
           if (r.success) good = { data: r.data };
           else problem = r.error.issues.slice(0, 5).map((x) => `${x.path.join('.')}: ${x.message}`).join('; ');
         } catch {
@@ -279,7 +322,7 @@ export class SarvamClient {
 
   private async complete(messages: Message[], format: object | undefined, opts: ChatOptions, check?: (text: string) => SarvamError | undefined): Promise<string> {
     const model = this.config.SARVAM_CHAT_MODEL;
-    const body = { model, messages, max_tokens: opts.maxTokens ?? 2000, reasoning_effort: opts.think ? 'low' : 'none', ...(format && { response_format: format }) };
+    const body = { model, messages, max_tokens: opts.maxTokens ?? 2000, reasoning_effort: opts.think ? 'low' : 'none', ...(format && { response_format: format, stop: BLANKS }) };
     // Judged before the call is recorded, so a useless reply shows as a failure and not as a success.
     const reply = await this.post('chat', model, '/v2/chat/completions', body, ChatReply, opts, (r) => {
       const choice = r.choices[0]!;
@@ -311,7 +354,10 @@ export class SarvamClient {
         await record({ status: 'error', errorClass: err.errorClass });
         // A learner is waiting: once the time limit is used up, stop instead of starting over.
         if (err.errorClass !== 'transient' || attempt >= MAX_ATTEMPTS || performance.now() - begun >= limit) throw err;
-        await this.sleep(Math.min(err.retryAfterMs ?? Math.random() * 1000 * 2 ** attempt, 20_000));
+        const wait = Math.min(err.retryAfterMs ?? Math.random() * 1000 * 2 ** attempt, 20_000);
+        // Told to wait longer than anyone will: say so now, not after the wait.
+        if (err.retryAfterMs && performance.now() - begun + err.retryAfterMs >= limit) throw err;
+        await this.sleep(wait);
         continue;
       }
       // Outside the try: a failure to save the record must not repeat a paid call.

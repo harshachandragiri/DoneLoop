@@ -10,7 +10,40 @@ export const ErrorBody = z.object({
 });
 export type ErrorBody = z.infer<typeof ErrorBody>;
 
-export const Me = z.object({ id: z.string(), displayName: z.string(), createdAt: z.string(), /** A made-up learner, opened to look around. */ sample: z.boolean(), /** Null for a sample learner, and for work made before accounts were needed. */ email: z.string().nullable() });
+export const Role = z.enum(['learner', 'admin', 'super']);
+export type Role = z.infer<typeof Role>;
+export const INSTITUTE_KINDS = { school: 'School', college: 'College', engineering_college: 'Engineering college', university: 'University', training_institute: 'Training institute', coaching_centre: 'Coaching centre', other: 'Other' } as const;
+export type InstituteKind = keyof typeof INSTITUTE_KINDS;
+/** What each kind of institute calls things: the group people learn in, the person learning, the person teaching, and what is taught. */
+interface Word { one: string; many: string }
+export interface Words { group: Word; learner: Word; teacher: Word; course: Word; /** An example of a group's name. */ example: string }
+const w = (one: string, many = `${one}s`): Word => ({ one, many });
+export const WORDS: Record<InstituteKind, Words> = {
+  school: { group: w('Class', 'Classes'), learner: w('Student'), teacher: w('Teacher'), course: w('Subject'), example: 'Class 10 A' },
+  college: { group: w('Section'), learner: w('Student'), teacher: w('Lecturer'), course: w('Course'), example: 'B.Com, year 2' },
+  engineering_college: { group: w('Section'), learner: w('Student'), teacher: w('Lecturer'), course: w('Course'), example: 'CSE, semester 3' },
+  university: { group: w('Cohort'), learner: w('Student'), teacher: w('Lecturer'), course: w('Course'), example: 'MSc Physics 2027' },
+  training_institute: { group: w('Batch', 'Batches'), learner: w('Learner'), teacher: w('Trainer'), course: w('Program'), example: 'Weekend batch, January' },
+  coaching_centre: { group: w('Batch', 'Batches'), learner: w('Student'), teacher: w('Tutor'), course: w('Course'), example: 'Bank exams, morning' },
+  other: { group: w('Group'), learner: w('Learner'), teacher: w('Instructor'), course: w('Course'), example: 'Group A' },
+};
+export const InstituteKind = z.enum(Object.keys(INSTITUTE_KINDS) as [InstituteKind, ...InstituteKind[]]);
+export const InstituteName = z.object({ id: z.string(), name: z.string(), kind: InstituteKind, city: z.string(), paused: z.boolean(), /** Made-up data. */ sample: z.boolean() });
+export type InstituteName = z.infer<typeof InstituteName>;
+
+export const Me = z.object({
+  id: z.string(), displayName: z.string(), createdAt: z.string(),
+  /** A made-up learner, opened to look around. */
+  sample: z.boolean(),
+  /** Null for a sample learner, and for work made before accounts were needed. */
+  email: z.string().nullable(),
+  role: Role,
+  /** Null for someone who learns on their own, and for a super admin. */
+  institute: InstituteName.nullable(),
+  /** The institute made this account. */
+  managed: z.boolean(),
+  mustChangePassword: z.boolean(),
+});
 export type Me = z.infer<typeof Me>;
 
 export const UpdateMe = z.strictObject({ displayName: z.string().trim().min(1).max(60) });
@@ -23,12 +56,16 @@ export const Register = z.strictObject({ email: Email, password: z.string().min(
 export type Register = z.input<typeof Register>;
 export const Login = z.strictObject({ email: Email, password: z.string().min(1).max(200) });
 export type Login = z.input<typeof Login>;
+export const ChangePassword = z.strictObject({ current: Login.shape.password, next: Register.shape.password });
+export type ChangePassword = z.infer<typeof ChangePassword>;
 export const DEMOS = {
   asha: { name: 'Asha', about: 'Three and a half weeks in. Half the plan studied, three topics proven, one check failed.' },
   ravi: { name: 'Ravi', about: 'First week. Missed most days, and is falling behind.' },
   meera: { name: 'Meera', about: 'Two and a half weeks in. Has not missed a day. Three topics proven, one check to retry.' },
 } as const;
 export type DemoId = keyof typeof DEMOS;
+/** These open made-up work, so they are never counted as people. */
+export const DEMO_EMAILS = [...Object.keys(DEMOS), 'teacher'].map((who) => `${who}@example.com`);
 
 export const SarvamStatus = z.object({
   configured: z.boolean(),
@@ -210,7 +247,7 @@ export type ReplanPreview = z.infer<typeof ReplanPreview>;
 
 /* Topic checks. The browser never receives an answer key before the check is finished. */
 export const SURE = { 1: 'Guessing', 2: 'Fairly sure', 3: 'Certain' } as const;
-export const QuizAnswers = z.strictObject({ answers: z.array(z.strictObject({ choice: z.number().int().min(0).max(3), sure: z.union([z.literal(1), z.literal(2), z.literal(3)]) })).min(1).max(10) });
+export const QuizAnswers = z.strictObject({ answers: z.array(z.strictObject({ choice: z.number().int().min(0).max(3), sure: z.union([z.literal(1), z.literal(2), z.literal(3)]) })).min(1).max(30) });
 export type QuizAnswers = z.infer<typeof QuizAnswers>;
 /** A drawing for the last question. The picture is a JPEG, and the words and arrows are read from the board itself. */
 export const Drawing = z.strictObject({
@@ -220,7 +257,11 @@ export const Drawing = z.strictObject({
   shapes: z.number().int().min(0).max(5000),
 });
 export type Drawing = z.infer<typeof Drawing>;
-export const Talk = z.strictObject({ text: z.string().trim().min(20, 'Say a little more, at least a sentence or two').max(6000), spoken: z.boolean(), drawing: Drawing.optional() });
+export const Talk = z.strictObject({ text: z.string().trim().min(2, 'Say or write an answer first').max(6000), spoken: z.boolean(), drawing: Drawing.optional(), /** Go to the last question after this answer. */ wrap: z.boolean().optional() });
+/** The first explanation needs this many letters. Later answers can be short, such as "I don't know". */
+export const FIRST_ANSWER = 20;
+/** Answers given before the learner may ask for the last question. */
+export const WRAP_FROM = 3;
 export type Talk = z.infer<typeof Talk>;
 export const Turn = z.object({ from: z.enum(['you', 'student']), text: z.string(), spoken: z.boolean() });
 export type Turn = z.infer<typeof Turn>;
@@ -230,7 +271,7 @@ export const CheckQuestion = z.object({ about: z.string(), question: z.string(),
 const Covered = z.enum(['yes', 'partly', 'no']);
 export type Covered = z.infer<typeof Covered>;
 /** What the check asks for now. `reply` never says whether the student is right. */
-export const Asks = z.enum(['explain', 'reply', 'apply']);
+export const Asks = z.enum(['explain', 'reply', 'more', 'apply']);
 export const CheckReview = z.object({
   questions: z.array(CheckQuestion.extend({ correct: z.number(), choice: z.number(), sure: z.number(), why: z.string(), citation: Citation.nullable() })),
   points: z.array(z.object({ point: z.string(), covered: z.enum(['yes', 'partly', 'no']), quote: z.string().nullable(), /** How likely a second model finds it that the idea was explained, 0 to 1. Missing when it was not asked. */ sure: z.number().min(0).max(1).nullish() })),
@@ -335,11 +376,14 @@ export const TopicTest = z.object({
 });
 export type TopicTest = z.infer<typeof TopicTest>;
 export const TestList = z.object({ items: z.array(TopicTest) });
-export const StartCheck = z.strictObject({ topicId: z.uuid() });
+/** How many questions a check may have. An interview always follows. */
+export const CHECK_SIZES = [10, 20, 30] as const;
+export type CheckSize = (typeof CHECK_SIZES)[number];
+export const StartCheck = z.strictObject({ topicId: z.uuid(), size: z.union([z.literal(10), z.literal(20), z.literal(30)]).default(20) });
 export const Explain = z.strictObject({ topicId: z.uuid(), about: z.string().trim().max(300).nullable(), language: Language });
 export type Explain = z.infer<typeof Explain>;
 /** Figures for one chart. The model gives the numbers and code draws them. */
-export const Figure = z.object({ kind: z.enum(['bar', 'line']), title: z.string(), unit: z.string(), labels: z.array(z.string()), series: z.array(z.object({ name: z.string(), values: z.array(z.number()) })) });
+export const Figure = z.object({ kind: z.enum(['bar', 'line', 'pie']), title: z.string(), unit: z.string(), labels: z.array(z.string()), series: z.array(z.object({ name: z.string(), values: z.array(z.number()) })) });
 export type Figure = z.infer<typeof Figure>;
 export const Lesson = z.object({
   text: z.string(),
@@ -403,9 +447,19 @@ export type GoalDraft = z.infer<typeof GoalDraft>;
 export const Slot = z.enum(['level', 'time', 'deadline']);
 export type Slot = z.infer<typeof Slot>;
 
+/** Something a question can point at with "@": a student, a course, a group, an institute, a topic or a document. */
+export const Thing = z.object({ kind: z.enum(['student', 'admin', 'course', 'group', 'institute', 'topic', 'document']), id: z.string(), name: z.string(), /** Tells two with the same name apart. */ note: z.string() });
+export type Thing = z.infer<typeof Thing>;
+export const ThingList = z.object({ items: z.array(Thing) });
+
 export const AskAssistant = z.strictObject({
   message: z.string().trim().min(1).max(600),
-  page: z.string().max(40),
+  /** The open page with its filters, such as "/students?group=...". The server looks up what they stand for. */
+  page: z.string().max(300),
+  /** What was picked with "@". */
+  refs: z.array(z.strictObject({ kind: Thing.shape.kind, id: z.string().max(60) })).max(5).optional(),
+  /** The question of the assistant that this answers. */
+  resume: z.uuid().optional(),
   timezone: z.string().max(60),
   history: z.array(z.strictObject({ from: z.enum(['you', 'assistant']), text: z.string().max(1200) })).max(8),
   /** The goal form as it stands, so "make it 3 hours" changes the right thing. */
@@ -499,15 +553,110 @@ export const AssistantReply = z.object({
   steps: z.array(z.string()),
   /** The figures behind an answer from the learner's records, worked out by code. */
   tables: z.array(z.object({ title: z.string(), columns: z.array(z.string()), rows: z.array(z.array(z.string())) })),
+  /** Drawn by code from the same rows. */
+  chart: Figure.nullish(),
+  /** The assistant needs an answer before it can go on. `reply` is the question. */
+  ask: z.object({ id: z.string(), choices: z.array(z.string()) }).nullish(),
 });
 export type AssistantReply = z.infer<typeof AssistantReply>;
 export const ChatInfo = z.object({ id: z.string(), /** Null for a general chat. */ topicId: z.string().nullable(), title: z.string(), updatedAt: z.string() });
 export type ChatInfo = z.infer<typeof ChatInfo>;
 export const ChatInfoList = z.object({ items: z.array(ChatInfo) });
 export const ChatLog = ChatInfo.extend({
-  messages: z.array(z.object({ from: z.enum(['you', 'assistant']), text: z.string(), basis: AssistantReply.pick({ links: true, sources: true, answer: true, tables: true, steps: true, runId: true }).nullable(), at: z.string() })),
+  messages: z.array(z.object({ from: z.enum(['you', 'assistant']), text: z.string(), basis: AssistantReply.pick({ links: true, sources: true, answer: true, tables: true, chart: true, ask: true, steps: true, runId: true }).nullable(), at: z.string() })),
 });
 export type ChatLog = z.infer<typeof ChatLog>;
 export const StartChat = z.strictObject({ topicId: z.uuid().nullable() });
 export const ChatNote = z.strictObject({ lines: z.array(z.strictObject({ from: z.enum(['you', 'assistant']), text: z.string().trim().min(1).max(2000) })).min(1).max(2) });
 export type ChatNote = z.infer<typeof ChatNote>;
+
+/* Institutes. A super admin runs all of them, and an admin runs one. */
+const PlaceName = z.string().trim().min(2, 'Use at least 2 characters').max(100);
+export const NewInstitute = z.strictObject({ name: PlaceName, kind: InstituteKind, city: PlaceName });
+export type NewInstitute = z.infer<typeof NewInstitute>;
+export const EditInstitute = NewInstitute.partial().extend({ paused: z.boolean().optional() });
+export type EditInstitute = z.infer<typeof EditInstitute>;
+/** Null means in no group yet, or, for a course, for everyone. */
+const GroupId = z.uuid().nullable();
+export const NewStudent = z.strictObject({ name: UpdateMe.shape.displayName, email: Email });
+export const AddStudent = NewStudent.extend({ groupId: GroupId.default(null) });
+export type AddStudent = z.input<typeof AddStudent>;
+export const SaveGroup = z.strictObject({ name: z.string().trim().min(1).max(60) });
+export type SaveGroup = z.infer<typeof SaveGroup>;
+export const Group = z.object({ id: z.string(), name: z.string(), learners: z.number(), courses: z.number() });
+export type Group = z.infer<typeof Group>;
+export const GroupList = z.object({ items: z.array(Group) });
+export const MovePeople = z.strictObject({ people: z.array(z.uuid()).min(1).max(200), groupId: GroupId });
+export type MovePeople = z.infer<typeof MovePeople>;
+export type NewStudent = z.input<typeof NewStudent>;
+export const NewPerson = NewStudent.extend({ role: z.enum(['learner', 'admin']) });
+export type NewPerson = z.input<typeof NewPerson>;
+export const NewStudents = z.strictObject({ people: z.array(NewStudent).min(1).max(60), groupId: GroupId.default(null) });
+export type NewStudents = z.input<typeof NewStudents>;
+
+export const Person = z.object({ id: z.string(), name: z.string(), email: z.string().nullable(), role: Role, groupId: z.string().nullable(), managed: z.boolean(), createdAt: z.string(), /** Null until they first use DoneLoop. */ lastActiveAt: z.string().nullable() });
+export type Person = z.infer<typeof Person>;
+export const PersonList = z.object({ items: z.array(Person) });
+/** The password is shown once and kept only as a hash. */
+export const NewLogin = z.object({ person: Person, password: z.string() });
+export type NewLogin = z.infer<typeof NewLogin>;
+export const NewLogins = z.object({ added: z.array(NewLogin), refused: z.array(z.object({ email: z.string(), why: z.string() })) });
+export type NewLogins = z.infer<typeof NewLogins>;
+export const Activity = z.object({ at: z.string(), who: z.string(), action: z.string(), about: z.string() });
+export type Activity = z.infer<typeof Activity>;
+export const ActivityList = z.object({ items: z.array(Activity) });
+
+export const InstituteRow = InstituteName.extend({ createdAt: z.string(), admins: z.number(), students: z.number(), /** People who used it in the last 7 days. */ active: z.number(), lastActiveAt: z.string().nullable(), courses: z.number(), costInr: z.number() });
+export type InstituteRow = z.infer<typeof InstituteRow>;
+export const Platform = z.object({ institutes: z.array(InstituteRow), /** People who learn on their own. */ individuals: z.number(), individualsActive: z.number(), costInr: z.number() });
+export type Platform = z.infer<typeof Platform>;
+export const InstituteDetail = z.object({ institute: InstituteRow, people: z.array(Person), activity: z.array(Activity) });
+export type InstituteDetail = z.infer<typeof InstituteDetail>;
+export const MyInstitute = z.object({ institute: InstituteName, joinToken: z.string() });
+export type MyInstitute = z.infer<typeof MyInstitute>;
+
+export const SaveCourse = z.strictObject({ groupId: GroupId.default(null), title: z.string().trim().min(3).max(120), dueOn: Day, passMark: z.int().min(50).max(95), topics: z.array(TopicInput).min(1).max(20) });
+export type SaveCourse = z.input<typeof SaveCourse>;
+export const SuggestTopics = z.strictObject({ title: SaveCourse.shape.title, /** Who it is for. */ level: z.string().trim().max(300), syllabus: z.string().trim().max(12_000), documentId: z.uuid().nullable() });
+export type SuggestTopics = z.infer<typeof SuggestTopics>;
+export const TopicList = z.object({ topics: z.array(TopicInput) });
+export const Course = z.object({ id: z.string(), groupId: z.string().nullable(), title: z.string(), dueOn: z.string(), passMark: z.number(), status: z.enum(['draft', 'published']), teacher: z.string().nullable(), topics: z.array(TopicInput), started: z.number() });
+export type Course = z.infer<typeof Course>;
+export const CourseList = z.object({ items: z.array(Course) });
+/** What a student sees of a course. */
+export const OpenCourse = z.object({ id: z.string(), title: z.string(), dueOn: z.string(), teacher: z.string().nullable(), topics: z.array(z.object({ title: z.string(), minutes: z.number() })), /** Their present plan was made from it. */ current: z.boolean() });
+export type OpenCourse = z.infer<typeof OpenCourse>;
+export const OpenCourseList = z.object({ items: z.array(OpenCourse) });
+export const StartCourse = z.strictObject({ dailyMinutes: DailyMinutes, studyDays: StudyDays, timezone: CreateGoal.shape.timezone, /** The present plan makes room. Its history is kept. */ replace: z.boolean() });
+export type StartCourse = z.infer<typeof StartCourse>;
+
+export const StudentStatus = z.enum(['not started', 'needs help', 'behind', 'on track', 'finished']);
+export type StudentStatus = z.infer<typeof StudentStatus>;
+export const ClassStudent = z.object({
+  id: z.string(), name: z.string(), status: StudentStatus, /** 1 is best: most topics proven, then the higher average. Null without a finished check. */ place: z.number().nullable(),
+  proven: z.number(), topics: z.number(), checks: z.number(), average: z.number().nullable(), studiedMinutes: z.number(), behindMinutes: z.number(), lastActiveAt: z.string().nullable(), weak: z.array(z.string()),
+});
+export type ClassStudent = z.infer<typeof ClassStudent>;
+export const ClassReport = z.object({
+  courseId: z.string(), groupId: z.string().nullable(), title: z.string(), dueOn: z.string(), passMark: z.number(),
+  students: z.array(ClassStudent),
+  topics: z.array(z.object({ title: z.string(), checked: z.number(), passed: z.number(), average: z.number().nullable() })),
+  /** Weakest first. */
+  ideas: z.array(z.object({ topic: z.string(), name: z.string(), idea: z.string(), tested: z.number(), weak: z.number(), /** Wrong answers students were certain of, without names. */ believed: z.array(z.string()) })),
+});
+export type ClassReport = z.infer<typeof ClassReport>;
+export const ClassReports = z.object({ items: z.array(ClassReport) });
+
+const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60);
+/** The readable part of a topic's address, such as "sql-joins". Two topics that would share one get their number. */
+export function slugOf(goal: Goal, id: string): string {
+  const used = new Set<string>();
+  for (const [i, t] of goal.topics.entries()) {
+    const own = slug(t.title);
+    let name = own && !used.has(own) ? own : `${own || 'topic'}-${i + 1}`;
+    while (used.has(name)) name += `-${i + 1}`;
+    if (t.id === id) return name;
+    used.add(name);
+  }
+  return 'topic';
+}

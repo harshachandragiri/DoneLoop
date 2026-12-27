@@ -5,7 +5,7 @@ import { AppError, parse } from '../errors.ts';
 import { GoalService } from '../goals/goals.ts';
 import { RunService } from '../runs/runs.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
-import { SessionService } from '../session/session.ts';
+import { ANYONE, SessionService } from '../session/session.ts';
 
 const RATE = 16_000;
 export const MAX_AUDIO = 1_000_000;
@@ -52,16 +52,16 @@ export class SpeechController {
   @Post('listen')
   @HttpCode(200)
   async listen(@Req() req: Request, @Body() body: unknown) {
-    return this.speech.listen((await this.sessions.require(req)).id, body);
+    return this.speech.listen((await this.sessions.require(req, ANYONE)).id, body);
   }
   @Post('dictate')
   @HttpCode(200)
   async dictate(@Req() req: Request, @Body() body: unknown) {
-    return this.speech.listen((await this.sessions.require(req)).id, body, true);
+    return this.speech.listen((await this.sessions.require(req, ANYONE)).id, body, true);
   }
   @Post('say')
   @HttpCode(200)
   async say(@Req() req: Request, @Body() body: unknown) {
-    return this.speech.say((await this.sessions.require(req)).id, parse(Say, body));
+    return this.speech.say((await this.sessions.require(req, ANYONE)).id, parse(Say, body));
   }
 }

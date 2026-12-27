@@ -16,6 +16,11 @@ import { CONFIG, ROOT, type Config } from './config.ts';
 import { DB, openDb, type Db } from './db/db.ts';
 import { DocumentController, DocumentService } from './documents/documents.ts';
 import { correlationId, ErrorFilter } from './errors.ts';
+import { ClassService } from './institutes/class.ts';
+import { CourseController, CourseService, OpenCourseController } from './institutes/courses.ts';
+import { InstituteController, InstituteService, JoinController, SuperController } from './institutes/institutes.ts';
+import { StaffAssistant } from './assistant/staff.ts';
+import { WaitService } from './assistant/waits.ts';
 import { GoalController, GoalService } from './goals/goals.ts';
 import { TranslateController, TranslateService } from './language/translate.ts';
 import { ReminderController, ReminderService } from './reminders/reminders.ts';
@@ -47,8 +52,8 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
   const { db, close } = await openDb(config);
 
   @Module({
-    controllers: [HealthController, MeController, SarvamController, RunController, GoalController, DocumentController, AssistantController, ChatController, CheckController, ReviewController, TestController, AuthController, SpeechController, TranslateController, ReminderController, SampleController, LearnerController],
-    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService, AssistantService, ChatService, CheckService, ReviewService, TestService, AuthService, SpeechService, TranslateService, ReminderService, SampleService, LearnerService],
+    controllers: [HealthController, MeController, SarvamController, RunController, GoalController, DocumentController, AssistantController, ChatController, CheckController, ReviewController, TestController, AuthController, SpeechController, TranslateController, ReminderController, SampleController, LearnerController, SuperController, InstituteController, CourseController, OpenCourseController, JoinController],
+    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService, AssistantService, ChatService, CheckService, ReviewService, TestService, AuthService, SpeechService, TranslateService, ReminderService, SampleService, LearnerService, InstituteService, CourseService, ClassService, StaffAssistant, WaitService],
   })
   class AppModule {
     constructor(

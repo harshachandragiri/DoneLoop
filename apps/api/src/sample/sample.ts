@@ -1,28 +1,30 @@
 import { createHash } from 'node:crypto';
-import { Controller, Delete, HttpCode, Inject, Injectable, Post, Req, Res } from '@nestjs/common';
-import { DEMOS, SaveReminders, type DemoId, type Me } from '@doneloop/shared';
-import { and, eq, inArray, lt } from 'drizzle-orm';
+import { Controller, Delete, Inject, Injectable, Req, Res } from '@nestjs/common';
+import { DEMOS, type DemoId, type Me } from '@doneloop/shared';
+import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { z } from 'zod';
 import { CONCEPTS, TESTS } from './concepts.ts';
 import { PRACTICE } from './practice.ts';
+import { CONFIG, type Config } from '../config.ts';
 import { DB, type Db } from '../db/db.ts';
-import { answers, checks, chunks, concepts, contacts, deliveries, documentPages, documents, evidence, goals, modelCalls, reminders, schedules, studySessions, tests, topics, users, type KeyedQuestion } from '../db/schema.ts';
+import { answers, checks, chunks, concepts, contacts, deliveries, documentPages, documents, evidence, goals, institutes, modelCalls, reminders, schedules, studySessions, tests, topics, users, type KeyedQuestion } from '../db/schema.ts';
 import { chunk } from '../documents/text.ts';
-import { AppError, parse } from '../errors.ts';
+import { AppError } from '../errors.ts';
 import { fromTalk } from '../checks/checks.ts';
 import { fromQuiz } from '../learner/learner.ts';
 import { gaps, quizScore, talkScore, total } from '../checks/score.ts';
-import { isTimezone, todayIn } from '../goals/goals.ts';
+import { todayIn } from '../goals/goals.ts';
 import { addDays, plan, remaining, type PlannedSession } from '../goals/scheduler.ts';
 import { RunService } from '../runs/runs.ts';
 import { EMBEDDING_DIMENSIONS } from '../sarvam/client.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
-import { hashPassword } from '../session/auth.ts';
+import { hashPassword } from '../session/password.ts';
+import { demoClass } from '../institutes/seed.ts';
 import { SessionService, toMe } from '../session/session.ts';
 import { ANSWERS, CHECKS, DOCUMENTS, GOAL, TOPICS } from './content.ts';
 
+type Demo = DemoId | 'teacher';
 interface Story {
   days: number;
   /** When the daily time went from 1 to 1.5 hours, if it did. */
@@ -114,7 +116,20 @@ export class SampleService {
     @Inject(DB) private readonly db: Db,
     @Inject(RunService) private readonly runs: RunService,
     @Inject(SarvamService) private readonly sarvam: SarvamService,
+    @Inject(CONFIG) private readonly config: Config,
   ) {}
+
+  /** A visitor's own copy of a sample learner, or of the sample teacher with a class. */
+  async open(who: Demo): Promise<string> {
+    if (who !== 'teacher') return this.create(null, 'Asia/Kolkata', who);
+    await this.tidy();
+    return demoClass(this.db);
+  }
+
+  /** Which sample learner an address belongs to. None unless this server has them. */
+  of(email: string | null): Demo | null {
+    return (this.config.DEMO_PASSWORD && ([...Object.keys(DEMOS), 'teacher'] as Demo[]).find((who) => email === `${who}@example.com`)) || null;
+  }
 
   private async embeddings(userId: string | null): Promise<number[][]> {
     const texts = PIECES.flat().map((c) => `${c.section}\n${c.content}`);
@@ -146,6 +161,9 @@ export class SampleService {
       }
       made.push(email);
     }
+    // Only its password is used. Whoever signs in gets a class of their own.
+    const [t] = await this.db.insert(users).values({ displayName: 'Demo teacher', email: 'teacher@example.com', passwordHash: await hashPassword(password) }).onConflictDoNothing().returning({ id: users.id });
+    if (t) made.push('teacher@example.com');
     return made;
   }
 
@@ -156,6 +174,7 @@ export class SampleService {
     const ago = (n: number, hour = 14) => new Date(Math.min(Date.now(), Date.parse(`${addDays(today, -n)}T${String(hour).padStart(2, '0')}:00:00Z`)));
     const at = (day: string) => new Date(Math.min(Date.now(), Date.parse(`${day}T15:00:00Z`)));
     const h = history(today, who);
+    if (!account) await this.tidy();
     const papers = DOCUMENTS.flatMap((d, i) => (d.daysAgo < DAYS || i === 0 ? [i] : []));
     const [vectors, files] = await Promise.all([this.embeddings(visitor), Promise.all(DOCUMENTS.map(pdf))]);
     return this.db.transaction(async (tx) => {
@@ -227,14 +246,21 @@ export class SampleService {
   /** AI spending stays on the books when a sample is thrown away. */
   async remove(ids: string[], owner: string | null) {
     if (!ids.length) return;
+    // A demo teacher goes together with their whole class.
+    const classes = (await this.db.selectDistinct({ id: institutes.id }).from(institutes).innerJoin(users, eq(users.instituteId, institutes.id)).where(and(inArray(users.id, ids), eq(institutes.visitor, true)))).map((i) => i.id);
+    const pupils = classes.length ? await this.db.select({ id: users.id }).from(users).where(and(inArray(users.instituteId, classes), eq(users.sample, true))) : [];
+    const all = [...new Set([...ids, ...pupils.map((u) => u.id)])];
     await this.db.transaction(async (tx) => {
-      await tx.update(modelCalls).set({ userId: owner }).where(inArray(modelCalls.userId, ids));
-      await tx.delete(users).where(and(inArray(users.id, ids), eq(users.sample, true)));
+      await tx.update(modelCalls).set({ userId: owner }).where(inArray(modelCalls.userId, all));
+      await tx.delete(users).where(and(inArray(users.id, all), eq(users.sample, true)));
+      if (classes.length) await tx.delete(institutes).where(and(inArray(institutes.id, classes), eq(institutes.visitor, true)));
     });
   }
   async tidy() {
-    const old = await this.db.select({ id: users.id }).from(users).innerJoin(goals, eq(goals.userId, users.id)).where(and(eq(users.sample, true), lt(users.createdAt, new Date(Date.now() - (STORIES.asha.days + 2) * 864e5))));
-    await this.remove(old.map((u) => u.id), null);
+    // A visit lasts a day.
+    const teachers = await this.db.select({ id: users.id }).from(users).innerJoin(institutes, eq(institutes.id, users.instituteId)).where(and(eq(institutes.visitor, true), eq(users.role, 'admin'), lt(users.createdAt, new Date(Date.now() - 2 * 864e5))));
+    const old = await this.db.select({ id: users.id }).from(users).innerJoin(goals, eq(goals.userId, users.id)).where(and(eq(users.sample, true), isNull(users.instituteId), lt(users.createdAt, new Date(Date.now() - (STORIES.asha.days + 2) * 864e5))));
+    await this.remove([...old, ...teachers].map((u) => u.id), null);
   }
 }
 
@@ -244,20 +270,9 @@ export class SampleController {
     @Inject(SampleService) private readonly sample: SampleService,
     @Inject(SessionService) private readonly sessions: SessionService,
   ) {}
-  @Post()
-  @HttpCode(200)
-  async open(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const user = await this.sessions.find(req);
-    if (user?.sample) throw new AppError(409, 'INVALID_STATE', 'You are already looking at the sample learner.');
-    const { timezone, who } = parse(z.object({ timezone: SaveReminders.shape.timezone, who: z.enum(['asha', 'ravi', 'meera']).default('asha') }), req.body);
-    if (!isTimezone(timezone)) throw new AppError(400, 'VALIDATION_FAILED', 'timezone: unknown time zone');
-    await this.sample.tidy();
-    await this.sessions.visit(req, res, () => this.sample.create(user?.id ?? null, timezone, who));
-    return {};
-  }
   @Delete()
   async close(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<{ me: Me | null }> {
-    const user = await this.sessions.require(req);
+    const user = await this.sessions.require(req, ['learner', 'admin']);
     if (!user.sample) throw new AppError(409, 'INVALID_STATE', 'You are already in your own work.');
     const mine = await this.sessions.home(req, res);
     await this.sample.remove([user.id], mine?.id ?? null);

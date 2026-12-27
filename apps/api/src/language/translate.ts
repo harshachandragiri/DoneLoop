@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import { parse } from '../errors.ts';
 import { RunService } from '../runs/runs.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
-import { SessionService } from '../session/session.ts';
+import { ANYONE, SessionService } from '../session/session.ts';
 
 @Injectable()
 export class TranslateService {
@@ -30,6 +30,6 @@ export class TranslateController {
   @Post()
   @HttpCode(200)
   async translate(@Req() req: Request, @Body() body: unknown) {
-    return this.translator.translate((await this.sessions.require(req)).id, parse(Translate, body));
+    return this.translator.translate((await this.sessions.require(req, ANYONE)).id, parse(Translate, body));
   }
 }
