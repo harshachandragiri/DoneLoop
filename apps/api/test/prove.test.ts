@@ -6,7 +6,7 @@ import type { Answer, AssistantReply, Check, DocumentInfo, Goal, Lesson, Me, Rem
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
-import { alike } from '../src/checks/examiner.ts';
+import { alike, nextIdea } from '../src/checks/examiner.ts';
 import { gaps, quizScore } from '../src/checks/score.ts';
 import { loadConfig } from '../src/config.ts';
 import { DB, type Db } from '../src/db/db.ts';
@@ -16,11 +16,18 @@ import { remaining } from '../src/goals/scheduler.ts';
 import { compose } from '../src/reminders/message.ts';
 import { ReminderService } from '../src/reminders/reminders.ts';
 import { ANSWERS, CHECKS, DOCUMENTS } from '../src/sample/content.ts';
-import { attempt, history } from '../src/sample/sample.ts';
+import { attempt, history, SampleService } from '../src/sample/sample.ts';
 import { wavSeconds } from '../src/speech/speech.ts';
+import { untag } from '../src/checks/examiner.ts';
 import { MISTAKEN, simulator, SPOKEN } from './simulator.ts';
 
 const sim = simulator();
+/** Every chat request, to see what the model was given. */
+const sent: { messages: { content: string }[] }[] = [];
+const spy = (async (url: string, init: RequestInit) => {
+  if (typeof init.body === 'string' && init.body.includes('"messages"')) sent.push(JSON.parse(init.body) as (typeof sent)[number]);
+  return sim.fetch(url, init);
+}) as typeof fetch;
 let app: INestApplication;
 let base: string;
 let db: Db;
@@ -54,8 +61,8 @@ const mailbox = () =>
 beforeAll(async () => {
   mail = mailbox();
   await new Promise<void>((r) => mail.listen(0, '127.0.0.1', r));
-  const config = { ...loadConfig(), WEB_ORIGIN, SARVAM_API_KEY: 'test-key', SMTP_URL: `smtp://127.0.0.1:${(mail.address() as AddressInfo).port}`, MAIL_FROM: 'DoneLoop <noreply@example.com>', TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 't', TWILIO_WHATSAPP_FROM: '+14155238886' };
-  app = await createApp(config, sim.fetch);
+  const config = { ...loadConfig(), WEB_ORIGIN, SARVAM_API_KEY: 'test-key', DEMO_PASSWORD: 'a demo password', SMTP_URL: `smtp://127.0.0.1:${(mail.address() as AddressInfo).port}`, MAIL_FROM: 'DoneLoop <noreply@example.com>', TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 't', TWILIO_WHATSAPP_FROM: '+14155238886' };
+  app = await createApp(config, spy);
   await app.listen(0, '127.0.0.1');
   base = `${await app.getUrl()}/api/v1`;
   db = app.get<Db>(DB);
@@ -65,7 +72,7 @@ afterAll(async () => {
   mail.close();
 });
 beforeEach(() => {
-  Object.assign(sim, { delayMs: 0, disputed: [], offTopic: [], speechDown: false, whatsapp: [], whatsappError: 0, intent: null, chatDown: false, mistakeDown: false, sceneDown: false, plausible: 0.05, judged: {}, imageDown: false });
+  Object.assign(sim, { delayMs: 0, disputed: [], offTopic: [], speechDown: false, whatsapp: [], whatsappError: 0, intent: null, chatDown: false, mistakeDown: false, sceneDown: false, agrees: 0.03, plausible: 0.05, judged: {}, imageDown: false });
   inbox.length = 0;
 });
 
@@ -93,6 +100,11 @@ async function active(call: Call) {
   return (await call<Goal>('POST', `/goals/${g.id}/approve`)).body;
 }
 /** Answers from the stored key, which the API never sends out. */
+/** Answers the two interview questions between the student's mistake and the real situation. */
+async function through(call: Call, id: string): Promise<Check> {
+  await call('POST', `/checks/${id}/talk`, { text: 'It means the thing that everything else is built on.', spoken: false });
+  return (await call<Check>('POST', `/checks/${id}/talk`, { text: 'Because the later parts need what the earlier ones made.', spoken: false })).body;
+}
 async function answered(id: string, right: number, sure: 1 | 2 | 3 = 2) {
   const [c] = await db.select().from(checks).where(eq(checks.id, id));
   return c!.questions.map((q, i) => ({ choice: i < right ? q.correct : (q.correct + 1) % 4, sure }));
@@ -129,13 +141,13 @@ describe('proving a topic', () => {
     expect([first.status, twin.status].sort()).toEqual([200, 409]);
     sim.delayMs = 0;
     const c = (first.status === 200 ? first : twin).body;
-    expect(c.questions).toHaveLength(5);
+    expect(c.questions).toHaveLength(20);
     expect(c.questions.some((q) => q.question.includes('question 2'))).toBe(false);
     expect(JSON.stringify(c)).not.toMatch(/correct|"why"|Because|first becomes|Idea \d/);
     expect((await a<Check>('POST', '/checks', { topicId })).body.id).toBe(c.id);
 
     expect((await a('POST', `/checks/${c.id}/talk`, { text: SPOKEN, spoken: true })).status).toBe(409);
-    const answers = await answered(c.id, 5);
+    const answers = await answered(c.id, 20);
     expect((await a('POST', `/checks/${c.id}/quiz`, { answers: answers.slice(1) })).status).toBe(400);
     const quiz = await a<Check>('POST', `/checks/${c.id}/quiz`, { answers });
     expect(quiz.body).toMatchObject({ status: 'talk', quizScore: null, review: null });
@@ -143,7 +155,8 @@ describe('proving a topic', () => {
 
     const one = await a<Check>('POST', `/checks/${c.id}/talk`, { text: SPOKEN, spoken: true });
     expect(one.body.turns.at(-1)).toMatchObject({ from: 'student', text: 'What happens if you skip the first step?' });
-    const two = await a<Check>('POST', `/checks/${c.id}/talk`, { text: 'You would have to begin again from the start.', spoken: false });
+    await a('POST', `/checks/${c.id}/talk`, { text: 'You would have to begin again from the start.', spoken: false });
+    const two = { body: await through(a, c.id) };
     // One idea of three has real proof. The invented quote earns nothing.
     expect(two.body).toMatchObject({ status: 'finished', quizScore: 100, talkScore: 33, score: 67, passMark: 70, passed: false });
     expect(two.body.review!.points.map((p) => p.covered)).toEqual(['yes', 'no', 'no']);
@@ -156,9 +169,10 @@ describe('proving a topic', () => {
     await a('PATCH', `/goals/${g.id}/pass-mark`, { passMark: 60 });
     expect((await a<{ goal: Goal }>('GET', '/goal')).body.goal.topics[0]!.passed).toBe(false);
     const again = (await a<Check>('POST', '/checks', { topicId })).body;
-    await a('POST', `/checks/${again.id}/quiz`, { answers: await answered(again.id, 6) });
+    await a('POST', `/checks/${again.id}/quiz`, { answers: await answered(again.id, 20) });
     await a('POST', `/checks/${again.id}/talk`, { text: SPOKEN, spoken: true });
-    const done = await a<Check>('POST', `/checks/${again.id}/talk`, { text: 'You would have to begin again from the start.', spoken: false });
+    await a('POST', `/checks/${again.id}/talk`, { text: 'You would have to begin again from the start.', spoken: false });
+    const done = { body: await through(a, again.id) };
     expect(done.body).toMatchObject({ passed: true, passMark: 60 });
     expect((await a<{ goal: Goal }>('GET', '/goal')).body.goal.topics[0]!.passed).toBe(true);
 
@@ -175,9 +189,10 @@ describe('proving a topic', () => {
     const finish = async (sure: number[] | null) => {
       sim.sure = sure;
       const c = (await a<Check>('POST', '/checks', { topicId: g.topics[0]!.id })).body;
-      await a('POST', `/checks/${c.id}/quiz`, { answers: await answered(c.id, 5) });
+      await a('POST', `/checks/${c.id}/quiz`, { answers: await answered(c.id, 20) });
       await a('POST', `/checks/${c.id}/talk`, { text: SPOKEN, spoken: true });
-      return (await a<Check>('POST', `/checks/${c.id}/talk`, { text: 'You would have to begin again from the start.', spoken: false })).body;
+      await a('POST', `/checks/${c.id}/talk`, { text: 'You would have to begin again from the start.', spoken: false });
+      return through(a, c.id);
     };
     try {
       expect((await finish([0.1, 0.99, 0.99])).review!.points.map((p) => p.covered)).toEqual(['partly', 'no', 'no']);
@@ -189,6 +204,25 @@ describe('proving a topic', () => {
     }
   });
 
+  it('looks again for an idea that a sure second opinion saw, and needs the real words of the learner', async () => {
+    const a = await learner();
+    const g = await active(a);
+    Object.assign(sim, { mistakeDown: true, sceneDown: true, overlooked: true });
+    const finish = async (sure: number[]) => {
+      sim.sure = sure;
+      const c = (await a<Check>('POST', '/checks', { topicId: g.topics[0]!.id })).body;
+      await a('POST', `/checks/${c.id}/quiz`, { answers: await answered(c.id, 20) });
+      for (const text of [SPOKEN, 'You would have to begin again from the start.']) await a('POST', `/checks/${c.id}/talk`, { text, spoken: true });
+      return (await through(a, c.id)).review!.points.map((p) => p.covered);
+    };
+    try {
+      expect(await finish([0.93, 0.99, 0.99])).toEqual(['yes', 'no', 'yes']);
+      expect(await finish([0.93, 0.7, 0.7])).toEqual(['yes', 'no', 'no']);
+    } finally {
+      Object.assign(sim, { sure: [0.93, 0.08, 0.04], overlooked: false });
+    }
+  });
+
   describe('the student that gets something wrong', () => {
     const FIX = 'No, the first step decides everything that comes after it.';
     const USE = 'I would total the payments for each order first, because each order repeats once per payment.';
@@ -196,8 +230,11 @@ describe('proving a topic', () => {
       const a = await learner();
       const g = await active(a);
       const c = (await a<Check>('POST', '/checks', { topicId: g.topics[0]!.id })).body;
-      await a('POST', `/checks/${c.id}/quiz`, { answers: await answered(c.id, 5) });
-      const say = async (text: string, drawing?: object) => (await a<Check>('POST', `/checks/${c.id}/talk`, { text, spoken: false, ...(drawing && { drawing }) })).body;
+      await a('POST', `/checks/${c.id}/quiz`, { answers: await answered(c.id, 20) });
+      const say = async (text: string, drawing?: object) => {
+        const now = (await a<Check>('POST', `/checks/${c.id}/talk`, { text, spoken: false, ...(drawing && { drawing }) })).body;
+        return now.asks === 'more' ? through(a, c.id) : now;
+      };
       return { a, g, id: c.id, say, first: await say(SPOKEN) };
     };
     const BOARD = { image: 'data:image/jpeg;base64,/9j/4AAQ', labels: ['orders', 'payments'], arrows: [{ from: 'orders', to: 'payments', label: '' }], shapes: 3 };
@@ -232,6 +269,16 @@ describe('proving a topic', () => {
       sim.plausible = 0.9;
       const { first } = await started();
       expect(first.turns.at(-1)!.text).toBe('What happens if you skip the first step?');
+    });
+    it('never plants a statement that agrees with the ideas of the topic', async () => {
+      sim.agrees = 0.9;
+      const { first } = await started();
+      expect(first.turns.at(-1)!.text).toBe('What happens if you skip the first step?');
+    });
+    it('keeps the tags of the instructions out of a lesson', () => {
+      const lesson = 'A force is a push or a pull. '.repeat(10).trim();
+      expect(untag(`<need> What is a force? </need> <source> None </source> ${lesson}`)).toBe(lesson);
+      expect(untag(`<learner>${lesson}</learner>`)).toBe(lesson);
     });
 
     it('accepts proof only from the answer it was asked for', async () => {
@@ -342,11 +389,71 @@ describe('proving a topic', () => {
     expect(calls.every((c) => c.inr > 0)).toBe(true);
   });
 
+  it('writes as many questions as were asked for, from different angles, and leaves a failed set out', async () => {
+    const a = await learner();
+    const g = await active(a);
+    for (const [i, size] of ([10, 30] as const).entries()) {
+      sent.length = 0;
+      const c = (await a<Check>('POST', '/checks', { topicId: g.topics[i]!.id, size })).body;
+      expect(c.questions).toHaveLength(size);
+      expect(new Set(c.questions.map((q) => q.question)).size).toBe(size);
+      const angles = sent.flatMap((s) => /<angle>(.*)<\/angle>/.exec(s.messages[1]?.content ?? '')?.[1] ?? []);
+      expect(new Set(angles).size).toBeGreaterThanOrEqual(size === 10 ? 2 : 5);
+    }
+    expect((await a('POST', '/checks', { topicId: g.topics[2]!.id, size: 7 })).status).toBe(400);
+  });
+  it('interviews: a definition, then a reason, about what the quiz showed to be weak', async () => {
+    const a = await learner();
+    const g = await active(a);
+    const c = (await a<Check>('POST', '/checks', { topicId: g.topics[0]!.id, size: 10 })).body;
+    await a('POST', `/checks/${c.id}/quiz`, { answers: await answered(c.id, 0) });
+    const say = async (text: string) => (await a<Check>('POST', `/checks/${c.id}/talk`, { text, spoken: true })).body;
+    expect((await say(SPOKEN)).asks).toBe('reply');
+    sent.length = 0;
+    expect((await say('No, the first step decides everything after it.')).asks).toBe('more');
+    const more = await say('It means the thing that everything else is built on.');
+    expect(more.asks).toBe('more');
+    const asked = sent.flatMap((s) => (s.messages[0]?.content.startsWith('You interview') ? [s.messages[1]!.content] : []));
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).toMatch(/<idea>The first step decides the rest<\/idea>\n<ask>A definition/);
+    expect(asked[1]).toMatch(/<idea>Mistakes show where to look<\/idea>\n<ask>A reason/);
+    expect(JSON.stringify(more)).not.toContain('"idea"');
+    const last = await say('Because the later parts need what the earlier ones made.');
+    expect(last).toMatchObject({ asks: 'apply', status: 'talk' });
+    expect(last.turns).toHaveLength(8);
+  });
+  it('asks as many questions as it takes, and no more', () => {
+    const none = new Set<number>();
+    const run = (heard: number[] | null, weak = none) => {
+      const asked: number[] = [];
+      for (let n = nextIdea(5, heard, weak, asked); n; n = nextIdea(5, heard, weak, asked)) asked.push(n.idea);
+      return asked;
+    };
+    expect(run([0.9, 0.9, 0.9, 0.9, 0.9])).toEqual([0, 1]);
+    expect(run([0.9, 0.1, 0.1, 0.1, 0.1])).toEqual([1, 2, 3, 4]);
+    // An unclear idea gets a second try, a weak one comes first, and it always ends.
+    expect(run([0.1, 0.9, 0.4, 0.9, 0.9], new Set([2]))).toEqual([2, 2, 0]);
+    expect(run([0.4, 0.4, 0.4, 0.4, 0.4])).toHaveLength(8);
+    expect(run(null)).toEqual([0, 1]);
+  });
+  it('takes a short answer, and goes to the last question when asked to', async () => {
+    const a = await learner();
+    const g = await active(a);
+    const c = (await a<Check>('POST', '/checks', { topicId: g.topics[0]!.id, size: 10 })).body;
+    await a('POST', `/checks/${c.id}/quiz`, { answers: await answered(c.id, 0) });
+    const say = (text: string, wrap = false) => a<Check>('POST', `/checks/${c.id}/talk`, { text, spoken: true, wrap });
+    expect((await say('I do not know')).status).toBe(400);
+    expect((await say(SPOKEN)).body.asks).toBe('reply');
+    // Too early to skip.
+    expect((await say('No', true)).body.asks).toBe('more');
+    expect((await say("I don't know")).body.asks).toBe('more');
+    expect((await say('No idea', true)).body.asks).toBe('apply');
+  });
   it('does not use a quiz that is mostly wrong or off topic', async () => {
     const a = await learner();
     const g = await active(a);
-    sim.disputed = [1, 2];
-    sim.offTopic = [3, 4];
+    sim.disputed = [1, 2, 3];
+    sim.offTopic = [4, 5];
     expect(await a('POST', '/checks', { topicId: g.topics[0]!.id })).toMatchObject({ status: 502, code: 'CHECK_FAILED' });
     expect((await a<{ items: Check[] }>('GET', '/checks')).body.items).toEqual([]);
   });
@@ -504,7 +611,8 @@ describe('the sample learner', () => {
     const a = await learner();
     const mine = await active(a);
     const me = (await a<Me>('GET', '/me')).body;
-    expect((await a('POST', '/sample', { timezone: 'Asia/Kolkata' })).status).toBe(200);
+    await app.get(SampleService).accounts('a demo password');
+    expect((await a('POST', '/auth/login', { email: 'asha@example.com', password: 'a demo password' })).status).toBe(200);
     const sample = (await a<Me>('GET', '/me')).body;
     expect(sample).toMatchObject({ sample: true, displayName: 'Asha' });
     const { goal } = (await a<{ goal: Goal }>('GET', '/goal')).body;

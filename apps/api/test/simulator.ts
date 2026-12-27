@@ -26,11 +26,12 @@ function guess(m: string): object {
   return {};
 }
 
-const STEP = { thought: 'Simulated thought.', tool: 'finish', queries: [], text: '', own_knowledge: false };
-const STUDIED = { table: 'study', title: 'Time studied', where: [], group_by: null, measure: 'sum', of: 'studied_minutes', show: [], sort_by: null, descending: false, limit: null };
+const STEP = { thought: 'Simulated thought.', tool: 'finish', queries: [], text: '', choices: [], own_knowledge: false };
+const STUDIED = { title: 'Time studied', sql: 'SELECT SUM(studied_minutes) AS total_studied_minutes FROM study', chart: null };
 /** A small stand-in for the reasoning loop. */
 function think(messages: { content: string }[]): object {
-  const last = messages.at(-1)!.content;
+  // What code found out about the question stands below it.
+  const last = messages.at(-1)!.content.split('\n<context>')[0]!;
   if (last.includes('not looked anything up')) return { tool: 'records', queries: [STUDIED] };
   if (last.startsWith('<result>')) {
     if (last.includes('do not answer') || last.includes('no documents')) return { text: 'In general, it is a way to combine two sets.', own_knowledge: true };
@@ -86,8 +87,14 @@ export interface Simulator {
   /** The student cannot think of a mistake, or of a situation. */
   mistakeDown: boolean;
   sceneDown: boolean;
+  /** Whether an idea that the marker missed is found on a second look. */
+  overlooked: boolean;
   /** How likely the second model finds the planted mistake to be true. */
   plausible: number;
+  /** How far a second model finds that the student's mistake agrees with the topic. */
+  agrees: number;
+  /** How sure the reader of figures is that a line of a reply is right. */
+  reads: (line: string) => number;
   /** What the marker says about the correction, the situation and the drawing. */
   judged: object;
   imageDown: boolean;
@@ -123,8 +130,10 @@ export function simulator(): Simulator {
     sure: [0.93, 0.08, 0.04],
     translateDown: false,
     mistakeDown: false,
-    sceneDown: false,
+    sceneDown: false, overlooked: false,
     plausible: 0.05,
+    agrees: 0.03,
+    reads: () => 0.98,
     judged: {},
     imageDown: false,
     chart: { helps: true, kind: 'bar', title: 'Rows after the join', unit: 'rows', labels: ['Before', 'After'], series: [{ name: 'Orders', values: [100, 300] }] },
@@ -143,7 +152,8 @@ export function simulator(): Simulator {
       if (url.endsWith('/text-to-speech')) return sim.speechDown ? json({}, 400) : json({ request_id: 'r', audios: [MP3] });
       if (url.endsWith('/v2/systemone')) {
         const { questions, state } = JSON.parse(String(init.body)) as { questions: object; state: object };
-        if ('statement' in state) return json({ answers: { q1: { type: 'noul', noul: sim.plausible } }, usage: { input_tokens: 90, output_tokens: 0 } });
+        if ('statement' in state) return json({ answers: { q1: { type: 'noul', noul: 'facts' in state ? sim.agrees : sim.plausible } }, usage: { input_tokens: 90, output_tokens: 0 } });
+        if ('records' in state) return json({ answers: Object.fromEntries(Object.entries(questions).map(([k, q]) => [k, { type: 'noul', noul: sim.reads((q as { instructions: string }).instructions) }])), usage: { input_tokens: 300, output_tokens: 0 } });
         return sim.sure ? json({ answers: Object.fromEntries(Object.keys(questions).map((k, i) => [k, { type: 'noul', noul: sim.sure!['student_said' in state ? 3 + i : i] ?? 0.5 }])), usage: { input_tokens: 180, output_tokens: 0 } }) : json({}, 400);
       }
       if (url.endsWith('/translate')) {
@@ -187,8 +197,10 @@ export function simulator(): Simulator {
         const said = asked.includes(SPOKEN);
         const words = [...asked.matchAll(/^Learner: (.*)$/gm)].map((m) => m[1]!);
         // The second quote is invented, as models sometimes do. It must not earn anything.
-        return chat(JSON.stringify({ points: [{ number: 1, covered: 'yes', quote: said ? SPOKEN : null }, { number: 2, covered: 'yes', quote: 'the learner never said these words' }, { number: 3, covered: 'no', quote: null }], feedback: 'Clear start. Work on the first step.', corrected: words[1] ? { covered: 'yes', quote: words[1] } : null, applied: words[2] ? { covered: 'partly', quote: words[2] } : null, drawing: null, ...sim.judged }));
+        return chat(JSON.stringify({ points: [{ number: 1, covered: 'yes', quote: said ? SPOKEN : null }, { number: 2, covered: 'yes', quote: 'the learner never said these words' }, { number: 3, covered: 'no', quote: null }], feedback: 'Clear start. Work on the first step.', corrected: words[1] ? { covered: 'yes', quote: words[1] } : null, applied: asked.includes('<situation>') ? { covered: 'partly', quote: words.at(-1) } : null, drawing: null, ...sim.judged }));
       }
+      // One overlooked idea is really there, and one quote is invented again.
+      if (name === 'marked again') return chat(JSON.stringify({ points: [{ number: 2, covered: 'yes', quote: 'the learner never said these words' }, { number: 3, covered: 'yes', quote: sim.overlooked ? SPOKEN : null }] }));
       if (name === 'syllabus') return chat(JSON.stringify({ topics: Array.from({ length: 8 }, (_, i) => ({ number: i + 1, title: `Topic ${i + 1}`, objective: 'Build something', minutes: 120, requires: i ? [i] : [] })) }));
       if (sim.hasty && body.reasoning_effort === 'none') return chat(JSON.stringify({ evidence: [], answerable: false, sentences: [] }));
       if (sim.answer) return chat(JSON.stringify(sim.answer));

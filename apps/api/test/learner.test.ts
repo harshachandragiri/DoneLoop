@@ -55,7 +55,10 @@ async function finish(call: Call, topicId: string, right: (i: number) => boolean
   const [row] = await db.select().from(checks).where(eq(checks.id, c.id));
   await call('POST', `/checks/${c.id}/quiz`, { answers: row!.questions.map((q, i) => ({ choice: right(i) ? q.correct : (q.correct + 1) % 4, sure: 3 })) });
   await call('POST', `/checks/${c.id}/talk`, { text: SPOKEN, spoken: true });
-  return (await call<Check>('POST', `/checks/${c.id}/talk`, { text: SPOKEN, spoken: true })).body;
+  let now: Check;
+  do now = (await call<Check>('POST', `/checks/${c.id}/talk`, { text: SPOKEN, spoken: true })).body;
+  while (now.status === 'talk');
+  return now;
 }
 const known = (call: Call) => call<{ items: ConceptInfo[] }>('GET', '/learner/concepts').then((r) => r.body.items);
 const ask = (call: Call, message: string, history: object[] = []) => call<AssistantReply>('POST', '/assistant', { message, page: '/', timezone: 'UTC', history, form: null, selected: [] }).then((r) => r.body);
@@ -143,7 +146,11 @@ describe('follow-ups', () => {
     sim.rewritten = 'Explain a left join again?';
     const r = await ask(a, 'explain that again', history);
     expect(r.steps[0]).toBe('Read your message as: Explain a left join again?');
-    expect(sim.thoughts[0]!.at(-1)!.content).toBe('explain that again\nIn full: Explain a left join again?');
+    const said = sim.thoughts[0]!;
+    // The conversation is reference text in one message. As turns of its own it makes the model answer in prose.
+    expect(said).toHaveLength(2);
+    expect(said[1]!.content).toMatch(/^<conversation>\nThey: /);
+    expect(said[1]!.content.endsWith('explain that again\n<meaning>Explain a left join again?</meaning>')).toBe(true);
   });
   it('ignores a rewrite with a number nobody said, and does not rewrite without a conversation', async () => {
     const a = await learner();

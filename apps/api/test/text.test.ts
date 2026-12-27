@@ -1,7 +1,7 @@
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { figures } from '../src/checks/examiner.ts';
-import { verify, type Source } from '../src/documents/answer.ts';
+import { topicOf, type Source, verify } from '../src/documents/answer.ts';
 import { fuse } from '../src/documents/documents.ts';
 import { countPages, sniff, splitPdf } from '../src/documents/files.ts';
 import { chunk, quoted, toPlain } from '../src/documents/text.ts';
@@ -81,3 +81,13 @@ describe('marking test tool', () => {
 });
 
 it('reads every figure a lesson states', () => expect([...figures('₹1,000 at १०% is 1100.5 in ௫ years, ౧౨')]).toEqual([1000, 10, 1100.5, 5, 12]));
+
+describe('a question about a document', () => {
+  it('is searched without the words that only say which document', () => {
+    expect(['According to my Java conventions document, how long can a line be?', 'What is attention according to my paper?', 'What is written in my document?', 'Who is in the letter?'].map(topicOf)).toEqual(['how long can a line be?', 'What is attention?', 'What is written in my document?', 'Who is in the letter?']);
+  });
+  it('accepts a quote from the heading above a passage, and never speaks of source numbers', () => {
+    const s = [{ documentId: 'd', documentName: 'git.pdf', page: 1, section: 'git branch [branch-name]', content: 'create a new branch at the current commit' }];
+    expect(verify([{ text: 'Source 1 states that git branch makes one, as stated in source 1.', source: 1, quote: 'git branch [branch-name]' }, { text: 'It deletes it.', source: 1, quote: 'delete the branch now' }], s).map((p) => p.text)).toEqual(['Git branch makes one.']);
+  });
+});
