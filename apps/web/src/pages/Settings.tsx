@@ -1,10 +1,12 @@
-import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router';
+import type { Me } from '@doneloop/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { api } from '../api.ts';
 import { LearningPreferences } from '../ui/Learning.tsx';
 import { Reminders } from '../ui/Reminders.tsx';
-import { OpenSample } from '../ui/Sample.tsx';
+import { PasswordForm } from '../ui/Password.tsx';
+import { kindOf, useWords } from '../ui/Staff.tsx';
+import { Tabs, useTab, type Tab } from '../ui/Tabs.tsx';
 import { Button, ErrorNote, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
 
 function Name() {
@@ -48,7 +50,7 @@ function Account({ email }: { email: string | null }) {
   return (
     <Panel aria-labelledby="account">
       <h2 id="account" className="text-xl font-semibold">Account</h2>
-      <p className="mt-1 mb-4 break-words text-mute">Signed in as <strong className="text-ink">{email}</strong>. Your work is private to this account.</p>
+      <p className="mt-1 mb-4 break-words text-mute">Signed in as <strong className="text-ink">{email}</strong>.</p>
       <Button kind="secondary" busy={out.isPending || out.isSuccess} onClick={() => out.mutate()}>Log out</Button>
       {out.error && <div className="mt-3"><ErrorNote error={out.error} /></div>}
     </Panel>
@@ -92,47 +94,44 @@ function Sarvam() {
   );
 }
 
-function Look() {
+function Institute({ me }: { me: Me }) {
+  const [sure, setSure] = useState(false);
+  const leave = useMutation({ mutationFn: api.leaveInstitute, onSuccess: () => window.location.assign('/settings') });
+  const i = me.institute;
+  const w = useWords();
+  const teacher = w.teacher.one.toLowerCase();
   return (
-    <Panel aria-labelledby="sample">
-      <h2 id="sample" className="text-xl font-semibold">Sample learners</h2>
-      <p className="mt-1 mb-4 text-mute">Open a made-up learner with study, checks, documents and reminders. Your own work stays as it is, and you can come back at any time.</p>
-      <div className="flex flex-wrap gap-3"><OpenSample label="Asha, three weeks in" /><OpenSample who="ravi" label="Ravi, falling behind" /><OpenSample who="meera" label="Meera, on track" /></div>
+    <Panel aria-labelledby="institute">
+      <h2 id="institute" className="text-xl font-semibold">{i ? 'Your institute' : 'Your role'}</h2>
+      <dl className="mt-3">
+        {([...(i ? [['Name', i.name], ['Type', kindOf(i)]] : []), ['Role', me.role === 'super' ? 'Super admin' : me.role === 'admin' ? 'Admin' : w.learner.one]] as [string, string][]).map(([k, v]) => <div key={k} className="flex flex-wrap justify-between gap-x-4 border-t border-line py-2.5"><dt className="text-mute">{k}</dt><dd className="font-medium">{v}</dd></div>)}
+      </dl>
+      {i?.sample && <p className="mt-2"><Pill tone="accent">Sample data</Pill></p>}
+      {i && me.role === 'learner' && <p className="mt-2 text-mute">{`Your ${teacher} sees your results in their ${w.course.many.toLowerCase()}. Your chats, notes and documents are only yours.${me.managed ? ` This account was made by your institute. Ask your ${teacher} if you want to leave.` : ''}`}</p>}
+      {i && me.role === 'learner' && !me.managed && (sure ? <div className="mt-3 flex flex-wrap items-center gap-3"><p className="basis-full">{`Your ${teacher} stops seeing your results. Your plan and work stay with you.`}</p><Button busy={leave.isPending} onClick={() => leave.mutate()}>Leave it</Button><Button kind="secondary" onClick={() => setSure(false)}>Cancel</Button></div> : <Button kind="secondary" className="mt-3" onClick={() => setSure(true)}>{`Leave ${i.name}`}</Button>)}
+      {leave.error && <div className="mt-3"><ErrorNote error={leave.error} /></div>}
     </Panel>
   );
 }
+const Password = () => <Panel aria-labelledby="change"><h2 id="change" className="text-xl font-semibold">Password</h2><PasswordForm /></Panel>;
 
 export function Settings() {
-  const me = useQuery({ queryKey: ['me'], queryFn: api.me });
-  const sample = me.data?.sample ?? false;
-  const { hash } = useLocation();
-  const fetching = useIsFetching();
-  const ready = Boolean(me.data) && fetching === 0;
-  const went = useRef('');
-  // A link such as /settings#reminders opens at that part, once what stands above it has loaded.
-  useEffect(() => {
-    if (!ready || !hash || went.current === hash) return;
-    // Nothing is loading at the very first moment either, so wait until that has held for a little.
-    const t = setTimeout(() => {
-      went.current = hash;
-      document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
-    }, 200);
-    return () => clearTimeout(t);
-  }, [ready, hash]);
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me }).data;
+  return <><PageHeader title="Settings" />{me ? <Parts me={me} /> : <Skeleton className="h-96" />}</>;
+}
+function Parts({ me }: { me: Me }) {
+  const staff = me.role !== 'learner';
+  const TABS: Tab<'learning' | 'reminders' | 'account' | 'institute' | 'ai'>[] = [...(staff ? [] : [['learning', 'Learning'], ['reminders', 'Reminders']] as const), ['account', 'Account'], ...(me.institute ? [['institute', 'Institute'] as const] : []), ['ai', 'AI']];
+  const [tab, setTab] = useTab(TABS);
   return (
     <>
-      <PageHeader title="Settings" />
-      <div className="grid items-start gap-5 xl:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-5">
-          <LearningPreferences />
-          <Reminders sample={sample} />
-        </div>
-        <div className="flex min-w-0 flex-col gap-5">
-          {me.data && !sample && <Account email={me.data.email} />}
-          <Name />
-          {!sample && <Look />}
-          <Sarvam />
-        </div>
+      <Tabs tabs={TABS} now={tab} onPick={setTab} label="Settings" />
+      <div className="flex w-full max-w-[760px] flex-col gap-5">
+        {tab === 'learning' && <LearningPreferences />}
+        {tab === 'reminders' && <Reminders sample={me.sample} />}
+        {tab === 'account' && <><Name />{!me.sample && <><Password /><Account email={me.email} /></>}</>}
+        {tab === 'institute' && <Institute me={me} />}
+        {tab === 'ai' && <Sarvam />}
       </div>
     </>
   );

@@ -1,46 +1,9 @@
-import type { DemoId } from '@doneloop/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
 import { api } from '../api.ts';
-import { timezone } from '../format.ts';
-import { Button, ErrorNote, PageHeader } from './kit.tsx';
+import { Button } from './kit.tsx';
 
 /** A full reload drops everything cached for the other learner. */
 const restart = () => window.location.assign('/');
-export function OpenSample({ who = 'asha', label = 'See a sample learner' }: { who?: DemoId; label?: string }) {
-  const open = useMutation({ mutationFn: () => api.openSample(timezone(), who), onSuccess: restart });
-  return (
-    <>
-      <Button kind="secondary" busy={open.isPending || open.isSuccess} onClick={() => open.mutate()}>{open.isPending ? 'Opening' : label}</Button>
-      {open.error && <div className="mt-3"><ErrorNote error={open.error} /></div>}
-    </>
-  );
-}
-let opening = false;
-/** The address /sample opens the sample learner straight away, so it can be linked. */
-export function SamplePage() {
-  const open = useMutation({
-    mutationFn: async () => {
-      if (!(await api.current())?.sample) await api.openSample(timezone());
-    },
-    onSuccess: restart,
-    onError: () => {
-      opening = false;
-    },
-  });
-  const { mutate } = open;
-  useEffect(() => {
-    if (opening) return;
-    opening = true;
-    mutate();
-  }, [mutate]);
-  return (
-    <>
-      <PageHeader title="Sample learner">Opening three and a half weeks of made-up study, checks and documents.</PageHeader>
-      {open.error && <ErrorNote error={open.error} onRetry={() => mutate()} />}
-    </>
-  );
-}
 export function SampleBanner() {
   const me = useQuery({ queryKey: ['me'], queryFn: api.me });
   const close = useMutation({ mutationFn: api.closeSample, onSuccess: restart });

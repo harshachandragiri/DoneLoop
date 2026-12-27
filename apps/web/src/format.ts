@@ -24,3 +24,12 @@ export function localDay(offset = 0): string {
   d.setDate(d.getDate() + offset);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+/** When someone was last here, in the words people use. */
+export function lastSeen(iso: string | null): string {
+  if (!iso) return 'Never';
+  const day = new Date(iso).toLocaleDateString('en-CA');
+  const n = Math.round((Date.parse(localDay()) - Date.parse(day)) / 86_400_000);
+  return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : n < 30 ? `${n} days ago` : shortDay(day);
+}
+export const rupees = (n: number) => `₹${n.toFixed(2)}`;

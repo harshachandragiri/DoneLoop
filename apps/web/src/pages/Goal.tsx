@@ -15,7 +15,7 @@ const LEVELS = ['Complete beginner', 'I know the basics', 'I already use it at w
 const TOPIC_TIMES = [...Array.from({ length: 20 }, (_, k) => 30 * (k + 1)), ...Array.from({ length: 10 }, (_, k) => 660 + 60 * k)];
 const HOURS = Array.from({ length: 15 }, (_, i) => 60 + i * 30);
 
-function Days({ value, onChange }: { value: number[]; onChange: (d: number[]) => void }) {
+export function Days({ value, onChange }: { value: number[]; onChange: (d: number[]) => void }) {
   return (
     <fieldset className="m-0 border-0 p-0">
       <legend className="mb-1.5 font-medium">Study days</legend>
@@ -31,7 +31,7 @@ function Days({ value, onChange }: { value: number[]; onChange: (d: number[]) =>
   );
 }
 
-function DailyTime({ value, onChange, id }: { value: number; onChange: (n: number) => void; id: string }) {
+export function DailyTime({ value, onChange, id }: { value: number; onChange: (n: number) => void; id: string }) {
   return (
     <label htmlFor={id} className="flex flex-col gap-1.5 font-medium">
       Time per study day

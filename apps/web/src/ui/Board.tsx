@@ -36,7 +36,7 @@ export async function snapshot(api: ExcalidrawImperativeAPI): Promise<Drawing | 
 
 export default function Board({ onReady }: { onReady: (api: ExcalidrawImperativeAPI) => void }) {
   return (
-    <div className="h-[min(60dvh,460px)] overflow-hidden rounded-xl border border-line contain-paint">
+    <div className="h-full min-h-[260px] overflow-hidden rounded-xl border border-line contain-paint">
       <Excalidraw
         excalidrawAPI={onReady}
         theme={document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'}

@@ -1,16 +1,24 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { api } from '../api.ts';
 import { useAssist, type Message } from '../assist.tsx';
 import { plural } from '../format.ts';
 import { AnswerBody } from './Answer.tsx';
+import { Composer, PageChip } from './Composer.tsx';
+import { Figure } from './Figure.tsx';
 import { Button, Icon, Pill } from './kit.tsx';
-import { Mic } from './Voice.tsx';
+import { useWords } from './Staff.tsx';
+
+const Rich = lazy(() => import('./Markdown.tsx'));
 
 const WHERE: Record<string, [string, string]> = { goal: ['/', 'Go to the form'], plan: ['/plan', 'See the plan'], topics: ['/plan', 'See the topics'], replan: ['/schedule', 'See the schedule'], sessions: ['/schedule', 'See the schedule'], approve: ['/schedule', 'See the schedule'], move: ['/documents', 'See the documents'] };
 
-export function Preview({ m }: { m: Message }) {
+/** Runs a choice. Voice mode passes its own, so a tap is answered aloud just like a spoken yes. */
+export type Act = (run: () => Promise<string>) => void;
+const plain: Act = (run) => void run();
+
+export function Preview({ m, act = plain }: { m: Message; act?: Act }) {
   const { accept, choose, dismiss, undo } = useAssist();
   const p = m.proposal!;
   const live = m.state === 'open' || m.state === 'saving';
@@ -37,14 +45,14 @@ export function Preview({ m }: { m: Message }) {
       {live && (
         <>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button busy={m.state === 'saving'} onClick={() => void accept(m, p.kind === 'goal')}>{p.kind === 'goal' ? 'Yes, build my plan' : p.kind === 'open' ? 'Yes, open it' : 'Yes, do it'}</Button>
-            {p.kind === 'goal' && <Button kind="secondary" disabled={m.state === 'saving'} onClick={() => void accept(m)}>Edit the details first</Button>}
-            <Button kind="secondary" disabled={m.state === 'saving'} onClick={() => dismiss(m)}>No</Button>
+            <Button busy={m.state === 'saving'} onClick={() => act(() => accept(m, p.kind === 'goal'))}>{p.kind === 'goal' ? 'Yes, build my plan' : p.kind === 'open' ? 'Yes, open it' : 'Yes, do it'}</Button>
+            {p.kind === 'goal' && <Button kind="secondary" disabled={m.state === 'saving'} onClick={() => act(() => accept(m))}>Edit the details first</Button>}
+            <Button kind="secondary" disabled={m.state === 'saving'} onClick={() => act(async () => { dismiss(m); return 'Okay, I left it as it was.'; })}>No</Button>
           </div>
           {m.options && m.options.length > 0 && (
             <div className="mt-3 flex flex-col items-start gap-2 border-t border-line pt-3">
               <p className="text-sm text-mute">Or choose another way</p>
-              {m.options.map((o) => <Button key={o.title} kind="secondary" disabled={m.state === 'saving'} onClick={() => void choose(m, o)}>{o.title}</Button>)}
+              {m.options.map((o) => <Button key={o.title} kind="secondary" disabled={m.state === 'saving'} onClick={() => act(() => choose(m, o))}>{o.title}</Button>)}
             </div>
           )}
           {p.kind !== 'open' && <p className="mt-2 text-sm text-mute">Nothing changes until you say yes.</p>}
@@ -61,10 +69,10 @@ export function Preview({ m }: { m: Message }) {
 }
 
 /** Short answers to a question. They are gone once it is answered. */
-export function Choices({ m }: { m: Message }) {
+export function Choices({ m, act }: { m: Message; act?: Act }) {
   const { send, busy, messages } = useAssist();
   if (!m.choices?.length || busy || messages.at(-1)?.id !== m.id) return null;
-  return <div className="flex flex-wrap gap-2">{m.choices.map((c) => <button key={c} type="button" className="chip min-h-11 rounded-xl border border-line px-3.5 py-2 text-[15px] font-semibold" onClick={() => void send(c)}>{c}</button>)}</div>;
+  return <div className="flex flex-wrap gap-2">{m.choices.map((c) => <button key={c} type="button" className="chip min-h-11 rounded-xl border border-line px-3.5 py-2 text-[15px] font-semibold" onClick={() => (act ? act(() => send(c, true)) : void send(c))}>{c}</button>)}</div>;
 }
 
 const FROM = { records: 'From your records', documents: 'From your documents', help: 'From the DoneLoop guide', general: 'General knowledge, can be wrong' } as const;
@@ -72,11 +80,19 @@ const FROM = { records: 'From your records', documents: 'From your documents', h
 function Reply({ m }: { m: Message }) {
   const b = m.basis;
   const onlyDocuments = b?.answer && b.sources.length === 1;
-  const tables = b?.tables.filter((t) => t.rows.length > 1 || (t.rows.length === 1 && t.columns.length > 1)) ?? [];
+  // A chart has its own table.
+  const tables = b?.tables.filter((t) => !t.title.startsWith(b.chart?.title ?? '\0')).filter((t) => t.rows.length > 1 || (t.rows.length === 1 && t.columns.length > 1)) ?? [];
   return (
     <>
-      {onlyDocuments ? <AnswerBody answer={b.answer!} /> : <p className={m.failed ? 'rounded-xl bg-bad-tint p-3 text-bad' : 'whitespace-pre-line'}>{m.text}</p>}
-      {tables.map((t, i) => (
+      {onlyDocuments ? <AnswerBody answer={b.answer!} /> : m.failed ? <p className="rounded-xl bg-bad-tint p-3 text-bad">{m.text}</p> : <Suspense fallback={<p className="whitespace-pre-line">{m.text.replace(/\*\*/g, '')}</p>}><Rich text={m.text} /></Suspense>}
+      {b?.chart && <Figure data={b.chart} real />}
+      {tables.map((t, i) => (t.rows.length === 1 && t.columns.length > 3 ? (
+        // One wide row reads better from top to bottom.
+        <section key={i} aria-label={t.title} className="w-full overflow-hidden rounded-xl border border-line text-[15px]">
+          <h3 className="bg-well px-3 py-2 font-semibold">{t.title}</h3>
+          <dl>{t.columns.map((c, n) => <div key={n} className="flex gap-3 border-t border-line px-3 py-1.5"><dt className="w-2/5 shrink-0 text-mute">{c}</dt><dd className="min-w-0 break-words">{t.rows[0]![n]}</dd></div>)}</dl>
+        </section>
+      ) : (
         <div key={i} className="max-h-80 w-full overflow-auto rounded-xl border border-line">
           <table className="w-full text-left text-[15px]">
             <caption className="bg-well px-3 py-2 text-left font-semibold">{t.title}</caption>
@@ -84,7 +100,7 @@ function Reply({ m }: { m: Message }) {
             <tbody>{t.rows.map((r, k) => <tr key={k}>{r.map((c, n) => <td key={n} className="border-t border-line px-3 py-1.5 align-top">{c}</td>)}</tr>)}</tbody>
           </table>
         </div>
-      ))}
+      )))}
       {b?.answer && !onlyDocuments && <AnswerBody answer={b.answer} />}
       {b && !onlyDocuments && b.sources.length > 0 && <div className="flex flex-wrap gap-1.5">{b.sources.filter((s) => s !== 'documents').map((s) => <Pill key={s} tone={s === 'general' ? 'warn' : 'accent'}>{FROM[s]}</Pill>)}</div>}
       {b && b.steps.length > 0 && (
@@ -110,8 +126,12 @@ function Working({ fallback }: { fallback: string }) {
 /** Suggestions depend on what the learner can do right now. */
 function useIdeas(): string[] {
   const { pathname } = useLocation();
-  const goal = useQuery({ queryKey: ['goal'], queryFn: api.goal }).data;
+  const role = useQuery({ queryKey: ['me'], queryFn: api.me }).data?.role;
+  const w = useWords();
+  const goal = useQuery({ queryKey: ['goal'], queryFn: api.goal, enabled: role === 'learner' }).data;
   const documents = useQuery({ queryKey: ['documents'], queryFn: api.documents, enabled: pathname === '/documents' }).data;
+  if (role === 'super') return ['How many institutes do I have?', 'Who is active this week?', 'Which institute is performing best?', 'Who has not used DoneLoop lately?', 'What did the AI cost so far?'];
+  if (role === 'admin') return ['Who is performing best?', 'Who needs help, and with what?', 'What should I teach again?', 'Who has not started yet?', `Which ${w.group.one.toLowerCase()} is doing best?`];
   if (pathname === '/documents') return documents?.length ? ['What are the main ideas here?', 'Put these in a folder called Notes'] : ['Which files can I upload?'];
   if (!goal) return ['I want to learn SQL in 6 weeks, 1 hour on weekdays', 'Become a data analyst by March, I know Excel'];
   if (goal.status === 'draft') return ['Make it 3 hours a day', 'Remove the last topic', 'Approve the plan'];
@@ -153,29 +173,27 @@ const STARTS = ['I want to learn SQL in 6 weeks, 1 hour on weekdays', 'Python рд
 
 /** `stage` is the large version on the page itself, for making a plan. The docked one can fill the window. */
 export function Assistant({ autoFocus = false, stage = false, start = '' }: { autoFocus?: boolean; stage?: boolean; start?: string }) {
-  const { messages, busy, send, talk, newChat, selected, setSelected, setChat, setVoice, full, setFull } = useAssist();
+  const { messages, busy, send, talk, newChat, selected, setSelected, setChat, voice, setVoice, held, full, setFull } = useAssist();
   const usual = useIdeas();
+  const role = useQuery({ queryKey: ['me'], queryFn: api.me }).data?.role;
+  const w = useWords();
   const ideas = stage ? STARTS : usual;
-  const [text, setText] = useState(start.slice(0, 600));
   const [past, setPast] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (messages.length) end.current?.parentElement?.scrollTo({ top: end.current.parentElement.scrollHeight });
-  }, [messages, busy]);
-  const submit = (e?: FormEvent) => {
-    e?.preventDefault();
-    const t = text.trim();
-    if (!t || busy) return;
-    setText('');
-    void send(t);
-  };
+  }, [messages, busy, held]);
   return (
     <div className={`flex h-full min-h-0 flex-col ${stage || full ? 'mx-auto w-full max-w-[860px]' : ''}`}>
       <div className={`flex min-h-11 flex-wrap items-center justify-between gap-x-2 ${stage && !messages.length ? 'hidden' : ''}`}>
         {/* A topic's name needs the whole width when the chat sits beside the page. */}
         <h2 className={`flex min-w-0 items-center gap-2.5 text-lg font-semibold ${talk?.topicId && !past && !stage && !full ? 'order-last basis-full pb-1' : ''}`}><span className="text-accent"><Icon name="chat" size={22} /></span><span className="line-clamp-1 break-all">{past ? 'Your chats' : talk?.topicId ? talk.title : 'Chat'}</span></h2>
         <span className="ml-auto flex shrink-0 items-center gap-2">
-          <Button kind="secondary" className="px-3!" onClick={() => { setChat(false); setVoice(true); }}><Icon name="mic" size={18} /><span className={stage || full ? '' : 'sr-only'}>Voice mode</span></Button>
+          <Button kind="secondary" className="px-3!" aria-pressed={voice} onClick={() => {
+            // Beside the page there is room for both. On a small screen the chat would cover the voice box.
+            if (!voice && !matchMedia('(min-width: 80rem)').matches) setChat(false);
+            setVoice(!voice);
+          }}><Icon name="mic" size={18} /><span className={stage || full ? '' : 'sr-only'}>Voice mode</span></Button>
           {!stage && <button type="button" aria-pressed={past} className="min-h-11 text-sm font-semibold text-mute hover:text-ink" onClick={() => setPast(!past)}>{past ? 'Back' : 'Chats'}</button>}
           {messages.length > 0 && !past && <button type="button" disabled={Boolean(busy)} className="min-h-11 text-sm font-semibold text-mute hover:text-ink disabled:opacity-50" onClick={newChat}>New chat</button>}
           {!stage && <button type="button" aria-pressed={full} className="hidden min-h-11 text-sm font-semibold text-mute hover:text-ink xl:block" onClick={() => setFull(!full)}>{full ? 'Beside the page' : 'Full screen'}</button>}
@@ -198,8 +216,8 @@ export function Assistant({ autoFocus = false, stage = false, start = '' }: { au
         )}
         {!messages.length && !stage && (
           <div className="flex flex-col gap-3 py-2">
-            <p className="text-xl leading-snug font-semibold">What do you want to do?</p>
-            <p className="text-mute">Ask about your study, your documents, the subject or DoneLoop itself. Before I change anything, you see a preview.</p>
+            <p className="text-xl leading-snug font-semibold">{role === 'learner' || !role ? 'What do you want to do?' : 'What do you want to know?'}</p>
+            <p className="text-mute">{role === 'super' ? 'Ask about institutes, people, use and cost. I only read, and I never see what students write.' : role === 'admin' ? `Ask about your ${w.group.many.toLowerCase()}, ${w.learner.many.toLowerCase()} and ${w.course.many.toLowerCase()}. I only read, and I only see your own institute.` : 'Ask about your study, your documents, the subject or DoneLoop itself. Before I change anything, you see a preview.'}</p>
             <div className="mt-1 flex flex-col gap-2">
               {ideas.map((i) => (
                 <button key={i} type="button" className="chip min-h-11 rounded-xl border border-line px-3.5 py-2 text-left text-[15px] font-medium" onClick={() => void send(i)}>{i}</button>
@@ -210,6 +228,8 @@ export function Assistant({ autoFocus = false, stage = false, start = '' }: { au
         {messages.map((m) =>
           m.from === 'you' ? (
             <p key={m.id} className="max-w-[88%] self-end rounded-2xl rounded-br-md bg-accent px-3.5 py-2.5 font-medium break-words text-on-accent">{m.text}</p>
+          ) : m.id === held ? (
+            <p key={m.id} className="flex items-center gap-2.5 rounded-xl border border-dashed border-line px-3.5 py-2.5 text-[15px] text-mute"><span className="size-2 shrink-0 animate-pulse rounded-full bg-accent" aria-hidden="true" />Waiting for your decision in the voice box</p>
           ) : (
             <div key={m.id} className="flex flex-col items-start gap-2.5">
               <Reply m={m} />
@@ -232,22 +252,12 @@ export function Assistant({ autoFocus = false, stage = false, start = '' }: { au
           <button type="button" className="min-h-9 font-semibold text-accent" onClick={() => setSelected([])}>Use all</button>
         </p>
       )}
-      <form hidden={past} onSubmit={submit} className="prompt relative mt-2 flex items-end gap-2 rounded-2xl border border-line p-1.5 pl-4 focus-within:border-accent">
-        <textarea
-          aria-label="Message the assistant" rows={1} maxLength={600} value={text} autoFocus={autoFocus}
-          placeholder="Type or speak"
-          className="field-sizing-content max-h-36 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 outline-none"
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-        />
-        <Mic compact disabled={Boolean(busy)} onText={(t) => setText((old) => `${old.trim()} ${t}`.trim().slice(0, 600))} />
-        <button type="submit" aria-label="Send" disabled={!text.trim() || Boolean(busy)} className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-on-accent disabled:opacity-50"><Icon name="send" /></button>
-      </form>
+      {/* The voice box sits here while the chat has the whole page. */}
+      {voice && (stage || full) && <div className="shrink-0" style={{ height: 'var(--voice-room, 8rem)' }} />}
+      <div className={past || (voice && (stage || full)) ? 'hidden' : 'flex flex-col'}>
+        <PageChip />
+        <Composer start={start} autoFocus={autoFocus} />
+      </div>
     </div>
   );
 }

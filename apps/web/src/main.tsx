@@ -1,3 +1,4 @@
+import type { Role } from '@doneloop/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -18,7 +19,14 @@ import { Settings } from './pages/Settings.tsx';
 import { AssistProvider } from './assist.tsx';
 import { TestPage } from './pages/Test.tsx';
 import { Welcome } from './pages/Welcome.tsx';
-import { SamplePage } from './ui/Sample.tsx';
+import { Institutes, InstitutePage, PlatformPage } from './pages/Institutes.tsx';
+import { ClassPage } from './pages/Class.tsx';
+import { Courses } from './pages/Courses.tsx';
+import { Students } from './pages/Students.tsx';
+import { JoinPage } from './pages/Join.tsx';
+import { Groups } from './pages/Groups.tsx';
+import { StaffShell } from './ui/StaffShell.tsx';
+import { Gate } from './ui/Password.tsx';
 import { Shell } from './ui/Shell.tsx';
 
 const client = new QueryClient({
@@ -30,12 +38,42 @@ function Moved({ to }: { to: string }) {
   return <Navigate to={to + useLocation().search} replace />;
 }
 
-function App() {
+/** Each role has its own pages. The server checks the role again for every request. */
+function App({ role }: { role: Role }) {
+  if (role !== 'learner')
+    return (
+      <Routes>
+        <Route path="welcome" element={<Welcome />} />
+        <Route element={<StaffShell />}>
+          {role === 'super' ? (
+            <>
+              <Route index element={<PlatformPage />} />
+              <Route path="institutes" element={<Institutes />} />
+              <Route path="institutes/:id" element={<InstitutePage />} />
+            </>
+          ) : (
+            <>
+              <Route index element={<ClassPage />} />
+              <Route path="groups" element={<Groups />} />
+              <Route path="courses" element={<Courses />} />
+              <Route path="students" element={<Students />} />
+              <Route path="documents" element={<Documents />} />
+            </>
+          )}
+          <Route path="review/:token" element={<ReviewPage />} />
+          <Route path="control-tower" element={<Tower />} />
+          <Route path="settings" element={<Settings />} />
+          <Route path="sample" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    );
   return (
     <Routes>
       <Route path="welcome" element={<Welcome />} />
       <Route element={<Shell />}>
         <Route index element={<Overview />} />
+        <Route path="test-tubes" element={<Moved to="/progress" />} />
         <Route path="schedule" element={<Schedule />} />
         <Route path="progress" element={<Progress />} />
         <Route path="documents" element={<Documents />} />
@@ -43,7 +81,8 @@ function App() {
         <Route path="prove/:topic?/:step?" element={<CheckPage />} />
         <Route path="review/:token" element={<ReviewPage />} />
         <Route path="practice-test" element={<TestPage />} />
-        <Route path="sample" element={<SamplePage />} />
+        <Route path="join/:token" element={<JoinPage />} />
+        <Route path="sample" element={<Navigate to="/" replace />} />
         <Route path="stop" element={<Stop />} />
         <Route path="control-tower" element={<Tower />} />
         <Route path="settings" element={<Settings />} />
@@ -60,14 +99,15 @@ const root = createRoot(document.getElementById('root')!);
 const me = await api.current().catch(() => undefined);
 // Work made before accounts were needed has no email, so its owner creates an account first.
 const out = me === null || (me && !me.email && !me.sample);
-// These two are opened from links and need no account.
-const open = { '/sample': <SamplePage />, '/stop': <Stop /> }[window.location.pathname];
+// Opened from a link in a message, and needs no account.
+const open = window.location.pathname === '/stop' && <Stop />;
+const gated = me && !out && (me.mustChangePassword || (me.institute?.paused && (me.role === 'admin' || me.managed)));
 if (me && !out) client.setQueryData(['me'], me);
 root.render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <BrowserRouter>
-        {out ? open ? <main className="mx-auto flex w-full max-w-[760px] flex-col gap-5 p-5 sm:p-10">{open}</main> : <Welcome /> : <AssistProvider><App /></AssistProvider>}
+        {out ? open ? <main className="mx-auto flex w-full max-w-[760px] flex-col gap-5 p-5 sm:p-10">{open}</main> : <Welcome /> : gated ? <Gate me={me} /> : <AssistProvider><App role={me?.role ?? 'learner'} /></AssistProvider>}
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

@@ -170,10 +170,26 @@
 .vessel[aria-pressed='true'] .vessel-n { background: var(--accent); color: var(--on-accent); }
 @media (min-width: 64rem) { .vessel { height: 17rem; } }
 
+/* Replies of the assistant, written in markdown. */
+.rich > * + * { margin-top: 0.6rem; }
+.rich ul { list-style: disc; padding-left: 1.2rem; }
+.rich ol { list-style: decimal; padding-left: 1.4rem; }
+.rich li + li { margin-top: 0.3rem; }
+.rich strong { font-weight: 650; }
+.rich code { font-size: 0.93em; background: var(--well); border-radius: 0.35rem; padding: 0.1rem 0.3rem; overflow-wrap: anywhere; }
+.rich pre { overflow-x: auto; background: var(--well); border-radius: 0.75rem; padding: 0.75rem; }
+.rich pre code { padding: 0; background: none; overflow-wrap: normal; }
+.rich table { display: block; overflow-x: auto; }
+.rich th, .rich td { text-align: left; padding: 0.25rem 0.75rem 0.25rem 0; border-bottom: 1px solid var(--line); }
 .chip, .prompt { background: var(--well); }
 .chip:hover { border-color: var(--accent); }
 .preview { background: var(--well); }
 .just-filled { animation: lit 2.2s ease-out; }
+/* Something new takes the centre. */
+.arrive { animation: arrive 0.28s ease-out; }
+@keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
+.talk { animation: talk 0.9s ease-in-out infinite alternate; }
+@keyframes talk { from { height: 12%; } to { height: 85%; } }
 @keyframes lit { 0%, 45% { border-color: var(--accent); box-shadow: 0 0 0 4px var(--tint); } }
 .dropping { outline: 3px dashed var(--accent); outline-offset: -8px; }
 

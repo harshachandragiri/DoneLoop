@@ -1,10 +1,10 @@
-import { BarChart, GraphChart, LineChart } from 'echarts/charts';
+import { BarChart, GraphChart, LineChart, PieChart } from 'echarts/charts';
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
 import { init, use, type EChartsCoreOption } from 'echarts/core';
 import { SVGRenderer } from 'echarts/renderers';
 import { useEffect, useRef } from 'react';
 
-use([BarChart, LineChart, GraphChart, GridComponent, LegendComponent, TooltipComponent, SVGRenderer]);
+use([BarChart, LineChart, PieChart, GraphChart, GridComponent, LegendComponent, TooltipComponent, SVGRenderer]);
 
 /** Reads a colour of the current theme, such as "--ink". */
 export type Colour = (name: string) => string;

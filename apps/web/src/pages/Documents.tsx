@@ -5,6 +5,7 @@ import { api } from '../api.ts';
 import { useAssist } from '../assist.tsx';
 import { plural } from '../format.ts';
 import { AnswerBody, PageView } from '../ui/Answer.tsx';
+import { CourseTabs } from './Courses.tsx';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
 import { Mic } from '../ui/Voice.tsx';
 import { Picture } from '../ui/Picture.tsx';
@@ -244,6 +245,7 @@ export function Documents() {
   });
   const retry = useMutation({ mutationFn: api.retryDocument, onSettled: refresh });
   const move = useMutation({ mutationFn: (v: { id: string; folder: string }) => api.updateDocument(v.id, { folder: v.folder }), onSettled: refresh });
+  const staff = useQuery({ queryKey: ['me'], queryFn: api.me }).data?.role === 'admin';
   if (docs.isPending) return <Skeleton className="h-96" />;
   if (docs.error) return <ErrorNote error={docs.error} onRetry={() => void docs.refetch()} />;
   const all = docs.data;
@@ -273,7 +275,7 @@ export function Documents() {
         upload.mutate([...e.dataTransfer.files]);
       }}
     >
-      <PageHeader title="Documents">Ask about them, and every answer shows the page it came from, or says it isn't there.</PageHeader>
+      {staff ? <><PageHeader title="Syllabus files">Add a syllabus here, then make topics from it.</PageHeader><CourseTabs now="files" /></> : <PageHeader title="Documents">Ask about them, and every answer shows the page it came from, or says it isn't there.</PageHeader>}
       <Panel aria-label="Add and find" className={`flex flex-wrap items-center gap-3 ${dropping ? 'dropping' : ''}`}>
         <label className="relative min-w-0 flex-[1_1_200px]">
           <span className="sr-only">Search documents</span>

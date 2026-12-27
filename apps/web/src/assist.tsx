@@ -1,4 +1,4 @@
-import type { AssistantReply, ChatInfo, Goal, GoalDraft, Proposal, TopicInput } from '@doneloop/shared';
+import type { AssistantReply, ChatInfo, Goal, GoalDraft, Proposal, Thing, TopicInput } from '@doneloop/shared';
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
@@ -14,10 +14,12 @@ export interface Message {
   undo?: () => Promise<unknown>;
   links?: AssistantReply['links'];
   /** What an answer rests on. */
-  basis?: Pick<AssistantReply, 'sources' | 'answer' | 'tables' | 'steps' | 'runId'>;
+  basis?: Pick<AssistantReply, 'sources' | 'answer' | 'tables' | 'chart' | 'steps' | 'runId'>;
   failed?: boolean;
   /** Short answers to the question just asked. */
   choices?: string[];
+  /** The assistant waits for this answer. */
+  ask?: string;
   /** Other ways to go than the one in the preview. */
   options?: Proposal[];
 }
@@ -28,6 +30,11 @@ export function honest(g: Goal): string {
   const { neededMinutes, finish, daysLate } = g.feasibility;
   return `This goal needs about ${plural(Math.round(neededMinutes / 60), 'hour')} of study. At ${duration(g.dailyMinutes)} a day that takes ${roughly(daysUntil(finish))}, until ${shortDay(finish)}. ${daysLate > 7 ? `Finishing by ${shortDay(g.deadline)} is not realistic at this pace.` : `That is ${plural(daysLate, 'day')} after your deadline.`}`;
 }
+/** The decision or question the assistant is waiting on, if there is one. */
+export const waitingOn = (all: Message[]): Message | undefined => {
+  const last = all.at(-1);
+  return all.findLast((m) => m.state === 'open' || m.state === 'saving') ?? (last?.from === 'assistant' && last.choices?.length ? last : undefined);
+};
 interface Assist {
   form: GoalDraft;
   setForm: (f: Partial<GoalDraft>) => void;
@@ -39,7 +46,10 @@ interface Assist {
   messages: Message[];
   busy: string | null;
   /** Resolves to what to say aloud. */
-  send: (text: string, voice?: boolean) => Promise<string>;
+  send: (text: string, voice?: boolean, refs?: Thing[]) => Promise<string>;
+  /** The open page goes along with a question, unless that is turned off. */
+  withPage: boolean;
+  setWithPage: (on: boolean) => void;
   accept: (m: Message, alsoBuild?: boolean) => Promise<string>;
   /** Takes another way instead of the one in the preview. */
   choose: (m: Message, p: Proposal) => Promise<string>;
@@ -60,6 +70,8 @@ interface Assist {
   /** The chat is part of the page right now, so its handle is not needed. */
   stage: boolean;
   setStage: (on: boolean) => void;
+  /** In voice mode a waiting decision is shown only in the voice box. It joins the chat once it is settled. */
+  held: number | null;
   voice: boolean;
   setVoice: (on: boolean) => void;
 }
@@ -96,7 +108,9 @@ const message = (e: unknown) => (e instanceof Error ? e.message : 'Something wen
 export function AssistProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const go = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const [withPage, setWithPage] = useState(true);
+  useEffect(() => setWithPage(true), [pathname, search]);
   const [form, put] = useState(EMPTY);
   const [touched, setTouched] = useState(false);
   const [filled, setFilled] = useState(0);
@@ -124,7 +138,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     reset();
     room.current = Promise.resolve(id);
     setTalk(log);
-    setMessages(log.messages.map((m) => ({ id: next.current++, from: m.from, text: m.text, ...(m.basis && { links: m.basis.links, basis: m.basis }) })));
+    setMessages(log.messages.map((m) => ({ id: next.current++, from: m.from, text: m.text, ...(m.basis && { links: m.basis.links, basis: m.basis, ...(m.basis.ask && { ask: m.basis.ask.id, choices: m.basis.ask.choices }) }) })));
   };
   // Goes on with the last chat after a refresh. Something said before it has loaded wins.
   const begun = useRef(false);
@@ -291,8 +305,10 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const send = async (text: string, aloud = false): Promise<string> => {
+  const send = async (text: string, aloud = false, refs: Thing[] = []): Promise<string> => {
     const open = messages.findLast((m) => m.state === 'open');
+    const last = messages.at(-1);
+    const waiting = last?.from === 'assistant' ? last.ask : undefined;
     show({ from: 'you', text });
     if (open && agrees(text, open.proposal?.kind === 'open')) {
       keep('you', text);
@@ -335,14 +351,15 @@ export function AssistProvider({ children }: { children: ReactNode }) {
         room.current = null;
         return undefined;
       });
-      const r = await api.assistant({ message: text, ...(id && { chatId: id }), page: pathname.slice(0, 40), timezone: timezone(), history, form: draft, ...(asking && { asking }), selected, voice: aloud });
+      const r = await api.assistant({ message: text, ...(id && { chatId: id }), page: withPage ? `${pathname}${search}`.slice(0, 300) : '', ...(refs.length && { refs: refs.map(({ kind, id }) => ({ kind, id })) }), ...(waiting && { resume: waiting }), timezone: timezone(), history, form: draft, ...(asking && { asking }), selected, voice: aloud });
       if (r.answer) void qc.invalidateQueries({ queryKey: ['answers'] });
       // A side question keeps the goal that is being described. Anything new replaces it.
       if (r.asking || r.proposal) setPending(r.asking);
       // A newer preview or question replaces the older preview, so "yes" always means the last one.
       if (r.proposal || r.asking) setMessages((all) => all.map((m) => (m.state === 'open' ? { ...m, state: 'dismissed' } : m)));
       void qc.invalidateQueries({ queryKey: ['chats'] });
-      show({ from: 'assistant', text: r.reply, links: r.links, ...(r.asking && { choices: r.asking.choices }), basis: { sources: r.sources, answer: r.answer, tables: r.tables, steps: r.steps, runId: r.runId }, ...(r.proposal && { proposal: r.proposal, state: 'open' as const }) });
+      show({ from: 'assistant', text: r.reply, links: r.links, ...(r.asking && { choices: r.asking.choices }), ...(r.ask && { choices: r.ask.choices, ask: r.ask.id }), basis: { sources: r.sources, answer: r.answer, tables: r.tables, chart: r.chart, steps: r.steps, runId: r.runId }, ...(r.proposal && { proposal: r.proposal, state: 'open' as const }) });
+      if (r.ask?.choices.length) return `${r.reply} ${r.ask.choices.join(', or ')}?`;
       if (r.asking) return `${r.reply} For example: ${r.asking.choices.join(', ')}.`;
       if (!r.proposal || r.proposal.kind === 'open') return r.reply;
       return `${r.proposal.title}. ${r.proposal.rows.slice(0, 4).map((x) => `${x.label}: ${x.to}`).join('. ')}. ${r.proposal.note ?? ''} Shall I do it?`;
@@ -355,7 +372,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  return <Context value={{ form, setForm, filled, build, selected, setSelected, messages, busy, send, accept, choose, dismiss, undo, talk,
+  return <Context value={{ form, setForm, filled, build, selected, setSelected, messages, busy, send, withPage, setWithPage, accept, choose, dismiss, undo, talk,
     newChat: () => { reset(); setTalk(null); room.current = null; },
     openChat: enter,
     topicChat: async (topicId) => { await enter((await api.startChat(topicId)).id); setChat(true); },
@@ -364,5 +381,5 @@ export function AssistProvider({ children }: { children: ReactNode }) {
       if (talk?.id === id) { reset(); setTalk(null); room.current = null; }
       await qc.invalidateQueries({ queryKey: ['chats'] });
     },
-    chat, setChat, full, setFull, stage, setStage, voice, setVoice }}>{children}</Context>;
+    chat, setChat, full, setFull, stage, setStage, held: voice ? waitingOn(messages)?.id ?? null : null, voice, setVoice }}>{children}</Context>;
 }

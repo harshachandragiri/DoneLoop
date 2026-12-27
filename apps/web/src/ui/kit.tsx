@@ -6,6 +6,7 @@ const PATHS = {
   calendar: 'M4 6h16v15H4zM4 11h16M8 3v5M16 3v5',
   doc: 'M6 3h8l5 5v13H6zM14 3v5h5',
   check: 'M4 12l5 5L20 6',
+  pen: 'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4',
   mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3',
   vessel: 'M7 3h10M8 3v15a4 4 0 008 0V3M8 12h8',
   tower: 'M4 4h6v5H4zM14 4h6v5h-6zM9 15h6v5H9zM7 9v3h10V9M12 12v3',
@@ -20,6 +21,9 @@ const PATHS = {
   chat: 'M4 5h16v11H11l-5 4v-4H4zM8 9h8M8 12.5h5',
   chart: 'M4 20h16M7 20v-7M12 20V5M17 20v-11',
   download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+  people: 'M9 5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM2.5 20a6.5 6.5 0 0113 0M16 5.5a3.5 3.5 0 010 6M18 14.5a6.5 6.5 0 013.5 5.5',
+  book: 'M5 4h13v16H7a2 2 0 01-2-2zM5 18a2 2 0 012-2h11M9 8h5',
+  building: 'M5 21V4h10v17M15 9h4v12M3 21h18M8 8h4M8 12h4M8 16h4',
   person: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21a8 8 0 0116 0',
   retry: 'M20 11a8 8 0 10-2 6M20 4v7h-7',
   flag: 'M5 21V4h13l-3 4 3 4H5',
@@ -64,7 +68,7 @@ const TONES = {
   bad: 'bg-bad-tint text-bad',
 };
 export function Pill({ tone, children }: { tone: keyof typeof TONES; children: ReactNode }) {
-  return <span className={`inline-flex items-center rounded-lg px-2.5 pt-1.5 pb-1 text-[13px] leading-tight font-semibold ${TONES[tone]}`}>{children}</span>;
+  return <span className={`inline-flex shrink-0 items-center rounded-lg px-2.5 pt-1.5 pb-1 text-[13px] leading-tight font-semibold ${TONES[tone]}`}>{children}</span>;
 }
 
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {

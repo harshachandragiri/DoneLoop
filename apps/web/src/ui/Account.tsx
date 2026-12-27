@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
 import { Icon } from './kit.tsx';
+import { useWords } from './Staff.tsx';
 
 const ITEM = 'flex min-h-11 w-full items-center gap-3 rounded-[11px] px-3 text-left text-[15px] font-medium text-ink! hover:bg-tint!';
 function useAccount() {
@@ -13,19 +14,21 @@ function useAccount() {
   return { me, out, back };
 }
 /** What can be done depends on who is here: an account, or someone looking at a sample learner. */
-function Choices({ onPick }: { onPick?: () => void }) {
+function Choices({ onPick, short = false }: { onPick?: () => void; short?: boolean }) {
   const { me, out, back } = useAccount();
+  const w = useWords();
   if (!me) return null;
   const failed = out.error ?? back.error;
   return (
     <>
       <div className="px-3 pb-2">
         <p className="font-semibold">{me.displayName}</p>
-        <p className="text-sm break-words text-mute">{me.sample ? 'Sample learner' : me.email}</p>
+        {!short && <p className="text-sm break-words text-mute">{me.sample ? 'Sample learner' : me.email}</p>}
+        {!short && (me.institute || me.role === 'super') && <p className="text-sm break-words text-mute">{me.role === 'super' ? 'Super admin' : `${me.role === 'admin' ? 'Admin' : w.learner.one}, ${me.institute!.name}`}</p>}
       </div>
       {me.sample && <button type="button" className={ITEM} disabled={back.isPending} onClick={() => back.mutate()}><Icon name="left" size={18} />Leave the sample</button>}
       {me.sample && <Link to="/welcome" className={ITEM} onClick={onPick}><Icon name="person" size={18} />Create an account or sign in</Link>}
-      {!me.sample && <Link to="/settings" className={ITEM} onClick={onPick}><Icon name="sliders" size={18} />Settings</Link>}
+      {!me.sample && !short && <Link to="/settings" className={ITEM} onClick={onPick}><Icon name="sliders" size={18} />Settings</Link>}
       {me.email && <button type="button" className={ITEM} disabled={out.isPending} onClick={() => out.mutate()}><Icon name="logout" size={18} />Log out</button>}
       {failed && <p role="alert" className="px-3 text-sm text-bad">{failed.message}</p>}
     </>
@@ -56,5 +59,5 @@ export function LeaveButton() {
     </button>
   );
 }
-/** The same choices at the end of the phone menu. */
-export const AccountRow = () => <div className="mt-2 border-t border-line pt-3"><Choices /></div>;
+/** The same choices at the end of the phone menu. The short form is for a sidebar that already shows the institute and Settings. */
+export const AccountRow = ({ short }: { short?: boolean }) => <div className="mt-2 border-t border-line pt-3"><Choices short={short} /></div>;

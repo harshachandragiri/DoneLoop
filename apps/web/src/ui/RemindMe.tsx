@@ -30,7 +30,7 @@ export function RemindMe({ goal }: { goal: Goal }) {
         <p className="mt-0.5 text-[15px] text-mute">{can ? 'One message a day at your time, only when there is something to do.' : 'Put your study days in the calendar you already use.'}</p>
       </div>
       <div className="flex flex-wrap gap-3">
-        {can ? <Link to="/settings#reminders" className="inline-flex min-h-11 items-center rounded-xl bg-accent px-4.5 text-[15px] font-semibold text-on-accent">Set up a reminder</Link> : <Button onClick={() => save('doneloop-schedule.ics', 'text/calendar', calendar(goal))}><Icon name="calendar" size={18} />Get the calendar file</Button>}
+        {can ? <Link to="/settings?tab=reminders" className="inline-flex min-h-11 items-center rounded-xl bg-accent px-4.5 text-[15px] font-semibold text-on-accent">Set up a reminder</Link> : <Button onClick={() => save('doneloop-schedule.ics', 'text/calendar', calendar(goal))}><Icon name="calendar" size={18} />Get the calendar file</Button>}
         <Button kind="secondary" onClick={() => {
           setGone(true);
           try {

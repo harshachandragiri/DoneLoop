@@ -46,7 +46,7 @@ const PATIENCE = 10;
  * Records the microphone and hands over text, piece by piece. The recording itself is never kept.
  * With `onEnd`, it stops by itself when the speaker pauses, then hands over everything that was said. Silence is never sent.
  */
-export function useRecorder(onText: (text: string) => void, onEnd?: (text: string) => void, write: typeof api.listen = api.listen) {
+export function useRecorder(onText: (text: string) => void, onEnd?: (text: string) => void, write: typeof api.listen = api.listen, wait: { pause: number; patience: number } = { pause: PAUSE, patience: PATIENCE }) {
   const [state, setState] = useState<State>('idle');
   const [seconds, setSeconds] = useState(0);
   const [level, setLevel] = useState(0);
@@ -57,6 +57,8 @@ export function useRecorder(onText: (text: string) => void, onEnd?: (text: strin
   hear.current = write;
   const end = useRef(onEnd);
   end.current = onEnd;
+  const patient = useRef(wait);
+  patient.current = wait;
   const stopRef = useRef<(() => void) | null>(null);
   const alive = useRef(true);
   useEffect(() => {
@@ -162,7 +164,7 @@ export function useRecorder(onText: (text: string) => void, onEnd?: (text: strin
           } else if (voice < 2 && s - last > 0.5) voice = 0;
           floor = Math.min(0.05, loud < floor ? loud : floor * 1.03);
           if (!voice) while (size > ctx.sampleRate * 0.8 && parts.length) size -= parts.shift()!.length;
-          if (voice >= 2 ? s - last > PAUSE : s > PATIENCE) return stop();
+          if (voice >= 2 ? s - last > patient.current.pause : s > patient.current.patience) return stop();
         }
       }
       // Cuts in a quiet moment when there is one, so a word is not split in two.

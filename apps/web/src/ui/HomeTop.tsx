@@ -29,11 +29,11 @@ export function nextStep(goal: Goal, p: Progress, all: Study[]): Next {
   const ready = p.topics.find((t) => !t.passed && t.planned && t.done >= t.planned);
   if (ready)
     return ready.best === null
-      ? { label: 'Ready to prove', title: ready.title, why: 'You have studied it. Answer up to five questions, then explain it in your own words.', to: prove(ready.id), action: 'Start the check' }
+      ? { label: 'Ready to prove', title: ready.title, why: 'You have studied it. Answer questions set in real situations, then explain it in an interview.', to: prove(ready.id), action: 'Start the check' }
       : { label: 'Try again', title: ready.title, why: `Your best is ${ready.best}% and you need ${goal.passMark}%. See what to prepare first.`, to: prove(ready.id), action: 'Prepare' };
   const open = all.filter((s) => !s.done);
   const now = open.find((s) => s.day === goal.today);
-  if (now) return { label: 'Study today', title: now.title, why: `${now.kind === 'learn' ? 'Learn and practise' : 'Quick revision'}, ${duration(now.minutes)}. Tick it below when you finish.`, to: prove(now.topicId), action: 'Open this topic' };
+  if (now) return { label: 'Study today', title: now.title, why: `${now.kind === 'learn' ? 'Learn and practise' : 'Quick revision'}, ${duration(now.minutes)}. Tick it when you finish.`, to: prove(now.topicId), action: 'Open this topic' };
   const missed = open.filter((s) => s.day < goal.today);
   if (missed.length) return { label: 'Catch up', title: missed[0]!.title, why: `${duration(sum(missed))} was missed. You can spread it over the days left.`, to: '/plan', action: 'Change the plan' };
   const later = open[0];
@@ -58,7 +58,7 @@ export function NextUp({ goal, p, all }: { goal: Goal; p: Progress; all: Study[]
     ['Topics proven', `${p.topics.filter((t) => t.passed).length} of ${p.topics.length}`, `${goal.completion}% studied`],
   ];
   return (
-    <div className="grid gap-5 xl:grid-cols-2">
+    <div className="grid gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))]">
       <Panel aria-labelledby="next" className="flex flex-col items-start border-accent!">
         <p className="text-sm font-semibold text-accent">{next.label}</p>
         <h2 id="next" className="mt-1 text-2xl leading-tight font-bold">{next.title}</h2>
@@ -74,7 +74,7 @@ export function NextUp({ goal, p, all }: { goal: Goal; p: Progress; all: Study[]
           <Link to="/plan" className="inline-flex min-h-11 shrink-0 items-center font-semibold text-accent">See the plan</Link>
         </div>
         <p className="mt-1 text-[15px] text-mute">{finish(goal)}</p>
-        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-line pt-4 sm:grid-cols-4">
+        <dl className="mt-4 grid gap-x-6 gap-y-4 border-t border-line pt-4 [grid-template-columns:repeat(auto-fit,minmax(130px,1fr))]">
           {facts.map(([k, v, note]) => (
             <div key={k} className="min-w-0">
               <dt className="text-sm text-mute">{k}</dt>

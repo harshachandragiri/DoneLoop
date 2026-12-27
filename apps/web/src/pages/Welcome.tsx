@@ -1,14 +1,12 @@
-import { DEMOS, type DemoId } from '@doneloop/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from '../api.ts';
-import { timezone } from '../format.ts';
 import { Button, ErrorNote, Icon } from '../ui/kit.tsx';
 import { Terrain } from '../ui/Terrain.tsx';
 
 /** A full reload drops everything cached for whoever was here before. */
-/** Someone sent here to review a check goes on to that page once they are signed in. */
-const landing = () => (window.location.pathname.startsWith('/review/') ? window.location.pathname : '/');
+/** Someone sent here to review a check or to join an institute goes on to that page once they are signed in. */
+const landing = () => (/^\/(review|join)\//.test(window.location.pathname) ? window.location.pathname : '/');
 const enter = () => window.location.assign('/');
 const FIELD = 'h-12 w-full rounded-xl border border-line bg-well px-4 font-normal';
 
@@ -21,7 +19,7 @@ const AGENTS = [
 ] as const;
 
 export function Welcome() {
-  const [mode, setMode] = useState<'new' | 'back'>('new');
+  const [mode, setMode] = useState<'new' | 'back'>(window.location.pathname === '/sample' ? 'back' : 'new');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -43,16 +41,9 @@ export function Welcome() {
         if (now?.sample) await api.closeSample();
         await api.register({ email, password, displayName: name });
       }
-      return want ? start(want) : landing();
+      return want && (await api.current())?.role === 'learner' ? start(want) : landing();
     },
     onSuccess: (to) => window.location.assign(to),
-  });
-  const look = useMutation({
-    mutationFn: async (who: DemoId) => {
-      if (now?.sample) await api.closeSample();
-      await api.openSample(timezone(), who);
-    },
-    onSuccess: enter,
   });
   const leave = useMutation({ mutationFn: api.logout, onSuccess: () => window.location.assign('/') });
   const go = useMutation({ mutationFn: start, onSuccess: (to) => window.location.assign(to) });
@@ -70,7 +61,7 @@ export function Welcome() {
     setMode(m);
     join.reset();
   };
-  const busy = join.isPending || join.isSuccess || look.isPending || look.isSuccess || go.isPending || go.isSuccess || leave.isPending || leave.isSuccess;
+  const busy = join.isPending || join.isSuccess || go.isPending || go.isSuccess || leave.isPending || leave.isSuccess;
   return (
     <>
       <Terrain />
@@ -147,13 +138,14 @@ export function Welcome() {
               <h2 id="join" className="scroll-mt-10 text-xl font-semibold">{mode === 'new' ? 'Create your account' : 'Sign in'}</h2>
               {want && <p role="status" className="mt-1 text-[15px] text-mute">{mode === 'new' ? 'Create an account, and your plan starts right after.' : 'Sign in, and your plan starts right after.'}</p>}
                 {waiting && <p className="mt-1 text-[15px] text-mute">{mode === 'new' ? 'The work already in this browser comes with you.' : 'Work already in this browser stays behind. To keep it, create an account instead.'}</p>}
+              {window.location.pathname.startsWith('/join/') && <p role="note" className="mt-3 rounded-xl bg-tint p-3">You were invited to join an institute. First sign in or create an account. Next you see who invited you, and you decide.</p>}
               <form className="mt-4 flex flex-col gap-3.5" onSubmit={(e: FormEvent) => { e.preventDefault(); join.mutate(); }}>
                 {mode === 'new' && <label className="flex flex-col gap-1.5 font-medium">Name<input ref={nameBox} className={FIELD} value={name} maxLength={60} required autoComplete="name" onChange={(e) => setName(e.target.value)} /></label>}
                 <label className="flex flex-col gap-1.5 font-medium">Email<input ref={emailBox} className={FIELD} type="email" value={email} maxLength={200} required autoComplete="email" onChange={(e) => setEmail(e.target.value)} /></label>
                 <div className="flex flex-col gap-1.5">
                   <span className="flex items-end justify-between"><label htmlFor="password" className="font-medium">Password</label><button type="button" className="text-sm font-semibold text-accent" aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button></span>
                   <input id="password" className={FIELD} type={shown ? 'text' : 'password'} value={password} minLength={mode === 'new' ? 10 : 1} maxLength={200} required autoComplete={mode === 'new' ? 'new-password' : 'current-password'} aria-describedby="password-hint" onChange={(e) => setPassword(e.target.value)} />
-                  <p id="password-hint" className="text-sm text-mute">{mode === 'new' ? 'At least 10 characters. It cannot be reset yet, so save it somewhere safe.' : 'Passwords cannot be reset yet.'}</p>
+                  <p id="password-hint" className="text-sm text-mute">{mode === 'new' ? 'At least 10 characters. It cannot be reset yet, so save it somewhere safe.' : 'If your institute made your account, it can give you a new password.'}</p>
                 </div>
                 {join.error && <ErrorNote error={join.error} />}
                 <Button type="submit" className="min-h-12" busy={busy}>{mode === 'new' ? 'Create account' : 'Sign in'}</Button>
@@ -163,19 +155,6 @@ export function Welcome() {
             )}
           </section>
         </div>
-        <section aria-labelledby="look" className="border-t border-line pt-6">
-          <h2 id="look" className="text-lg font-semibold">Or look around first</h2>
-          <p className="mt-1 text-mute">Made-up learners with study, checks and documents. No account needed, and nothing you do there is kept.</p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            {(Object.entries(DEMOS) as [DemoId, (typeof DEMOS)[DemoId]][]).map(([id, d]) => (
-              <button key={id} type="button" disabled={busy} onClick={() => look.mutate(id)} className="chip flex flex-col items-start rounded-2xl border border-line p-4 text-left disabled:opacity-60">
-                <span className="block font-semibold">{`Open ${d.name}'s account`}</span>
-                <span className="mt-1 block text-[15px] text-mute">{`Made-up learner. ${d.about}`}</span>
-              </button>
-            ))}
-          </div>
-          {look.error && <div className="mt-3"><ErrorNote error={look.error} /></div>}
-        </section>
       </main>
     </>
   );

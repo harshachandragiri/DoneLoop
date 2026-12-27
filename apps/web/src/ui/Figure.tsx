@@ -7,15 +7,19 @@ const EChart = lazy(() => import('./EChart.tsx'));
 const SERIES = ['--series-1', '--series-2', '--series-3'];
 const number = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
-/** Example figures of a lesson. The AI gives the numbers, and this draws them. */
-export function Figure({ data }: { data: Data }) {
+/** Example figures of a lesson, where the AI gives the numbers, or `real` ones from the records. This only draws them. */
+export function Figure({ data, real = false }: { data: Data; real?: boolean }) {
   const many = data.series.length > 1;
   const withUnit = (n: number) => `${number(n)}${data.unit ? (data.unit === '%' ? '%' : ` ${data.unit}`) : ''}`;
   return (
-    <figure className="m-0 mt-5 border-t border-line pt-4">
-      <figcaption><span className="font-semibold">{data.title}</span><span className="block text-sm text-mute">{`Example figures written by AI, not real data.${data.unit ? ` Shown in ${data.unit}.` : ''}`}</span></figcaption>
+    <figure className={real ? 'm-0 w-full rounded-xl border border-line p-3' : 'm-0 mt-5 border-t border-line pt-4'}>
+      <figcaption><span className="font-semibold">{data.title}</span><span className="block text-sm text-mute">{real ? `From your records${data.unit && data.unit !== '%' ? `, in ${data.unit}` : ''}` : `Example figures written by AI, not real data.${data.unit ? ` Shown in ${data.unit}.` : ''}`}</span></figcaption>
       <Suspense fallback={<Skeleton className="mt-3 h-64" />}>
-        <EChart className="mt-3 h-64 w-full" option={(colour) => ({
+        <EChart className="mt-3 h-64 w-full" option={(colour) => (data.kind === 'pie' ? {
+          tooltip: { trigger: 'item', confine: true, formatter: `{b}: {c}${data.unit ? ` ${data.unit}` : ''} ({d}%)`, backgroundColor: colour('--solid'), borderColor: colour('--line'), textStyle: { color: colour('--ink') } },
+          // Every slice carries its own name, so one colour with gaps is enough and nobody has to match a legend.
+          series: [{ type: 'pie', radius: ['28%', '54%'], color: [colour('--series-1')], itemStyle: { borderColor: colour('--solid'), borderWidth: 3, borderRadius: 4 }, label: { color: colour('--ink'), fontSize: 13, alignTo: 'edge', edgeDistance: 2, minMargin: 6, width: 92, overflow: 'break', formatter: (p: { name: string; value: number }) => `${p.name}\n${withUnit(p.value)}` }, labelLine: { length: 8, length2: 8, lineStyle: { color: colour('--mute') } }, data: data.labels.map((name, i) => ({ name, value: data.series[0]!.values[i] })) }],
+        } : {
           color: SERIES.map(colour),
           grid: { left: 4, right: 12, top: many ? 40 : 24, bottom: 4, containLabel: true },
           ...(many && { legend: { top: 0, left: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 12, textStyle: { color: colour('--mute'), fontSize: 14 } } }),

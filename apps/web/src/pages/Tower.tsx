@@ -80,7 +80,7 @@ function Graph({ run, reply }: { run: RunDetail; reply?: string }) {
         <Status run={run} />
       </div>
       {run.fault && <p className="mt-3 rounded-xl bg-warn-tint px-4 py-2.5"><strong>Broken on purpose: {FAULTS[run.fault].name}.</strong> {struck(run) ? FAULTS[run.fault].shows : run.status === 'running' ? 'Waiting for it to happen.' : 'This run never reached that point, so nothing broke.'}</p>}
-      <div className="mt-5 grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="mt-5 grid items-start gap-6 @7xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="overflow-x-auto pb-2"><div className="flex min-w-72 flex-col items-center px-1 pt-1">
           <Ending tone="border-line bg-tint" name="person">{run.about ?? 'Started by you'}</Ending>
           {run.steps.length > 0 && <Flow steps={run.steps.filter((s) => !s.parentId)} all={run.steps} chosen={step?.id ?? null} onChoose={setPicked} first />}
@@ -128,8 +128,9 @@ export function Tower() {
   const [troubled, setTroubled] = useState(false);
   const [more, setMore] = useState(false);
   const graph = useRef<HTMLDivElement>(null);
-  const goal = useQuery({ queryKey: ['goal'], queryFn: api.goal }).data;
-  const documents = useQuery({ queryKey: ['documents'], queryFn: api.documents }).data;
+  const role = useQuery({ queryKey: ['me'], queryFn: api.me }).data?.role;
+  const goal = useQuery({ queryKey: ['goal'], queryFn: api.goal, enabled: role === 'learner' }).data;
+  const documents = useQuery({ queryKey: ['documents'], queryFn: api.documents, enabled: role === 'learner' || role === 'admin' }).data;
   const list = useQuery({ queryKey: ['runs'], queryFn: api.runs, refetchInterval: 5000, staleTime: 0 });
   const ready = documents?.some((d) => d.status === 'ready') ?? false;
   const question = fault === 'search' ? 'What are the main ideas in my documents?' : goal?.status === 'active' ? 'How much have I studied, and what comes next?' : 'What can DoneLoop do?';
@@ -195,7 +196,7 @@ export function Tower() {
           </ul>
         </details>
       )}
-      <div className="grid items-start gap-5 xl:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="@container"><div className="grid items-start gap-5 @4xl:grid-cols-[320px_minmax(0,1fr)]">
         <Panel aria-labelledby="runs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="runs" className="text-xl font-semibold">Runs</h2>
@@ -221,7 +222,7 @@ export function Tower() {
             {run ? <Graph key={run.id} run={run} reply={test.data?.runId === run.id ? test.data.reply : undefined} /> : one.error ? <ErrorNote error={one.error} /> : test.isPending || (id && one.isPending) ? <Skeleton className="h-72" /> : <><h2 id="flow" className="text-xl font-semibold">The flow</h2><p className="mt-1 text-mute">A run appears here as connected steps.</p></>}
           </Panel>
         </div>
-      </div>
+      </div></div>
     </>
   );
 }

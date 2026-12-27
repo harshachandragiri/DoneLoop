@@ -1,4 +1,5 @@
-import { ChatInfo, ChatInfoList, ChatLog, type ChatNote, ReviewSheet, type SaveReview, ConceptList, Preferences, Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type DemoId, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, FolderList, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type NewNote, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe, LearningResults, PictureAnswer, RunCosts, type AskPicture } from '@doneloop/shared';
+import { Group, GroupList, type AddStudent, type MovePeople, type SaveGroup } from '@doneloop/shared';
+import { type CheckSize, ActivityList, type ChangePassword, ClassReports, Course, CourseList, type EditInstitute, InstituteDetail, InstituteName, InstituteRow, MyInstitute, type NewInstitute, NewLogin, NewLogins, type NewPerson, type NewStudent, OpenCourseList, PersonList, Platform, type SaveCourse, type StartCourse, type SuggestTopics, TopicList, ChatInfo, ChatInfoList, ThingList, ChatLog, type ChatNote, ReviewSheet, type SaveReview, ConceptList, Preferences, Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, FolderList, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type NewNote, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe, LearningResults, PictureAnswer, RunCosts, type AskPicture } from '@doneloop/shared';
 import { z, type ZodType } from 'zod';
 
 export class ApiError extends Error {
@@ -28,7 +29,8 @@ async function call<T>(schema: ZodType<T>, method: string, path: string, body?: 
   if (!res.ok) {
     const e = ErrorBody.safeParse(data);
     // Signed out here or in another tab: back to the front page, which never asks for a session itself.
-    if (e.success && e.data.error.code === 'UNAUTHENTICATED') window.location.assign('/');
+    // The same when the account was stopped or given a new password meanwhile: the start page explains what to do.
+    if (e.success && ['UNAUTHENTICATED', 'PASSWORD_CHANGE', 'PAUSED'].includes(e.data.error.code)) window.location.assign('/');
     if (e.success) throw new ApiError(e.data.error.message, e.data.error.code, e.data.error.retryable, e.data.error.correlationId);
     throw new ApiError('The DoneLoop server is not responding. Try again shortly.', 'UNAVAILABLE', true);
   }
@@ -37,6 +39,39 @@ async function call<T>(schema: ZodType<T>, method: string, path: string, body?: 
 
 const Empty = z.object({});
 export const api = {
+  changePassword: (body: ChangePassword) => call(Me, 'POST', '/auth/password', body),
+  platform: () => call(Platform, 'GET', '/super/institutes'),
+  createInstitute: (body: NewInstitute) => call(InstituteRow, 'POST', '/super/institutes', body),
+  instituteDetail: (id: string) => call(InstituteDetail, 'GET', `/super/institutes/${id}`),
+  editInstitute: (id: string, body: EditInstitute) => call(InstituteRow, 'PATCH', `/super/institutes/${id}`, body),
+  addPerson: (id: string, body: NewPerson) => call(NewLogin, 'POST', `/super/institutes/${id}/people`, body),
+  resetPerson: (id: string, person: string) => call(NewLogin, 'POST', `/super/institutes/${id}/people/${person}/password`),
+  removePerson: (id: string, person: string) => call(Empty, 'DELETE', `/super/institutes/${id}/people/${person}`),
+  myInstitute: () => call(MyInstitute, 'GET', '/institute'),
+  students: async () => (await call(PersonList, 'GET', '/institute/people')).items,
+  addStudent: (body: AddStudent) => call(NewLogin, 'POST', '/institute/people', body),
+  addStudents: (people: NewStudent[], groupId: string | null) => call(NewLogins, 'POST', '/institute/people/list', { people, groupId }),
+  resetStudent: (person: string) => call(NewLogin, 'POST', `/institute/people/${person}/password`),
+  removeStudent: (person: string) => call(Empty, 'DELETE', `/institute/people/${person}`),
+  moveStudents: (body: MovePeople) => call(Empty, 'POST', '/institute/people/move', body),
+  groups: async () => (await call(GroupList, 'GET', '/institute/groups')).items,
+  addGroup: (body: SaveGroup) => call(Group, 'POST', '/institute/groups', body),
+  renameGroup: (id: string, body: SaveGroup) => call(Group, 'PATCH', `/institute/groups/${id}`, body),
+  deleteGroup: (id: string) => call(Empty, 'DELETE', `/institute/groups/${id}`),
+  newJoinLink: () => call(MyInstitute, 'POST', '/institute/link'),
+  activity: async () => (await call(ActivityList, 'GET', '/institute/activity')).items,
+  class: async () => (await call(ClassReports, 'GET', '/institute/class')).items,
+  courses: async () => (await call(CourseList, 'GET', '/institute/courses')).items,
+  suggestTopics: async (body: SuggestTopics) => (await call(TopicList, 'POST', '/institute/courses/suggest', body)).topics,
+  createCourse: (body: SaveCourse) => call(Course, 'POST', '/institute/courses', body),
+  saveCourse: (id: string, body: SaveCourse) => call(Course, 'PUT', `/institute/courses/${id}`, body),
+  deleteCourse: (id: string) => call(Empty, 'DELETE', `/institute/courses/${id}`),
+  publishCourse: (id: string) => call(Course, 'POST', `/institute/courses/${id}/publish`),
+  openCourses: async () => (await call(OpenCourseList, 'GET', '/courses')).items,
+  startCourse: (id: string, body: StartCourse) => call(Goal, 'POST', `/courses/${id}/start`, body),
+  invitation: (token: string) => call(InstituteName, 'GET', `/join/${encodeURIComponent(token)}`),
+  join: (token: string) => call(Empty, 'POST', `/join/${encodeURIComponent(token)}`),
+  leaveInstitute: () => call(Empty, 'DELETE', '/join'),
   preferences: () => call(Preferences, 'GET', '/learner/preferences'),
   savePreferences: (body: Preferences) => call(Preferences, 'PUT', '/learner/preferences', body),
   concepts: async () => (await call(ConceptList, 'GET', '/learner/concepts')).items,
@@ -51,7 +86,7 @@ export const api = {
   previewReplan: (id: string, body: Replan) => call(ReplanPreview, 'POST', `/goals/${id}/replan/preview`, body),
   replan: (id: string, body: Replan) => call(Goal, 'POST', `/goals/${id}/replan`, body),
   checks: async () => (await call(CheckList, 'GET', '/checks')).items,
-  startCheck: (topicId: string) => call(Check, 'POST', '/checks', { topicId }),
+  startCheck: (topicId: string, size: CheckSize) => call(Check, 'POST', '/checks', { topicId, size }),
   answerQuiz: (id: string, body: QuizAnswers) => call(Check, 'POST', `/checks/${id}/quiz`, body),
   talk: (id: string, body: Talk) => call(Check, 'POST', `/checks/${id}/talk`, body),
   askReview: (id: string, on: boolean) => call(Check, 'POST', `/checks/${id}/review`, { on }),
@@ -67,7 +102,6 @@ export const api = {
   sendCode: (body: SendCode) => call(Reminders, 'POST', '/reminders/code', body),
   confirmCode: (body: Confirm) => call(Reminders, 'POST', '/reminders/confirm', body),
   stopReminders: (token: string) => call(Empty, 'POST', '/reminders/stop', { token }),
-  openSample: (tz: string, who: DemoId = 'asha') => call(Empty, 'POST', '/sample', { timezone: tz, who }),
   runs: async () => (await call(RunList, 'GET', '/runs')).items,
   costs: async () => (await call(RunCosts, 'GET', '/runs/costs')).items,
   run: (id: string) => call(RunDetail, 'GET', `/runs/${id}`),
@@ -99,6 +133,7 @@ export const api = {
   page: (id: string, page: number) => call(DocumentPage, 'GET', `/documents/${id}/pages/${page}`),
   updateDocument: (id: string, body: UpdateDocument) => call(DocumentInfo, 'PATCH', `/documents/${id}`, body),
   assistant: (body: AskAssistant) => call(AssistantReply, 'POST', '/assistant', body),
+  things: async () => (await call(ThingList, 'GET', '/assistant/things')).items,
   chats: async () => (await call(ChatInfoList, 'GET', '/chats')).items,
   startChat: (topicId: string | null) => call(ChatInfo, 'POST', '/chats', { topicId }),
   openChat: (id: string) => call(ChatLog, 'GET', `/chats/${id}`),

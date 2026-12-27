@@ -1,13 +1,11 @@
-import { type Check, type Explain, type Gap, type Goal, type Language, LANGUAGES, type QuizAnswers, resources, SURE, type Topic } from '@doneloop/shared';
+import { CHECK_SIZES, type Check, type CheckSize, type Explain, type Gap, type Goal, type Language, LANGUAGES, type QuizAnswers, resources, SURE, type Topic } from '@doneloop/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Concepts } from '../ui/Learning.tsx';
 import { api } from '../api.ts';
 import { useAssist } from '../assist.tsx';
 import { duration, plural, shortDay } from '../format.ts';
-import { speak } from '../speech.ts';
 import { progress, slugOf } from '../study.ts';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
 import { ReadIn, useTranslated } from '../ui/ReadIn.tsx';
@@ -15,13 +13,8 @@ import { ReplanPreview } from '../ui/Replan.tsx';
 import { Figure } from '../ui/Figure.tsx';
 import { Num } from '../ui/SessionRow.tsx';
 import { HumanReview, Teaching } from '../ui/Talked.tsx';
-import { Mic, ReadAloud } from '../ui/Voice.tsx';
-
-// The board is large, so it loads only for someone who wants to draw.
-const Board = lazy(() => {
-  Object.assign(window, { EXCALIDRAW_ASSET_PATH: '/board/' });
-  return import('../ui/Board.tsx');
-});
+import { Interview } from '../ui/Interview.tsx';
+import { ReadAloud } from '../ui/Voice.tsx';
 
 const FIELD = 'w-full rounded-xl border border-line bg-well px-4 text-ink';
 const KIND: Record<Gap['kind'], [string, 'bad' | 'warn' | 'accent']> = { sure_wrong: ['Certain, but wrong', 'bad'], wrong: ['Wrong', 'warn'], missing: ['Not explained', 'warn'], unclear: ['Unclear', 'accent'], guess: ['Lucky guess', 'accent'] };
@@ -79,10 +72,10 @@ function Topics({ goal }: { goal: Goal }) {
           <PassMark key={goal.passMark} goal={goal} />
           <h2 className="mt-5 font-semibold">How a check works</h2>
           <ol className="mt-1 list-decimal pl-5 text-[15px] text-mute">
-            <li className="py-1">Up to five questions. For each, you say how sure you are.</li>
-            <li className="py-1">You explain the topic to an AI student, by voice or typing. It may get something wrong, so put it right.</li>
-            <li className="py-1">You use the topic in one real situation. You can draw if it helps.</li>
-            <li className="py-1">You see what you proved and what to prepare. The quiz and the explaining count half each.</li>
+            <li className="py-1">10, 20 or 30 questions, each set in a real situation. For each, you say how sure you are.</li>
+            <li className="py-1">An interview with an AI student, by voice or typing. You explain, define and give reasons. It may get something wrong, so put it right.</li>
+            <li className="py-1">You use the topic in one real situation. A drawing board is open the whole time.</li>
+            <li className="py-1">You see what you proved and what to prepare. The questions and the interview count half each.</li>
           </ol>
           <p className="mt-3 text-[15px] text-mute">Already know a topic? Prove it now and free its study time.</p>
         </Panel>
@@ -91,10 +84,36 @@ function Topics({ goal }: { goal: Goal }) {
   );
 }
 
-export function Quiz<T>({ check, submit, onSaved, label = 'Finish the quiz' }: { check: { questions: (Check['questions'][number] & { topic?: string })[] }; submit: (answers: QuizAnswers['answers']) => Promise<T>; onSaved: (c: T) => void; label?: string }) {
-  const [at, setAt] = useState(0);
-  const [given, setGiven] = useState<Partial<QuizAnswers['answers'][number]>[]>(() => check.questions.map(() => ({})));
-  const send = useMutation({ mutationFn: () => submit(given as QuizAnswers['answers']), onSuccess: onSaved });
+/** Answers so far stay in this browser, so a refresh in a long check loses nothing. */
+function kept(name: string | undefined, n: number): Partial<QuizAnswers['answers'][number]>[] | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(name ?? '') ?? 'null') as unknown;
+    return Array.isArray(v) && v.length === n ? v : null;
+  } catch {
+    return null;
+  }
+}
+export function Quiz<T>({ check, submit, onSaved, label = 'Finish the quiz', keepAs }: { keepAs?: string; check: { questions: (Check['questions'][number] & { topic?: string })[] }; submit: (answers: QuizAnswers['answers']) => Promise<T>; onSaved: (c: T) => void; label?: string }) {
+  const [given, setGiven] = useState<Partial<QuizAnswers['answers'][number]>[]>(() => kept(keepAs, check.questions.length) ?? check.questions.map(() => ({})));
+  const [at, setAt] = useState(() => {
+    const next = given.findIndex((a) => a.choice === undefined || a.sure === undefined);
+    return next < 0 ? given.length - 1 : next;
+  });
+  useEffect(() => {
+    if (!keepAs) return;
+    try {
+      localStorage.setItem(keepAs, JSON.stringify(given));
+    } catch {
+      // Storage can be blocked. The answers then last as long as the page.
+    }
+  }, [given, keepAs]);
+  const send = useMutation({
+    mutationFn: () => submit(given as QuizAnswers['answers']),
+    onSuccess: (c) => {
+      if (keepAs) localStorage.removeItem(keepAs);
+      onSaved(c);
+    },
+  });
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   useEffect(() => {
@@ -146,67 +165,30 @@ export function Quiz<T>({ check, submit, onSaved, label = 'Finish the quiz' }: {
   );
 }
 
-function TalkBack({ check, topic, onSaved }: { check: Check; topic: Topic; onSaved: (c: Check) => void }) {
-  const [text, setText] = useState('');
-  const [spoken, setSpoken] = useState(false);
-  const again = check.asks !== 'explain';
-  const [drawing, setDrawing] = useState(false);
-  const board = useRef<ExcalidrawImperativeAPI | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const before = useRef(check.asks);
-  useEffect(() => {
-    if (before.current !== check.asks) heading.current?.focus();
-    before.current = check.asks;
-  }, [check.asks]);
-  const send = useMutation({
-    mutationFn: async () => {
-      const drawn = drawing && board.current ? await (await import('../ui/Board.tsx')).snapshot(board.current) : undefined;
-      return api.talk(check.id, { text: text.trim(), spoken, ...(drawn && { drawing: drawn }) });
-    },
-    onSuccess: (c) => {
-      onSaved(c);
-      setText('');
-      setSpoken(false);
-      // Someone who spoke hears the question. Someone who typed reads it.
-      const back = c.turns.at(-1);
-      if (spoken && c.status === 'talk' && back?.from === 'student') speak(back.text).catch(() => {});
-    },
-  });
+const STEPS = ['Questions', 'Interview', 'Result'];
+/** Shows from the start that an interview follows the questions. */
+function Steps({ at }: { at: number }) {
   return (
-    <Panel aria-label="Explain it back" className="max-w-[860px]">
-      <p className="text-sm text-mute">Quiz finished. You see the answers at the end.</p>
-      <h2 ref={heading} tabIndex={-1} className="mt-1 text-[21px] leading-snug font-semibold outline-none">{check.asks === 'apply' ? 'Now use it in a real situation' : again ? 'Your student answers back' : `Explain ${topic.title} to a student who has never heard of it`}</h2>
-      {!again && <p className="mt-1 text-mute">Say what it is, why it matters, and one real example. A minute or two is enough. Your ideas count, not your grammar, accent or language.</p>}
-      {check.asks === 'reply' && <p className="mt-1 text-mute">Students can misunderstand. If something is wrong, put it right and say why.</p>}
-      {check.asks === 'apply' && <p className="mt-1 text-mute">Say what you would do, and why.</p>}
-      {again && (
-        <ol className="mt-4 flex flex-col gap-3">
-          {check.turns.map((t, i) => (
-            <li key={i} className={`max-w-[92%] rounded-2xl px-4 py-3 ${t.from === 'you' ? 'self-end bg-tint' : 'border border-line bg-well'}`}>
-              <span className="block text-sm text-mute">{t.from === 'you' ? 'You' : 'AI student'}</span>
-              <span className="block break-words whitespace-pre-wrap">{t.text}</span>
-              {t.from === 'student' && <ReadAloud text={t.text} className="mt-1 flex" />}
-            </li>
-          ))}
-        </ol>
-      )}
-      <div className="mt-4"><Mic disabled={send.isPending} onText={(t) => { setSpoken(true); setText((old) => `${old.trim()} ${t}`.trim()); }} /></div>
-      <label className="mt-4 flex flex-col gap-1.5 font-medium">
-        {again ? 'Your answer' : 'Your explanation'}
-        <textarea className={`${FIELD} min-h-36 py-3 font-normal`} maxLength={6000} value={text} placeholder="Speak, or type here. You can correct the words before you send them." onChange={(e) => setText(e.target.value)} />
-      </label>
-      {check.asks === 'apply' && (
-        <section aria-label="Drawing" className="mt-4">
-          {drawing ? <Suspense fallback={<Skeleton className="h-[460px]" />}><Board onReady={(b) => { board.current = b; }} /></Suspense> : <Button kind="secondary" disabled={send.isPending} onClick={() => setDrawing(true)}>Add a drawing</Button>}
-          <p className="mt-2 text-sm text-mute">{`Optional. ${check.draw ? `You could draw: ${check.draw.replace(/\.$/, '')}. ` : ''}A drawing can raise your mark and never lowers it.`}{drawing && <button type="button" className="ml-2 min-h-9 font-semibold text-accent" onClick={() => { setDrawing(false); board.current = null; }}>Remove the drawing</button>}</p>
-        </section>
-      )}
-      {send.error && <div className="mt-3"><ErrorNote error={send.error} /></div>}
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button busy={send.isPending} disabled={text.trim().length < 20} onClick={() => send.mutate()}>{check.asks === 'apply' ? 'Send and see my result' : 'Send'}</Button>
-        <span role="status" className="text-sm text-mute">{send.isPending ? (check.asks === 'apply' ? 'Looking for each idea in your words' : 'Your student is thinking') : ''}</span>
+    <ol aria-label="Steps of this check" className="flex flex-wrap gap-2">
+      {STEPS.map((s, i) => <li key={s} aria-current={i === at ? 'step' : undefined} className={`flex min-h-10 items-center gap-2 rounded-full border px-4 text-[15px] font-semibold ${i === at ? 'border-accent bg-tint' : 'border-line text-mute'}`}>{i < at ? <Icon name="check" size={16} /> : <span aria-hidden="true">{i + 1}</span>}{s}</li>)}
+    </ol>
+  );
+}
+const ABOUT: Record<CheckSize, string> = { 10: 'Short', 20: 'Normal', 30: 'Full' };
+function SizePick({ size, onChange }: { size: CheckSize; onChange: (n: CheckSize) => void }) {
+  return (
+    <fieldset className="m-0 border-0 p-0">
+      <legend className="mb-2 font-semibold">How many questions?</legend>
+      <div className="grid max-w-[460px] grid-cols-3 gap-2">
+        {CHECK_SIZES.map((n) => (
+          <label key={n} className="flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-xl border border-line bg-well px-2 text-center font-semibold text-mute has-checked:border-accent has-checked:bg-tint has-checked:text-ink has-focus-visible:outline-3 has-focus-visible:outline-accent">
+            <input type="radio" name="size" className="sr-only" checked={size === n} onChange={() => onChange(n)} />
+            {n}
+            <span className="text-sm font-normal">{ABOUT[n]}</span>
+          </label>
+        ))}
       </div>
-    </Panel>
+    </fieldset>
   );
 }
 
@@ -249,11 +231,12 @@ function NextStep({ goal, topic, first, busy, onLearn }: { goal: Goal; topic: To
 }
 
 /** What to prepare, then the learner decides how. */
-function Prepare({ goal, topic, gaps, onStart, starting, label }: { goal: Goal; topic: Topic; gaps: Gap[]; onStart: () => void; starting: boolean; label: string }) {
+function Prepare({ goal, topic, gaps, onStart, starting, label, pick }: { pick: ReactNode; goal: Goal; topic: Topic; gaps: Gap[]; onStart: () => void; starting: boolean; label: string }) {
   const [language, setLanguage] = useState(saved);
   const [about, setAbout] = useState<string | null>(gaps[0]?.about ?? null);
   const [extra, setExtra] = useState<number | null>(null);
   const [added, setAdded] = useState(false);
+  const [every, setEvery] = useState(false);
   const lesson = useMutation({ mutationFn: (need: string | null) => api.explain({ topicId: topic.id, about: need?.slice(0, 300) ?? null, language }) });
   const before = topic.requires.map((r) => goal.topics[r]!).filter((t) => !t.passed);
   const ask = (need: string | null) => {
@@ -266,7 +249,7 @@ function Prepare({ goal, topic, gaps, onStart, starting, label }: { goal: Goal; 
       <h2 id="prepare" className="text-xl font-semibold">{gaps.length ? 'Prepare these first' : 'What you need for this topic'}</h2>
       {gaps.length ? (
         <ul className="mt-2">
-          {gaps.map((g, i) => (
+          {gaps.slice(0, every ? undefined : 5).map((g, i) => (
             <li key={i} className="flex flex-wrap items-start gap-x-4 gap-y-2 border-t border-line py-3 first:border-0">
               <div className="min-w-0 flex-[1_1_260px]">
                 <p className="flex flex-wrap items-center gap-2 font-semibold">{g.about}<Pill tone={KIND[g.kind][1]}>{KIND[g.kind][0]}</Pill></p>
@@ -283,6 +266,7 @@ function Prepare({ goal, topic, gaps, onStart, starting, label }: { goal: Goal; 
         </ul>
       )}
 
+      {gaps.length > 5 && !every && <button type="button" className="min-h-11 font-semibold text-accent" onClick={() => setEvery(true)}>{`Show ${gaps.length - 5} more`}</button>}
       <h3 className="mt-6 text-lg font-semibold">How do you want to continue?</h3>
       <div className="mt-3 grid gap-5 lg:grid-cols-3">
         <section aria-label="Help from AI" className="flex flex-col items-start gap-3 rounded-xl border border-line bg-well p-4">
@@ -337,7 +321,7 @@ function Prepare({ goal, topic, gaps, onStart, starting, label }: { goal: Goal; 
           )}
         </article>
       )}
-      <div className="mt-6 border-t border-line pt-5"><Button busy={starting} onClick={onStart}>{starting ? 'Writing your questions' : label}</Button></div>
+      <div className="mt-6 flex flex-col items-start gap-4 border-t border-line pt-5">{pick}<Button busy={starting} onClick={onStart}>{starting ? 'Writing your questions' : label}</Button></div>
     </Panel>
   );
 }
@@ -436,7 +420,9 @@ function CheckTopic({ goal, topic }: { goal: Goal; topic: Topic }) {
     if (c.status === 'finished') for (const key of ['goal', 'concepts', 'results']) void qc.invalidateQueries({ queryKey: [key] });
     window.scrollTo(0, 0);
   };
-  const start = useMutation({ mutationFn: () => api.startCheck(topic.id), onSuccess: keep });
+  const [size, setSize] = useState<CheckSize>(20);
+  const pick = <SizePick size={size} onChange={setSize} />;
+  const start = useMutation({ mutationFn: () => api.startCheck(topic.id, size), onSuccess: keep });
   if (q.isPending) return <Skeleton className="h-96" />;
   if (q.error) return <ErrorNote error={q.error} onRetry={() => void q.refetch()} />;
   const mine = q.data.filter((c) => c.topicId === topic.id);
@@ -454,26 +440,28 @@ function CheckTopic({ goal, topic }: { goal: Goal; topic: Topic }) {
         <PageHeader title={topic.title}>{topic.objective}</PageHeader>
         <TopicChat topicId={topic.id} />
       </div>
+      {open && <Steps at={open.status === 'quiz' ? 0 : 1} />}
       {start.error && <ErrorNote error={start.error} onRetry={go} />}
       {start.isPending && <p role="status" className="text-mute">Writing new questions, then solving them again to check the answers. This can take up to a minute.</p>}
-      {open?.status === 'quiz' && <Quiz key={open.id} check={open} submit={(answers) => api.answerQuiz(open.id, { answers })} onSaved={keep} />}
-      {open?.status === 'talk' && <TalkBack key={open.id} check={open} topic={topic} onSaved={keep} />}
+      {open?.status === 'quiz' && <Quiz key={open.id} keepAs={`dl-quiz-${open.id}`} label="Go to the interview" check={open} submit={(answers) => api.answerQuiz(open.id, { answers })} onSaved={keep} />}
+      {open?.status === 'talk' && <Interview key={open.id} check={open} topic={topic} onSaved={keep} />}
       {!open && last && (
-        <Result key={last.id} check={last} goal={goal} topic={topic} next={last.passed && !last.gaps.length ? <Button kind="secondary" className="self-start" busy={start.isPending} onClick={go}>Try new questions</Button> : <Prepare key={`p${last.id}`} goal={goal} topic={topic} gaps={last.gaps} onStart={go} starting={start.isPending} label="Try again with new questions" />} />
+        <Result key={last.id} check={last} goal={goal} topic={topic} next={last.passed && !last.gaps.length ? <Button kind="secondary" className="self-start" busy={start.isPending} onClick={go}>Try new questions</Button> : <Prepare key={`p${last.id}`} goal={goal} topic={topic} gaps={last.gaps} onStart={go} starting={start.isPending} label="Try again with new questions" pick={pick} />} />
       )}
       {!open && last && <Concepts goal={goal} topic={topic} />}
       {!open && last && <HumanReview key={`h${last.id}`} check={last} onSaved={keep} sample={Boolean(me?.sample)} />}
       {!open && !last && (
         <Panel aria-labelledby="ready" className="max-w-[860px]">
           <h2 id="ready" className="text-xl font-semibold">How ready do you feel?</h2>
-          <p className="mt-1 text-mute">{`Up to five questions, then you explain it back. About 10 minutes. You need ${goal.passMark}% to pass.`}</p>
+          <p className="mt-1 text-mute">{`First, questions set in real situations. Then an interview by voice or typing, with a drawing board. Each counts half, and you need ${goal.passMark}% to pass.`}</p>
+          <div className="mt-4">{pick}</div>
           <div className="mt-4 flex flex-wrap gap-3">
             <Button busy={start.isPending} onClick={go}>{start.isPending ? 'Writing your questions' : "I'm ready"}</Button>
             <Button kind="secondary" aria-expanded={unsure} disabled={start.isPending} onClick={() => setUnsure(true)}>I'm not sure yet</Button>
           </div>
         </Panel>
       )}
-      {!open && !last && unsure && <Prepare goal={goal} topic={topic} gaps={[]} onStart={go} starting={start.isPending} label="I'm ready now" />}
+      {!open && !last && unsure && <Prepare goal={goal} topic={topic} gaps={[]} onStart={go} starting={start.isPending} label="I'm ready now" pick={pick} />}
     </>
   );
 }

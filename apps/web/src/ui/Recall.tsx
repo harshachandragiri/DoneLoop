@@ -9,7 +9,7 @@ import { Button, ErrorNote, Panel, Pill } from './kit.tsx';
 import { Num } from './SessionRow.tsx';
 
 /** Revisions that are due and not ticked, one for each topic. */
-const due = (goal: Goal): Study[] => [...new Map(studies(goal).filter((s) => s.kind === 'revise' && !s.done && s.day <= goal.today).reverse().map((s) => [s.topicId, s])).values()].reverse();
+export const recallsDue = (goal: Goal): Study[] => [...new Map(studies(goal).filter((s) => s.kind === 'revise' && !s.done && s.day <= goal.today).reverse().map((s) => [s.topicId, s])).values()].reverse();
 
 /** A revision is worth more when it begins with remembering. */
 export function RecallDue({ goal }: { goal: Goal }) {
@@ -22,7 +22,7 @@ export function RecallDue({ goal }: { goal: Goal }) {
       void go(`/practice-test?id=${t.id}`);
     },
   });
-  const list = due(goal);
+  const list = recallsDue(goal);
   if (!list.length) return null;
   return (
     <Panel aria-labelledby="recall">
@@ -45,7 +45,7 @@ export function RecallDue({ goal }: { goal: Goal }) {
 /** After a recall check, the learner decides whether the revision is finished. */
 export function FinishRevision({ goal, test }: { goal: Goal; test: TopicTest }) {
   const mark = useMark();
-  const open = due(goal).find((s) => s.topicId === test.topicIds[0]);
+  const open = recallsDue(goal).find((s) => s.topicId === test.topicIds[0]);
   return (
     <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
       {open && <Button busy={mark.isPending} onClick={() => mark.mutate({ ids: open.ids, done: true })}>Mark this revision as done</Button>}

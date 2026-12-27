@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
 import { answersMd, calendar, checksMd, everything, logCsv, save } from '../download.ts';
@@ -8,10 +8,31 @@ import { monday, progress, step, weekday } from '../study.ts';
 import { Bars, Legend, Path, Table } from '../ui/Charts.tsx';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Skeleton } from '../ui/kit.tsx';
 import { ConceptMap } from '../ui/ConceptMap.tsx';
+import { Rack } from '../ui/Rack.tsx';
 import { LearningResults } from '../ui/Recall.tsx';
+import { Tabs, useTab, type Tab } from '../ui/Tabs.tsx';
 import { CheckLog, Confidence, Understanding } from '../ui/Understanding.tsx';
 
+type Part = 'tubes' | 'time' | 'understanding';
+const PARTS: Tab<Part>[] = [['tubes', 'Test tubes'], ['time', 'Study time'], ['understanding', 'Understanding']];
+
 export function Progress() {
+  const [part, setPart] = useTab(PARTS, 'show');
+  const [showFiles, setFiles] = useState(false);
+  // The report has every section, whichever one is open.
+  const [report, setReport] = useState(false);
+  useEffect(() => {
+    if (!report) return;
+    const done = () => setReport(false);
+    addEventListener('afterprint', done);
+    // The charts need a moment to be drawn before the page is printed.
+    const t = setTimeout(() => print(), 700);
+    return () => {
+      clearTimeout(t);
+      removeEventListener('afterprint', done);
+    };
+  }, [report]);
+  const on = (p: Part) => report || part === p;
   const q = useQuery({ queryKey: ['goal'], queryFn: api.goal });
   const docs = useQuery({ queryKey: ['documents'], queryFn: api.documents });
   const answers = useQuery({ queryKey: ['answers'], queryFn: api.answers });
@@ -44,19 +65,37 @@ export function Progress() {
   ];
   const ready = docs.data && answers.data && checks.data;
   const files: [string, string, boolean, () => void][] = [
-    ['Progress report', 'This page as a PDF. Choose "Save as PDF" in the print window.', true, () => print()],
+    ['Progress report', 'All three sections as a PDF. Choose "Save as PDF" in the print window.', true, () => setReport(true)],
     ['Study log', 'Every session, planned and done, as a CSV for Excel or Sheets.', true, () => save('doneloop-study-log.csv', 'text/csv', logCsv(goal))],
     ['Calendar', 'Your schedule for Google, Apple or Outlook calendar.', true, () => save('doneloop-schedule.ics', 'text/calendar', calendar(goal))],
     ['Check results', 'Every finished check: your answers, the right ones, what you explained and what to prepare.', Boolean(checks.data?.some((c) => c.review)), () => save('doneloop-checks.md', 'text/markdown', checksMd(goal, checks.data ?? []))],
     ['Questions and answers', 'Your latest 30, with quotes and page numbers.', Boolean(answers.data?.length), () => save('doneloop-answers.md', 'text/markdown', answersMd(answers.data ?? []))],
     ['All my data', 'Goal, sessions, checks, document details and answers as one JSON file.', Boolean(ready), () => save('doneloop-data.json', 'application/json', everything(goal, docs.data ?? [], answers.data ?? [], checks.data ?? []))],
   ];
+  const downloads = (
+      <Panel id="downloads" aria-labelledby="dl" className="print:hidden">
+        <h2 id="dl" className="text-xl font-semibold">Download</h2>
+        <ul className="mt-2">
+          {files.map(([name, about, can, go]) => (
+            <li key={name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line py-3 first:border-0">
+              <div className="min-w-0 flex-[1_1_240px]"><h3 className="font-semibold">{name}</h3><p className="text-[15px] text-mute">{about}</p></div>
+              <Button kind="secondary" aria-label={`Download: ${name}`} disabled={!can} onClick={go}><Icon name="download" size={18} />Download</Button>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-sm text-mute">Original files are on the <Link to="/documents" className="font-semibold text-accent">Documents</Link> page, on each card.</p>
+      </Panel>
+  );
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageHeader title="Progress">{goal.title}</PageHeader>
-        <a href="#downloads" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-solid px-4 font-semibold print:hidden"><Icon name="download" size={18} />Download</a>
+        <Button kind="secondary" className="print:hidden" aria-expanded={showFiles} aria-controls="downloads" onClick={() => setFiles(!showFiles)}><Icon name="download" size={18} />Download</Button>
       </div>
+      {showFiles && downloads}
+      <div className="print:hidden"><Tabs tabs={PARTS} now={part} onPick={setPart} label="Progress" /></div>
+      {on('tubes') && <Rack goal={goal} />}
+      {on('time') && <>
       <Panel aria-label="Summary">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
           {facts.map(([k, v, note]) => (
@@ -92,6 +131,8 @@ export function Progress() {
           <Table points={p.weeks} label={shortDay} />
         </Panel>
       </div>
+      </>}
+      {on('understanding') && <>
       <Understanding goal={goal} topics={p.topics} />
       <LearningResults goal={goal} />
       <ConceptMap goal={goal} />
@@ -99,18 +140,7 @@ export function Progress() {
         <CheckLog goal={goal} checks={checks.data ?? []} />
         <Confidence checks={checks.data ?? []} />
       </div>
-      <Panel id="downloads" aria-labelledby="dl" className="print:hidden">
-        <h2 id="dl" className="text-xl font-semibold">Download</h2>
-        <ul className="mt-2">
-          {files.map(([name, about, on, go]) => (
-            <li key={name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line py-3 first:border-0">
-              <div className="min-w-0 flex-[1_1_240px]"><h3 className="font-semibold">{name}</h3><p className="text-[15px] text-mute">{about}</p></div>
-              <Button kind="secondary" aria-label={`Download: ${name}`} disabled={!on} onClick={go}><Icon name="download" size={18} />Download</Button>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-2 text-sm text-mute">Original files are on the <Link to="/documents" className="font-semibold text-accent">Documents</Link> page, on each card.</p>
-      </Panel>
+      </>}
     </>
   );
 }
