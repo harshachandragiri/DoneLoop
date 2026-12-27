@@ -1,5 +1,5 @@
-import { Body, Controller, HttpCode, Inject, Injectable, Post, Req } from '@nestjs/common';
-import { AskAssistant, type AssistantReply } from '@doneloop/shared';
+import { Body, Controller, Get, HttpCode, Inject, Injectable, Post, Req } from '@nestjs/common';
+import { AskAssistant, slugOf, type AssistantReply, type Goal, type Thing } from '@doneloop/shared';
 import type { Request } from 'express';
 import { DocumentService } from '../documents/documents.ts';
 import { AppError, parse } from '../errors.ts';
@@ -8,13 +8,17 @@ import { ReminderService } from '../reminders/reminders.ts';
 import { RunService } from '../runs/runs.ts';
 import type { Message } from '../sarvam/client.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
-import { SessionService } from '../session/session.ts';
+import { ANYONE, SessionService } from '../session/session.ts';
 import { CheckService } from '../checks/checks.ts';
 import { TestService } from '../checks/tests.ts';
-import { answerAnything, honest, type Tools } from './agent.ts';
+import { ANSWERED, answerAnything, honest, ONE_QUESTION, type Scene, type Tools } from './agent.ts';
+import { LEARNING } from './learning.ts';
+import { link, type Named } from './names.ts';
+import { WaitService } from './waits.ts';
 import { LearnerService } from '../learner/learner.ts';
 import { ChatService, repeats } from './chats.ts';
 import { records } from './records.ts';
+import { pick, StaffAssistant } from './staff.ts';
 import { describe, direct, Intent, outline, plainAnswer, propose, SYSTEM } from './understand.ts';
 
 /** Answers questions and prepares changes. It never writes: accepting a preview goes through the ordinary endpoints. */
@@ -30,13 +34,20 @@ export class AssistantService {
     @Inject(SarvamService) private readonly sarvam: SarvamService,
     @Inject(LearnerService) private readonly learner: LearnerService,
     @Inject(ChatService) private readonly chats: ChatService,
+    @Inject(WaitService) private readonly waits: WaitService,
   ) {}
 
+  /** What a question can name or point at with "@". */
+  async things(userId: string): Promise<Named[]> {
+    const [goal, documents] = await Promise.all([this.goals.current(userId), this.documents.list(userId)]);
+    return thingsOf(goal, documents);
+  }
+
   /** Answers, and keeps the turn when it belongs to a chat. */
-  async ask(userId: string, ask: AskAssistant): Promise<AssistantReply> {
+  async ask(userId: string, ask: AskAssistant, place = ''): Promise<AssistantReply> {
     // Checked first, so nothing is paid for when the chat is not theirs.
     const chat = ask.chatId ? await this.chats.one(userId, ask.chatId) : null;
-    const reply = (await this.open(userId, ask.message)) ?? (await this.reply(userId, ask, chat));
+    const reply = (await this.open(userId, ask.message)) ?? (await this.reply(userId, ask, chat, place));
     if (chat) await this.chats.turn(userId, chat.id, ask.message, reply);
     return reply;
   }
@@ -50,7 +61,7 @@ export class AssistantService {
     return { runId: null, reply: 'That question is in a quiz you have open, so I will not answer it here. Finish the quiz, and you will see every answer with the reason.', proposal: null, links: [check ? { to: `/prove?topic=${check.topicId}`, label: 'Your check' } : { to: `/practice-test?id=${test!.id}`, label: 'Your practice test' }], asking: null, sources: [], answer: null, steps: [], tables: [] };
   }
 
-  private async reply(userId: string, ask: AskAssistant, chat: { id: string; topicId: string | null } | null): Promise<AssistantReply> {
+  private async reply(userId: string, ask: AskAssistant, chat: { id: string; topicId: string | null } | null, place: string): Promise<AssistantReply> {
     if (!isTimezone(ask.timezone)) throw new AppError(400, 'VALIDATION_FAILED', 'timezone: unknown time zone');
     const known = direct(ask.message);
     if (known) return known;
@@ -64,7 +75,11 @@ export class AssistantService {
     const history = ask.history.map((h): Message => ({ role: h.from === 'you' ? 'user' : 'assistant', content: h.text }));
     const ready = new Set(documents.filter((d) => d.status === 'ready').map((d) => d.id));
     const picked = ask.selected.filter((id) => ready.has(id));
+    const things = thingsOf(goal, documents);
+    const scene: Scene = { things, page: seen(ask.page, things, goal), refs: pick(ask.refs, things) };
+    for (const r of ask.refs ?? []) if (r.kind === 'document' && ready.has(r.id) && !picked.includes(r.id)) picked.push(r.id);
     return this.runs.run(userId, 'Assistant', async (ctx) => {
+      const wait = ask.resume ? await this.waits.take(userId, ask.resume) : null;
       const opts = { onCall: ctx.onCall };
       const understand = async (request: string | null) => {
         const messages: Message[] = [{ role: 'system', content: `${SYSTEM}\n${about}` }, ...history, { role: 'user', content: request ? `${ask.message}\nWorked out from their records, so do exactly this: ${request}` : ask.message }];
@@ -84,23 +99,64 @@ export class AssistantService {
         documents: async (question) => (ready.size ? this.documents.ask(userId, { question, documentIds: picked }) : null),
         act: async (request) => prepare(await understand(request)),
       };
-      const knows = `${outline(state, ask)}\n<learner>\n${learner}\n</learner>${topic ? `\nThis chat is about topic ${topic.position + 1}, ${topic.title.replace(/[<>]/g, ' ')}. A message without a subject is about it.` : ''}${earlier ? `\n<earlier_chats>\n${earlier}\n</earlier_chats>` : ''}`;
-      const full = await this.learner.rewrite(ask.message, history, ctx, (q) => honest(q, [ask.message, knows, ...history.map((h) => h.content)].join('\n')));
-      const reply = await answerAnything(this.sarvam.client, full ? { ...ask, message: `${ask.message}\nIn full: ${full}` } : ask, history, knows, state.today, tools, ctx.step, opts);
-      return { ...reply, steps: full ? [`Read your message as: ${full}`, ...reply.steps] : reply.steps, runId: ctx.runId };
+      const knows = `${outline(state, ask)}${place}\n<learner>\n${learner}\n</learner>${topic ? `\nThis chat is about topic ${topic.position + 1}, ${topic.title.replace(/[<>]/g, ' ')}. A message without a subject is about it.` : ''}${earlier ? `\n<earlier_chats>\n${earlier}\n</earlier_chats>` : ''}`;
+      // Their answer to a question that they asked to be asked. Written out as a request, it would no longer be an answer.
+      const answering = ONE_QUESTION.test(ask.history.at(-2)?.text ?? '') && !/\?\s*$/.test(ask.message);
+      const full = wait || answering ? null : await this.learner.rewrite(ask.message, history, ctx, (q) => honest(q, [ask.message, knows, ...history.map((h) => h.content)].join('\n')));
+      try {
+        const { reply, waiting } = await answerAnything({ client: this.sarvam.client, ask: answering ? { ...ask, message: `${ask.message}\n<meaning>${ANSWERED} Say first whether it is right, then why in one or two sentences, and correct what is wrong. Use finish.</meaning>` } : full ? { ...ask, message: `${ask.message}\n<meaning>${full}</meaning>` } : ask, history, state: knows, today: state.today, tools, step: ctx.step, opts, desk: LEARNING, scene }, wait ? { id: ask.resume!, saver: wait.saver } : undefined);
+        if (waiting) await this.waits.keep(userId, waiting.id, waiting.saver, waiting.choices);
+        return { ...reply, steps: full ? [`Read your message as: ${full}`, ...reply.steps] : reply.steps, runId: ctx.runId };
+      } catch (e) {
+        // The question is still open when the answer to it could not be worked out.
+        await wait?.back();
+        throw e;
+      }
     }, ask.message);
   }
+}
+
+const thingsOf = (goal: Goal | null, documents: { id: string; name: string; folder: string }[]): Named[] => [
+  ...(goal?.topics ?? []).map((t, i): Named => ({ kind: 'topic', id: t.id, name: t.title, note: `Topic ${i + 1}`, field: 'topic', value: t.title })),
+  ...documents.map((d): Named => ({ kind: 'document', id: d.id, name: d.name, note: d.folder, field: 'name', value: d.name })),
+];
+/** An address can hold letters of any script, or be broken. */
+const decode = (s: string | undefined) => {
+  try {
+    return s && decodeURIComponent(s);
+  } catch {
+    return undefined;
+  }
+};
+const PAGES: Record<string, string> = { '/': 'Home, with what to do today', '/schedule': 'their schedule', '/progress': 'their progress, with their topics as test tubes', '/documents': 'their documents', '/plan': 'their plan', '/prove': 'the page to prove topics', '/practice-test': 'a practice test' };
+/** What a learner has open. A topic is in the address by its name or its id. */
+function seen(page: string, things: Named[], goal: Goal | null): Scene['page'] {
+  const url = new URL(page, 'http://page');
+  const said = decode(/^\/prove\/([^/]+)/.exec(url.pathname)?.[1]) ?? url.searchParams.get('topic');
+  const topic = said ? things.find((t) => t.kind === 'topic' && (t.id === said || (goal && slugOf(goal, t.id) === said))) : undefined;
+  const text = PAGES[`/${url.pathname.split('/')[1]}`] ?? '';
+  return { text: topic && goal ? `${text}, on the topic "${topic.name.replace(/[<>\n]/g, ' ')}"` : text, links: topic ? [link(topic, 'page')] : [] };
 }
 
 @Controller('api/v1/assistant')
 export class AssistantController {
   constructor(
     @Inject(AssistantService) private readonly assistant: AssistantService,
+    @Inject(StaffAssistant) private readonly staff: StaffAssistant,
     @Inject(SessionService) private readonly sessions: SessionService,
   ) {}
+  /** What can be picked with "@". */
+  @Get('things')
+  async things(@Req() req: Request): Promise<{ items: Thing[] }> {
+    const user = await this.sessions.require(req, ANYONE);
+    const all = user.role === 'learner' ? await this.assistant.things(user.id) : await this.staff.things(user);
+    return { items: all.map(({ kind, id, name, note }) => ({ kind, id, name, note })) };
+  }
   @Post()
   @HttpCode(200)
   async ask(@Req() req: Request, @Body() body: unknown) {
-    return this.assistant.ask((await this.sessions.require(req)).id, parse(AskAssistant, body));
+    const user = await this.sessions.require(req, ANYONE);
+    const ask = parse(AskAssistant, body);
+    return user.role === 'learner' ? this.assistant.ask(user.id, ask, user.institute ? `\nThey are a student of ${user.institute.name.replace(/[<>\n]/g, ' ')} in ${user.institute.city.replace(/[<>\n]/g, ' ')}.` : '') : this.staff.ask(user, ask);
   }
 }

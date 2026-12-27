@@ -11,7 +11,7 @@ import { RunService, type RunContext } from '../runs/runs.ts';
 import { SarvamError } from '../sarvam/client.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
 import { SessionService } from '../session/session.ts';
-import { answerFrom, type Source } from './answer.ts';
+import { answerFrom, topicOf, type Source } from './answer.ts';
 import { countPages, MAX_BYTES, MAX_PAGES, PAGES_PER_JOB, sniff, splitPdf } from './files.ts';
 import { chunk, toPlain, unmark, type Page } from './text.ts';
 
@@ -22,7 +22,7 @@ const MAX_DOCUMENTS = 25;
 const MAX_FOLDERS = 30;
 const EMBED_BATCH = 32;
 const CANDIDATES = 20;
-const SOURCES = 6;
+const SOURCES = 8;
 
 async function eachLimit<T, R>(items: T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -190,8 +190,9 @@ export class DocumentService {
     const ready = await this.db.select({ id: documents.id }).from(documents).where(scope);
     if (!ready.length) throw new AppError(409, 'NO_DOCUMENTS', 'Upload a document and wait until it is ready before asking.');
     return this.runs.run(userId, 'Answer from documents', async (ctx) => {
-      const sources = await this.search(userId, ready.map((d) => d.id), question, ctx);
-      const result = await ctx.step('Write and check the answer', () => answerFrom(this.sarvam.client, question, sources, { onCall: ctx.onCall }), (r) =>
+      const asked = topicOf(question);
+      const sources = await this.search(userId, ready.map((d) => d.id), asked, ctx);
+      const result = await ctx.step('Write and check the answer', () => answerFrom(this.sarvam.client, asked, sources, { onCall: ctx.onCall }), (r) =>
         r.grounding === 'not_found' ? 'Not supported by the documents' : `${r.parts.length} sentences with checked quotes`);
       const [row] = await this.db.insert(answers).values({ userId, question, ...result }).returning();
       return { id: row!.id, question, ...result, createdAt: row!.createdAt.toISOString() };
@@ -209,7 +210,8 @@ export class DocumentService {
   }
 
   private async search(userId: string, ids: string[], question: string, ctx: RunContext): Promise<Source[]> {
-    const within = and(eq(chunks.userId, userId), inArray(chunks.documentId, ids));
+    // A contents page names every subject and explains none.
+    const within = and(eq(chunks.userId, userId), inArray(chunks.documentId, ids), sql`${chunks.content} not like '%. . . . . . . .%'`, sql`${chunks.content} not like '%..........%'`);
     const top = async (order: SQL, extra?: SQL) => (await this.db.select({ id: chunks.id }).from(chunks).where(and(within, extra)).orderBy(order).limit(CANDIDATES)).map((r) => r.id);
     const byMeaning = async () => {
       const [q] = await this.sarvam.client.embed('query', [question], { onCall: ctx.onCall });
@@ -310,7 +312,7 @@ export class DocumentController {
     @Inject(SessionService) private readonly sessions: SessionService,
   ) {}
   private async uid(req: Request) {
-    return (await this.sessions.require(req)).id;
+    return (await this.sessions.require(req, ['learner', 'admin'])).id;
   }
   @Get()
   async list(@Req() req: Request) {

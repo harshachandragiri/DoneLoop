@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { addDays, daysBetween, feasibility, remaining } from '../goals/scheduler.ts';
 
 const ACTIONS = ['none', 'open_page', 'fill_goal', 'change_plan', 'change_topics', 'check_topic', 'mark_sessions', 'approve_plan', 'move_documents'] as const;
-export const PAGES = { overview: ['/', 'Home'], goal: ['/plan', 'Plan'], schedule: ['/schedule', 'Schedule'], progress: ['/progress', 'Progress'], check: ['/prove', 'Prove it'], practice: ['/practice-test', 'Practice test'], documents: ['/documents', 'Documents'], control_tower: ['/control-tower', 'Control Tower'], settings: ['/settings', 'Settings'] } as const;
+export const PAGES = { overview: ['/', 'Home'], tubes: ['/progress', 'Test tubes'], goal: ['/plan', 'Plan'], schedule: ['/schedule', 'Schedule'], progress: ['/progress', 'Progress'], check: ['/prove', 'Prove it'], practice: ['/practice-test', 'Practice test'], documents: ['/documents', 'Documents'], control_tower: ['/control-tower', 'Control Tower'], settings: ['/settings', 'Settings'] } as const;
 
 /** What the model may say. It has no way to save anything. */
 export const Intent = z.object({
@@ -110,13 +110,14 @@ const NOTHING = { runId: null, asking: null, links: [], sources: [], tables: [],
 const opens = (to: string, label: string): AssistantReply => ({ ...NOTHING, reply: `Do you mean open ${label}?`, proposal: { kind: 'open', to, title: `Open ${label}`, rows: [], note: null } });
 
 const WORDS: [RegExp, keyof typeof PAGES][] = [
+  [/(?:test ?)?tubes?/, 'tubes'],
   [/progress|प्रोग्रेस|ప్రోగ్రెస్/, 'progress'], [/schedule|calendar|शेड्यूल|షెడ్యూల్/, 'schedule'], [/documents?|docs|files|डॉक्यूमेंट|డాక్యుమెంట్స్|డాక్యుమెంట్/, 'documents'], [/settings?|सेटिंग/, 'settings'],
   [/overview|home|होम/, 'overview'], [/practice(?: tests?)?/, 'practice'], [/(?:control )?tower/, 'control_tower'], [/prove|quiz(zes)?|tests?|checks?/, 'check'], [/goal|plan/, 'goal'],
 ];
 /** A plain "open my progress" needs no model. It is instant and free. */
 export function direct(message: string): AssistantReply | null {
   const m = message.toLowerCase().replace(/[.!?।,]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const page = (/^(?:please )?(?:open|show(?: me)?|go to|take me to|see) (?:my |the |me )*([\p{L}\p{M}]+(?: it| tower| tests?)?)(?: page| section| screen)?(?: please)?$/u.exec(m) ?? /^(?:mera |meri |mere |मेरा |मेरी |मेरे )?([\p{L}\p{M}]+(?: it| tower| tests?)?)(?: page)? (?:kholo|khol do|dikhao|dikha do|खोलो|खोल दो|दिखाओ|दिखा दो|open karo|ओपन करो)$/u.exec(m) ?? /^(?:please |నా |na |my |en |என் |ನನ್ನ )?([\p{L}\p{M}]+(?: it| tower| tests?)?)(?: page)? (?:open|ఓపెన్|ஓபன்|ಓಪನ್|ओपन|ওপেন|chupinchu|చూపించు|చూపించండి|காட்டு|ತೋರಿಸು)(?: [\p{L}\p{M}]+)?$/u.exec(m))?.[1];
+  const page = (/^(?:please )?(?:open|show(?: me)?|go to|take me to|see) (?:my |the |me )*([\p{L}\p{M}]+(?: it| tower| tubes?| tests?)?)(?: page| section| screen)?(?: please)?$/u.exec(m) ?? /^(?:mera |meri |mere |मेरा |मेरी |मेरे )?([\p{L}\p{M}]+(?: it| tower| tubes?| tests?)?)(?: page)? (?:kholo|khol do|dikhao|dikha do|खोलो|खोल दो|दिखाओ|दिखा दो|open karo|ओपन करो)$/u.exec(m) ?? /^(?:please |నా |na |my |en |என் |ನನ್ನ )?([\p{L}\p{M}]+(?: it| tower| tubes?| tests?)?)(?: page)? (?:open|ఓపెన్|ஓபன்|ಓಪನ್|ओपन|ওপেন|chupinchu|చూపించు|చూపించండి|காட்டு|ತೋರಿಸು)(?: [\p{L}\p{M}]+)?$/u.exec(m))?.[1];
   const hit = page && WORDS.find(([r]) => new RegExp(`^(?:${r.source})(?: it)?$`, 'u').test(page));
   return hit ? opens(PAGES[hit[1]][0], PAGES[hit[1]][1]) : null;
 }
@@ -168,12 +169,15 @@ export function plainAnswer({ today, goal }: Pick<State, 'today' | 'goal'>, ask:
 /** Turns the model's intent into a checked preview. Every number and id here comes from our data or is clamped to our limits. */
 export function propose(i: Intent, { today, goal, documents }: State, ask: AskAssistant): AssistantReply {
   // With a preview, the words are ours: the model tends to say a change is already made.
-  const out = (o: Partial<AssistantReply>): AssistantReply => ({ reply: o.proposal ? 'Here is what I would do. Is this right?' : i.reply.trim(), ...NOTHING, proposal: null, ...o });
+  const out = (o: Partial<AssistantReply>): AssistantReply => ({ reply: o.proposal ? `${o.proposal.kind === 'plan' || o.proposal.kind === 'replan' ? limit : ''}Here is what I would do. Is this right?` : i.reply.trim(), ...NOTHING, proposal: null, ...o });
   const say = (reply: string, ...links: (keyof typeof PAGES)[]) => out({ reply, links: links.map(link) });
 
   const studyDays = i.study_days ? [...new Set(i.study_days)].filter((d) => d >= 0 && d <= 6).sort() : [];
   const minutes = i.daily_minutes || dailyTime(ask.message);
   const dailyMinutes = minutes ? half(minutes, 60, 480) : null;
+  // Another figure than the one they said is never used without a word about it.
+  const wanted = dailyTime(ask.message) ?? minutes;
+  const limit = minutes && wanted && (wanted < 60 || wanted > 480) ? `${wanted < 60 ? 'The least a plan can use is 1 h' : 'The most a plan can use is 8 h'} a day, so I used that. ` : '';
   const named = i.deadline && /^\d{4}-\d{2}-\d{2}$/.test(i.deadline) && !Number.isNaN(Date.parse(i.deadline)) ? i.deadline : null;
   const deadline = named ?? (i.deadline_in_days && i.deadline_in_days > 0 && i.deadline_in_days <= 730 ? addDays(today, i.deadline_in_days) : null);
   if (deadline && (daysBetween(today, deadline) < 1 || daysBetween(today, deadline) > 730)) return say('The deadline has to be after today and within two years. Which date suits you?');
@@ -209,7 +213,7 @@ export function propose(i: Intent, { today, goal, documents }: State, ask: AskAs
       remaining({ topics: goal.topics, sessions: goal.sessions.map((s) => ({ topic: goal.topics.findIndex((t) => t.id === s.topicId), kind: s.kind, day: s.day, minutes: s.minutes })), done: goal.sessions.map((s) => s.done), today, dailyMinutes: daily, studyDays: on });
     const fit = (topics: TopicInput[], daily = goal.dailyMinutes, on = goal.studyDays, by = goal.deadline) => {
       const f = feasibility(running ? open(daily, on).input : { topics, dailyMinutes: daily, studyDays: on, start: today }, by, goal.feasibility.finish);
-      return { row: row('Finishes', day(f.finish), f.finish === goal.feasibility.finish ? null : day(goal.feasibility.finish)), note: f.fits ? 'This fits your deadline.' : `This finishes ${f.daysLate} day${f.daysLate === 1 ? '' : 's'} after your deadline.`, fits: f.fits };
+      return { row: running && f.finish < today ? row('Topics', 'All studied, only revision is left') : row('Finishes', day(f.finish), f.finish === goal.feasibility.finish ? null : day(goal.feasibility.finish)), note: f.fits ? 'This fits your deadline.' : `This finishes ${f.daysLate} day${f.daysLate === 1 ? '' : 's'} after your deadline.`, fits: f.fits };
     };
     if (i.action === 'approve_plan') {
       const f = fit(goal.topics);
@@ -223,7 +227,7 @@ export function propose(i: Intent, { today, goal, documents }: State, ask: AskAs
         ...(deadline && deadline !== goal.deadline && { deadline }),
       };
       const missed = running ? open(goal.dailyMinutes, goal.studyDays).missed : 0;
-      if (!Object.keys(change).length && !missed) return say('That is already how your plan is set. What should change: the time, the days or the deadline?', 'goal');
+      if (!Object.keys(change).length && !missed) return say(`${limit}That is already how your plan is set. What should change: the time, the days or the deadline?`, 'goal');
       const f = fit(goal.topics, change.dailyMinutes, change.studyDays, change.deadline);
       const rows = [
         change.dailyMinutes && row('Time per study day', time(change.dailyMinutes), time(goal.dailyMinutes)),

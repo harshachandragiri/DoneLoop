@@ -6,7 +6,7 @@ import { DB, type Db } from '../db/db.ts';
 import { chatMessages, chats } from '../db/schema.ts';
 import { AppError, parse } from '../errors.ts';
 import { GoalService } from '../goals/goals.ts';
-import { SessionService } from '../session/session.ts';
+import { ANYONE, SessionService } from '../session/session.ts';
 
 const MOST = 60;
 /** Enough to read back. Older messages stay stored. */
@@ -91,7 +91,7 @@ export class ChatService {
   /** One turn: what was asked, and the reply with what it rests on. The preview itself is not kept, because it may no longer fit the plan. */
   async turn(userId: string, id: string, message: string, r: AssistantReply) {
     const text = r.proposal ? `${r.reply} [Preview: ${r.proposal.title}]` : r.reply;
-    await this.add(userId, id, [{ from: 'you', text: message }, { from: 'assistant', text: text.trim() || 'Done.', basis: { links: r.links, sources: r.sources, answer: r.answer, tables: r.tables, steps: r.steps, runId: r.runId } }]);
+    await this.add(userId, id, [{ from: 'you', text: message }, { from: 'assistant', text: text.trim() || 'Done.', basis: { links: r.links, sources: r.sources, answer: r.answer, tables: r.tables, chart: r.chart, ask: r.ask, steps: r.steps, runId: r.runId } }]);
   }
 
   /** What the last two other chats were about, in a few lines and without another model call. */
@@ -113,7 +113,7 @@ export class ChatController {
     @Inject(ChatService) private readonly chats: ChatService,
     @Inject(SessionService) private readonly sessions: SessionService,
   ) {}
-  private uid = async (req: Request) => (await this.sessions.require(req)).id;
+  private uid = async (req: Request) => (await this.sessions.require(req, ANYONE)).id;
   @Get()
   async list(@Req() req: Request) {
     return { items: await this.chats.list(await this.uid(req)) };
