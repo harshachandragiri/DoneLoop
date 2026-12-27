@@ -14,7 +14,7 @@ DoneLoop closes the loop:
 
 1. **Plan:** the learner states a goal by voice, chat or form. DoneLoop asks for level, daily time and deadline, then says honestly if the goal does not fit.
 2. **Study:** a day-by-day schedule, with short revisions 3 and 10 days after a topic.
-3. **Prove:** a short quiz, then explaining the topic aloud to an AI student, who asks one question back.
+3. **Prove:** 10 to 30 questions set in real situations, then a voice interview with an AI student, which asks about each idea that is not clear yet (5 to 11 questions), with a drawing board.
 4. **Adjust:** weak ideas return to the plan as extra practice. Missed days are spread out. The learner accepts every change first.
 
 The rule behind every design choice is **the model proposes, code decides**. The model writes, explains and finds evidence. Code does the scheduling, scoring, permissions and arithmetic.
@@ -63,7 +63,7 @@ There is one API process and no agent framework. The agent loop is our own code,
 
 ## 4. Proving a topic
 
-**Writing the quiz.** The model writes six multiple-choice questions about decisions and consequences, plus the ideas a good explanation should contain. It then solves its own questions without seeing the answer key. Questions with a different answer, or off the topic, are dropped. At least three must survive, and at most five are used.
+**Writing the quiz.** The learner chooses 10, 20 or 30 questions. The model writes sets of eight side by side, each from another angle: decide, find the cause, predict, compare, or judge a claim. Each question tells a short real situation. It also writes the ideas a good explanation should contain. It then solves its own questions without seeing the answer key. Questions with a different answer, or off the topic, are dropped. Missing ones are written once more, and a check needs at least eight that survive.
 
 **Confidence.** The learner says how sure they are of each answer. A correct guess earns half. "Certain, but wrong" is shown first, because nobody looks up what they are sure of.
 
@@ -77,18 +77,38 @@ There is one API process and no agent framework. The agent loop is our own code,
 
 ## 5. The assistant
 
-The assistant can answer anything and prepare any change, by text or voice. It is a ReAct loop of at most five steps with five tools:
+The assistant can answer anything and prepare any change, by text or voice. Learners, admins and super admins use the same one, each with their own records. It is a graph of steps on LangGraph, with at most six rounds of thinking:
+
+```mermaid
+flowchart LR
+  N[Find what the question names] -->|two people fit| P[Ask the person]
+  N --> T[Think: choose one tool]
+  P --> T
+  T --> R[records] --> T
+  T --> D[documents] --> T
+  T --> G[guide] --> T
+  T -->|too vague| P
+  T --> O[do: a preview] --> E[Reply]
+  T --> F[finish: check the reply] --> E
+  F -->|a figure is wrong| T
+```
 
 | Tool | What it does |
 |---|---|
-| `records` | Queries the learner's own study data |
+| `records` | Queries the records this person may see |
 | `documents` | Searches uploaded documents |
 | `guide` | Reads how DoneLoop works |
+| `ask` | Asks the person what they mean, with 2 to 4 choices |
 | `do` | Prepares a preview of a change or a page to open |
 | `finish` | Replies |
 
-- **No generated SQL.** The model picks a table, filters and a measure from a fixed list. Code checks that choice and runs it on one learner's data only.
-- **No invented numbers.** If a reply based on records contains a number that is in no result, it is rejected once. If that happens again, the plain result is shown instead.
+- **It knows where you are.** The address of the open page is turned into what it shows, such as one course or one student. "How is this student doing?" then needs no name. Typing "@" picks a person, course or group exactly.
+- **Names are found by code.** When two students share a name, the graph stops and asks which one.
+- **It waits without losing its place.** When it has to ask, the graph is saved as a checkpoint in the database. The answer goes on from there, even after a restart.
+- **The records are described as a graph.** Each collection has a description, and each link between two collections says which fields join them. The model reads this and writes a `SELECT`.
+- **Queries are checked, then run in a sandbox.** Code parses each query (node-sql-parser). It allows one `SELECT`, known collections and fields, listed functions and the described joins. It runs in SQLite in memory, in a separate thread with a time limit, which holds only the rows this person may see. The real database is never reached by a query that the model wrote.
+- **Charts come from rows.** The model may only ask for bars or a line. Code draws the chart from the query result, with one unit for each chart.
+- **No invented numbers.** A reply with a number that is in no result is sent back. A second model, Sarvam Prism, then reads each line with figures against the rows. It catches a figure given to the wrong name, and a "highest" that is not the highest. If a line stays wrong, it is left out.
 - **No silent changes.** The `do` tool cannot save. The learner sees a preview and says yes, on screen or aloud.
 - **Visible sources.** Each reply shows whether it came from records, documents, the guide or general knowledge.
 
@@ -97,15 +117,15 @@ The assistant can answer anything and prepare any change, by text or voice. It i
 Voice mode controls the whole app without hands, and uses the same assistant as chat:
 
 1. **Listen.** The browser records until the learner pauses, and Saaras turns the speech into text.
-2. **Understand.** The text goes through the same ReAct loop. "Open my progress" becomes a page to open, "quiz me on joins" opens that topic's check, and "make it 2 hours a day" becomes a plan change.
+2. **Understand.** The text goes through the same graph. "Open my progress" becomes a page to open, "quiz me on joins" opens that topic's check, and "make it 2 hours a day" becomes a plan change.
 3. **Confirm.** DoneLoop asks before it opens a page or changes anything. A plain yes or no is understood in several Indian languages by code, without a model call. "Yes, but only on weekdays" is treated as a new request.
 4. **Act and reply.** After a yes, the page opens or the change is saved. Bulbul speaks the reply, and the app listens again.
 
 A learner can create a plan, build it and schedule it by voice alone.
 
-### Why our own loop, and not LangGraph
+### Why LangGraph
 
-We do not use LangGraph or LangChain. The loop has one agent, five tools and at most five steps, so a graph framework would add a dependency without removing much code. Our own loop also made it simpler to record each step, limit cost, check numbers and recover when a reply is unusable. LangGraph would become worth using if we needed several agents working together, or long tasks that pause and resume.
+The first version was our own loop, because it had one agent and never paused. Now it has to stop, ask a person and go on later, and LangGraph gives us that: `interrupt` and saved checkpoints. We use only the graph. Calls to Sarvam still go through our own client, which records each step, limits cost and recovers when a reply cannot be used.
 
 ## 6. Answers from documents
 

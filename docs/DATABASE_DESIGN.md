@@ -191,3 +191,9 @@ A purged document's citations keep only the document name and page number. The q
 **Added in migration 0009:** `concepts` (a few for each topic, linked only to earlier ones), `evidence` (one row for each concept in each attempt, with the learner's words or the misconception), `checks.concept_ids` and `users.preferences`. Whether a concept is strong or weak is worked out from the evidence and never stored.
 
 **Added in migrations 0010 to 0012:** see the comments in `apps/api/src/db/schema.ts` for each column. They cover the AI student's mistake, the real situation and the human review of a check, `chats` and `chat_messages` (one chat for each topic, plus general ones), the name, prompt version and shortened input and output of an AI call, and `tests.recall`. Only one unfinished recall check per goal is allowed. Deleting a document clears the stored inputs and outputs.
+
+**Added in migration 0013:** `institutes`, `courses`, `course_topics`, `course_concepts` and `activity`, each with the institute's id. `users` has `role`, `institute_id`, `managed`, `must_change_password` and `last_active_at`, and the database checks that an admin has an institute and a super admin has none. `goals`, `topics` and `concepts` can point to the course they were made from. Nothing was renamed or removed. A student's own rows are kept by user id, and the class page joins them to courses of the same institute.
+
+`groups` holds the classes, sections or batches of one institute, with a name that is unique there. `users.group_id` and `courses.group_id` point to a group. Their foreign keys include the institute, so the database refuses a group of another institute. A course without a group is for everyone. The words themselves are not stored: they follow from the institute's type.
+
+**Added in migration 0014:** `assistant_waits` keeps the checkpoint of an assistant question that waits for an answer. It belongs to one user, is taken once, and is deleted with the account.

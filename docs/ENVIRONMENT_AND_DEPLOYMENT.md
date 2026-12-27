@@ -32,6 +32,7 @@ Self-hosting needs web, worker, Postgres, Redis, ClickHouse and object storage; 
 **Hackathon build:** one Node process serves the website and the API at one address, with Postgres and pgvector. Two ways are prepared:
 
 - **Own server:** `deploy/create-vm.sh` makes a free Oracle Cloud machine, and `deploy/setup-server.sh` installs Postgres, the app and Caddy with HTTPS. It restores the previous version if a new one does not start, and backs up the database daily.
+- **Another local database:** without `DATABASE_URL`, `DATA_DIR` names the folder of the embedded database. The made-up academy uses `.data/academy`.
 - **Render:** `render.yaml` runs the app as one free service. `DATABASE_URL` points to a hosted Postgres with pgvector, such as Neon.
 
 The rest of this section describes the full product.

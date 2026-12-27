@@ -4,7 +4,7 @@
 
 DoneLoop is a voice-first learning platform in Indian languages. AI agents plan your days, explain each topic, test you aloud and adjust the plan. Finishing a video or a chapter does not mark a topic as done. You pass a short quiz, then explain the topic aloud to an AI student. What you could not explain goes back into your plan.
 
-**[Try it live](https://129-225-97-136.sslip.io)**. To look around, open the sample learner's account on the front page.
+**[Try it live](https://129-225-97-136.sslip.io)** with a free account.
 
 **[Watch the demo](https://129-225-97-136.sslip.io/demo.mp4)** (78 seconds, no sound): a look around, then voice mode opening pages by speech, in English and mixed Telugu.
 
@@ -18,10 +18,22 @@ Built for the **Sarvam Year-End Hackathon**, track **Learn a New Skill**.
 
 1. **Say your goal** by voice or typing: "SQL in 4 weeks, 2 hours on weekdays". You get a day-by-day plan, or an honest "this does not fit" with choices.
 2. **Upload your notes, or speak them.** Every answer shows the exact quote and page, or says your documents do not cover it.
-3. **Prove a topic.** Answer up to five questions and say how sure you are. Then teach the topic to an AI student, who gets something wrong on purpose for you to correct, and asks what you would do in a real situation.
+3. **Prove a topic.** Answer 10 to 30 questions set in real situations, and say how sure you are. Then a voice interview, with a drawing board: teach the topic to an AI student, who gets something wrong on purpose for you to correct, and asks what you would do in a real situation.
 4. **See your real gaps.** "Certain, but wrong" comes first, because nobody looks up what they are sure of. A concept map shows what is strong, what is weak, and which earlier idea to begin with.
 5. **The plan changes** when you accept it: more practice for weak topics, less time for topics you proved early.
 6. **Break the AI on purpose** in the Control Tower and watch it recover. Every run is drawn step by step, with time and cost.
+
+### For schools, colleges and training institutes
+
+A teacher with 60 students usually finds out who did not understand after the exam. Here each student explains a topic aloud in their own language, and the teacher sees today what the class got wrong.
+
+- **Teacher:** has a dashboard of their own, with no study tools in it. Puts students into groups, makes a course from a syllabus, adds students, and sees which ideas to teach again, who needs help and who has not started.
+- **Student:** starts the course, gets a study plan from it, and proves each topic. Chats, notes, documents and answers stay private.
+- **Super admin:** creates institutes and their admins, and sees use and AI cost. Never what a student writes.
+- **The words fit the place:** a school sees classes and subjects, a college sections, a training institute batches and programs. A course can be for one group or for everyone.
+- **On your own:** everything works without an institute.
+
+Each role can ask the assistant, for example "What should I teach again?". It knows which page is open, asks back when a question could mean two things, and draws a chart when that says it better. Every figure is checked against the records. It reads only what that person may see. The institute always comes from the signed-in account, never from the request.
 
 Speak in Hindi, Telugu, Hinglish or another mix. Ideas count, never grammar, accent or language.
 
@@ -61,7 +73,24 @@ cp .env.example .env    # then set SARVAM_API_KEY
 pnpm dev
 ```
 
-Open http://localhost:55173, create an account, or open a sample learner under **Or look around first** to try it with made-up data.
+Open http://localhost:55173, and create an account.
+
+To try every role with 10 made-up institutes and 249 students, without touching your data or spending anything:
+
+```bash
+pnpm build
+TRY_PASSWORD="a password you choose" pnpm --filter @doneloop/api dev:institutes
+```
+
+To watch one whole story with the real AI, from an empty institute to a teacher's results, start that server with `REAL_AI=1 TRY_PORT=53112`, then run this in a second terminal. The AI makes up the institute and its syllabus and plays two students. It costs about one rupee, and the transcript is kept in `.data/journeys`.
+
+```bash
+TRY_PASSWORD="the same password" pnpm --filter @doneloop/api journey "a commerce college in Guntur that teaches GST"
+```
+
+Then open http://127.0.0.1:53111. The terminal lists the admins, and the super admin is `super@doneloop.example`.
+
+For real use, `pnpm --filter @doneloop/api super <email> "<name>"` makes the first super admin. Stop `pnpm dev` first, because the built-in database allows one program at a time.
 
 - No key yet? `pnpm dev:offline` runs the app with a simulated Sarvam and spends nothing.
 - AI spending stops at ₹600. Change `SARVAM_BUDGET_INR` in `.env` to move the limit.

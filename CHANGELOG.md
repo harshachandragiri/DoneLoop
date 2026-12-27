@@ -3,6 +3,45 @@
 ## Unreleased
 
 ### Added
+- Institutes: a super admin creates schools, colleges and training institutes, with type and city, and adds people, pauses an institute, and sees use, activity and AI cost.
+- Admins (teachers) add students one by one or from a pasted list, share a join link, make courses from a syllabus, and see what the class got wrong and who needs help.
+- Groups inside an institute: classes, sections or batches. The type of institute decides these words, and a course can be for one group or everyone.
+- A separate dashboard for admins and super admins, with a short summary first and the detail in tabs.
+- Progress has three sections: Test tubes, Study time and Understanding. The tubes moved there, and Home shows only what to do next. A tube opens its topic, to tick study, take a quiz or prove it. Home and Settings are split into tabs.
+- `journey`: a script that plays one whole story through the API with the real AI, and checks the results.
+- The AI student's deliberate mistake is checked against the ideas of the topic, so nobody loses marks for agreeing with something true. It also gets a second try.
+- Students start a course as their own plan. They can join with their own account after seeing what the teacher will see, and can leave.
+- The assistant answers admins and super admins from their own figures only.
+- A check has 10, 20 or 30 questions, each set in a real situation, and keeps the answers so far when the page is refreshed.
+- The second half of a check is a hands-free interview whose length follows the answers, with definitions and reasons about what the quiz showed to be weak. It has its own full-screen room: the question in the centre, the drawing board or the transcript beside it, and one bar of controls. Leaving keeps the drawing and the half-written answer.
+- In voice mode a waiting decision is shown in one place only, the voice box. The chat says it is waiting, and gets the finished card once it is settled. Voice mode now also works for admins, where its button did nothing before.
+- The assistant knows which page is open, and "@" points at a person, course, group or topic.
+- It asks back when a question is vague or two people share a name, and goes on from there after the answer.
+- It can join, compare and work out shares, draw a chart from the result, and write short formatted summaries.
+- Each line with figures is checked against the records by a second model, including what is called the highest or lowest.
+- Pie charts in the chat, when someone asks for one and the figures are parts of one whole.
+- `academy` scripts: build an institute of 5 courses, 5 admins and 65 learners through the API only, then give it a past.
+- `questions`: 50 hard questions for every role, asked to the real AI and marked by code.
+- Passwords can be changed. Accounts made by an institute start with a temporary password that has to be replaced.
+- A demo teacher. Each visitor gets a private class that disappears afterwards.
+- 10 made-up institutes with 249 students, for trying things out.
+
+### Fixed
+- A learner who could pick from several courses and picked none was counted as "not started" in every one of them. They are now counted once, and Overview names them.
+- "Teach these again" puts ideas that only one or two learners were tested on last, and the assistant leaves them out.
+- The assistant knows a course by its short name ("DevOps") and a topic by its title, so figures for one are never given as those of all.
+- What a learner's own document says is always looked up there first. If it is not there, the reply says so before anything from general knowledge.
+- Document search skips contents pages, accepts a quote from a heading, and ignores "according to my document" while searching.
+- A plan change says so when the time asked for is below or above what a plan can use.
+- "Ask me one question" is asked and judged in the chat.
+- An idea that the marker overlooked in a long interview is looked for again when the second model is sure of it. Only the learner's own words earn the mark.
+- Successful sign-ins no longer count towards the limit for one network, so a whole class can sign in together.
+- Topic titles from a syllabus keep names such as MongoDB and REST, and idea names are not repeated in later topics.
+
+### Changed
+- Sample learners open only through the normal sign-in page. The buttons and `POST /sample` are gone.
+
+### Added earlier
 - "Speak a note" on the Documents page, with Sarvam Dictate: speech becomes clean text that can be corrected and saved as a document.
 - The sample learners have concepts, so their concept map and weak ideas can be seen.
 - Correcting the AI student earns full marks only when the reply also gives the right idea. A bare "no" earns part marks, and being unsure earns nothing.

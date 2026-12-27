@@ -225,16 +225,24 @@ Per user unless stated. Initial values, configurable.
 - `POST /speech/listen` takes a 16 kHz mono WAV of up to 30 seconds. `POST /speech/say` returns MP3 as base64. Audio is not stored.
 - `POST /translate` with `{texts, language}` takes up to 12 texts of 1,000 characters and returns them in the same order. Translations are not stored on the server.
 - `GET` and `PUT /reminders`, `POST /reminders/code`, `/confirm` and `/stop`.
-- `GET /me/current` returns `{me}`, or null when the browser has no session. `POST /auth/register`, `/auth/login` and `/auth/logout`. `GET /me` and everything else answer 401 without an account or an open sample. `POST /sample` needs no account, up to 100 an hour for each address, and `DELETE /sample` returns `{me}`, null when there is nobody to go back to. Work made in a browser before accounts were needed joins the account registered there. A wrong password and an unknown email get the same answer.
+- `GET /me/current` returns `{me}`, or null when the browser has no session. `POST /auth/register`, `/auth/login` and `/auth/logout`. `GET /me` and everything else answer 401 without an account. `DELETE /sample` returns `{me}`, null when there is nobody to go back to. Work made in a browser before accounts were needed joins the account registered there. A wrong password and an unknown email get the same answer.
 - `GET /tests`, `POST /tests` with `{topicIds, perTopic}` and `POST /tests/{id}/answers`. Practice only. Correct answers appear only in a finished test.
 - `POST /assistant` also returns `sources`, `tables`, `answer` and `steps`, so the page can show what a reply rests on. The preview kinds now include `open` and `replan`.
 - While a goal is being described, `POST /assistant` returns `asking` (`slot`, `draft`, `choices`). Send the draft back as `form` and the slot as `asking` with the next message, or `preview` while a goal preview is open. Exact choices and plain lengths of time are read without a model.
 - `POST /goals` accepts `openDeadline: true`: the deadline is then set to a week after the learning finishes, two years ahead at most. `feasibility.topicsThatFit` says how many of the first topics fit the deadline.
 - `GET /runs`, `GET /runs/live`, `GET /runs/{id}` return the learner's own runs with steps and AI calls. `POST /runs/fault` with `{fault}` (`outage`, `nonsense` or `search`) breaks one call in their next run, and `DELETE /runs/fault` takes it back.
-- `POST /sample` takes `who` (`asha` or `ravi`), opens that sample learner, and `DELETE /sample` returns to the learner's own work.
+- `GET /assistant/things` returns what the person may point at with "@" (students, courses, groups, topics or institutes).
+- `POST /assistant` also takes `page` with its full address (300 characters at most), `refs` for what was picked with "@", and `resume` with the id of a question that is waiting. It returns `chart` and `ask` (`id`, `choices`). A waiting question can be answered once, only by the person it was put to.
+- `POST /sample` was removed. Signing in with a demo address opens a private copy, and `DELETE /sample` leaves it.
+- Every request has a role. A wrong role answers `403 FORBIDDEN`, a paused institute `403 PAUSED`, and an unchanged temporary password `403 PASSWORD_CHANGE`.
+- `POST /auth/password` with `{current, next}` signs out every other device.
+- Super admin: `GET` and `POST /super/institutes`, `GET` and `PATCH /super/institutes/{id}`, and under `/people` add, remove and `/{person}/password`.
+- Admin, always for their own institute: `GET /institute`, `/institute/people` (also `/list` to add up to 60), `/institute/link`, `/institute/activity`, `/institute/groups` (also `PATCH` and `DELETE /{id}`; deleting a group that a course uses answers `409 IN_USE`), `/institute/people/move`, `/institute/courses` (also `/suggest` and `/{id}/publish`) and `/institute/class`. Another institute's ids answer 404.
+- Student: `GET /courses` and `POST /courses/{id}/start` with `{dailyMinutes, studyDays, timezone, replace}`. `GET` and `POST /join/{token}`, and `DELETE /join` to leave.
 - `GET` and `PUT /learner/preferences` with `{about, purpose, style, references}`. `style` is `direct`, `examples` or `ask_first`, and `references` holds up to 10 document ids.
 - `GET /learner/concepts` returns the concepts of a topic that have evidence, whether each is strong or weak, the last misconception, and in `startsAt` the earliest weak concept it rests on.
-- `POST /checks/{id}/talk` is called up to three times: the explanation, the reply to the AI student, and what to do in a real situation, which may include a `drawing`. `asks` says which comes next.
+- `POST /checks` takes `topicId` and `size`: 10, 20 (the default) or 30 questions.
+- `POST /checks/{id}/talk` is called 5 to 11 times: the explanation, the reply to the AI student's mistake, two to eight follow-up questions, and what to do in a real situation, which may include a `drawing`. `wrap: true` asks for the last question early, from the fourth answer on. `asks` says which comes next: `explain`, `reply`, `more` or `apply`.
 - `POST /checks/{id}/review` with `{on}` makes or takes back a private review link. `GET` and `POST /reviews/{token}` let another signed-in person see and decide the marks, once.
 - `GET /chats`, `POST /chats` with `{topicId}` (null for a general chat), `GET` and `DELETE /chats/{id}`, and `POST /chats/{id}/notes`.
 - `GET /learner/results` gives first and latest scores, recall and repeated misconceptions. `GET /runs/costs` gives the cost of each kind of work.
