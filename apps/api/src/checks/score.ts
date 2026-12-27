@@ -32,5 +32,7 @@ export function gaps(questions: KeyedQuestion[], answers: Answered[], { points, 
   for (const p of points) if (p.covered !== 'yes') out.push({ kind: p.covered === 'no' ? 'missing' : 'unclear', about: p.point, detail: p.covered === 'no' ? 'Your explanation did not cover this.' : 'You mentioned this, but not clearly enough.' });
   if (corrected && corrected.covered !== 'yes') out.push({ kind: corrected.covered === 'no' ? 'missing' : 'unclear', about: 'Putting a mistake right', detail: `Your student said: "${corrected.wrong}" In fact: ${corrected.right}` });
   if (applied && applied.covered !== 'yes') out.push({ kind: applied.covered === 'no' ? 'missing' : 'unclear', about: 'Using it in a real situation', detail: applied.situation });
-  return out.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
+  out.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
+  // With many questions, several can be about the same thing. The most urgent one stands for it.
+  return out.filter((g, i) => out.findIndex((x) => x.about.toLowerCase() === g.about.toLowerCase()) === i);
 }

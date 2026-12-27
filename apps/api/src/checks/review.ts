@@ -8,7 +8,7 @@ import { checks, evidence, topics, users } from '../db/schema.ts';
 import { AppError, parse } from '../errors.ts';
 import { GoalService } from '../goals/goals.ts';
 import { LearnerService } from '../learner/learner.ts';
-import { SessionService } from '../session/session.ts';
+import { ANYONE, SessionService } from '../session/session.ts';
 import { fromTalk, toCheck } from './checks.ts';
 import { gaps, talkScore, total } from './score.ts';
 
@@ -43,7 +43,7 @@ export class ReviewService {
   }
   async sheet(userId: string, token: string): Promise<ReviewSheet> {
     const { check: c, topic, objective, learner } = await this.open(token);
-    return { learner, topic, objective, passMark: c.passMark, quizScore: c.quizScore!, score: c.score!, done: Boolean(c.reviewer), mine: c.userId === userId, turns: c.turns, review: toCheck(c).review! };
+    return { learner, topic, objective, passMark: c.passMark, quizScore: c.quizScore!, score: c.score!, done: Boolean(c.reviewer), mine: c.userId === userId, turns: toCheck(c).turns, review: toCheck(c).review! };
   }
 
   async decide(reviewer: { id: string; displayName: string; sample: boolean }, token: string, given: SaveReview): Promise<ReviewSheet> {
@@ -81,15 +81,15 @@ export class ReviewController {
   @Post('checks/:id/review')
   @HttpCode(200)
   async ask(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
-    return this.reviews.ask((await this.sessions.require(req)).id, id, parse(AskReview, body).on);
+    return this.reviews.ask((await this.sessions.require(req, ANYONE)).id, id, parse(AskReview, body).on);
   }
   @Get('reviews/:token')
   async sheet(@Req() req: Request, @Param('token') token: string) {
-    return this.reviews.sheet((await this.sessions.require(req)).id, token);
+    return this.reviews.sheet((await this.sessions.require(req, ANYONE)).id, token);
   }
   @Post('reviews/:token')
   @HttpCode(200)
   async decide(@Req() req: Request, @Param('token') token: string, @Body() body: unknown) {
-    return this.reviews.decide(await this.sessions.require(req), token, parse(SaveReview, body));
+    return this.reviews.decide(await this.sessions.require(req, ANYONE), token, parse(SaveReview, body));
   }
 }

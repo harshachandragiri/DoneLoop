@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
-import { Explain, LANGUAGES, QuizAnswers, StartCheck, Talk, type Check, type Lesson, type Turn } from '@doneloop/shared';
+import { Explain, FIRST_ANSWER, LANGUAGES, QuizAnswers, StartCheck, Talk, WRAP_FROM, type Check, type Lesson } from '@doneloop/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { Request } from 'express';
 import { DB, type Db } from '../db/db.ts';
@@ -13,7 +13,7 @@ import { RunService } from '../runs/runs.ts';
 import { SarvamError } from '../sarvam/client.ts';
 import { SarvamService } from '../sarvam/sarvam.ts';
 import { SessionService } from '../session/session.ts';
-import { askBack, markTalk, plantMistake, plot, readDrawing, secondOpinion, setScene, teach, writeCheck, type Drawn } from './examiner.ts';
+import { askBack, interview, markTalk, nextIdea, plantMistake, plot, readDrawing, secondOpinion, setScene, teach, untag, writeLong, type Drawn } from './examiner.ts';
 import type { Result } from '../learner/understanding.ts';
 import { gaps, quizScore, talkScore, total } from './score.ts';
 
@@ -35,10 +35,10 @@ export const fromTalk = (c: Pick<Row, 'conceptIds' | 'twist'>, r: Results) => {
 export function toCheck(c: Row): Check {
   const over = c.status === 'finished';
   return {
-    id: c.id, topicId: c.topicId, status: c.status, passMark: c.passMark, turns: c.turns, createdAt: c.createdAt.toISOString(), finishedOn: c.finishedOn,
+    id: c.id, topicId: c.topicId, status: c.status, passMark: c.passMark, turns: c.turns.map(({ from, text, spoken }) => ({ from, text, spoken })), createdAt: c.createdAt.toISOString(), finishedOn: c.finishedOn,
     questions: c.questions.map(({ about, question, options }) => ({ about: over ? about : '', question, options })),
     quizScore: over ? c.quizScore : null, talkScore: c.talkScore, score: c.score, passed: c.passed, gaps: over ? c.gaps : [],
-    asks: !c.turns.length ? 'explain' : c.scene ? 'apply' : 'reply', draw: over ? null : (c.scene?.draw ?? null), human: humanOf(c),
+    asks: !c.turns.length ? 'explain' : c.scene ? 'apply' : c.turns.length > 2 ? 'more' : 'reply', draw: over ? null : (c.scene?.draw ?? null), human: humanOf(c),
     fromDocuments: c.questions.some((q) => q.citation),
     review: over && c.answers && c.results ? { questions: c.questions.map((q, i) => ({ ...q, choice: c.answers![i]!.choice, sure: c.answers![i]!.sure })), ...c.results } : null,
   };
@@ -83,7 +83,7 @@ export class CheckService {
   }
 
   /** Continues an unfinished check, or writes a new one with different questions. */
-  start(userId: string, topicId: string): Promise<Check> {
+  start(userId: string, topicId: string, size: number): Promise<Check> {
     return this.alone(topicId, async () => {
       const { goal, topic, subject } = await this.subject(userId, topicId);
       const before = await this.db.select().from(checks).where(and(eq(checks.userId, userId), eq(checks.topicId, topicId))).orderBy(asc(checks.createdAt));
@@ -93,8 +93,8 @@ export class CheckService {
       return this.runs.run(userId, 'Write a topic check', async (ctx) => {
         const [sources, concepts, known] = await Promise.all([this.documents.passages(userId, `${subject.title}. ${subject.objective}`, ctx), this.learner.of(userId, goal.title, goal.topics, topic, ctx), this.learner.standing(userId)]);
         const weak = new Set(known.filter((c) => c.state === 'weak').map((c) => c.id));
-        const used = before.flatMap((c) => c.questions).slice(-12);
-        const paper = await ctx.step('Write questions and solve them again without the key', () => writeCheck(this.sarvam.client, subject, sources, used, { onCall: ctx.onCall }, undefined, concepts.map(({ id, idea }) => ({ id, idea, weak: weak.has(id) }))), (p) => `${p.questions.length} questions agreed`);
+        const used = before.flatMap((c) => c.questions).slice(-40);
+        const paper = await ctx.step('Write questions and solve them again without the key', () => writeLong(this.sarvam.client, subject, sources, used, { onCall: ctx.onCall }, size, concepts.map(({ id, idea }) => ({ id, idea, weak: weak.has(id) }))), (p) => `${p.questions.length} questions agreed`);
         const [row] = await this.db.insert(checks).values({ userId, topicId, passMark: goal.passMark, ...paper }).returning();
         return toCheck(row!);
       });
@@ -115,14 +115,15 @@ export class CheckService {
     return toCheck(row);
   }
 
-  /** The learner explains, then answers a student who has got something wrong, then uses the topic in a real situation. */
-  talk(userId: string, id: string, { text, spoken, drawing }: Talk): Promise<Check> {
+  /** An interview: the learner explains, answers a student who has got something wrong, defines and reasons, and then uses the topic in a real situation. */
+  talk(userId: string, id: string, { text, spoken, drawing, wrap }: Talk): Promise<Check> {
     return this.alone(id, async () => {
       const c = await this.mine(userId, id);
       if (c.status !== 'talk') throw new AppError(409, 'INVALID_STATE', c.status === 'quiz' ? 'Finish the quiz first.' : 'This check is already finished.');
+      if (!c.turns.length && text.length < FIRST_ANSWER) throw new AppError(400, 'VALIDATION_FAILED', 'Say a little more, at least a sentence or two.');
       const { goal, subject } = await this.subject(userId, c.topicId);
       await this.runs.guard(userId);
-      const turns: Turn[] = [...c.turns, { from: 'you', text, spoken }];
+      const turns: Row['turns'] = [...c.turns, { from: 'you', text, spoken }];
       const save = async (v: Partial<Row>) => toCheck((await this.db.update(checks).set({ turns, ...v }).where(eq(checks.id, id)).returning())[0]!);
       if (!c.turns.length) {
         const reply = await this.runs.run(userId, 'AI student', async (ctx) => {
@@ -141,6 +142,24 @@ export class CheckService {
         });
         turns.push({ from: 'student', text: reply.says.trim().slice(0, 400).toWellFormed(), spoken: false });
         return save({ twist: reply.twist });
+      }
+      // As many questions as it takes: each idea that is not clear yet gets one, unless the learner asks for the last question.
+      if (!c.scene && !(wrap && c.turns.filter((t) => t.from === 'you').length >= WRAP_FROM)) {
+        const weak = new Set(c.questions.flatMap((q, i) => (q.conceptId && (c.answers![i]!.choice !== q.correct || c.answers![i]!.sure === 1) ? [c.conceptIds.indexOf(q.conceptId)] : [])));
+        // The student's first line is the mistake, not a question about an idea.
+        const asked = turns.filter((t) => t.from === 'student').slice(1).map((t) => t.idea ?? -1);
+        const next = await this.runs.run(userId, 'Interview', async (ctx) => {
+          const heard = await ctx.step('See which ideas are clear so far', () => secondOpinion(this.sarvam.client, subject, c.points, turns, null, { onCall: ctx.onCall }), () => 'Done').catch((e: unknown) => {
+            if (e instanceof SarvamError) return null;
+            throw e;
+          });
+          const pick = nextIdea(c.points.length, heard, weak, asked);
+          return pick && { idea: pick.idea, says: await ctx.step('Ask the next question', () => interview(this.sarvam.client, subject, c.points[pick.idea]!, pick.again, turns, asked.length, { onCall: ctx.onCall })) };
+        });
+        if (next) {
+          turns.push({ from: 'student', text: next.says.trim().slice(0, 400).toWellFormed(), spoken: false, idea: next.idea });
+          return save({});
+        }
       }
       if (!c.scene) {
         const scene = await this.runs.run(userId, 'AI student', (ctx) => ctx.step('Think of a real situation', () => setScene(this.sarvam.client, subject, turns, { onCall: ctx.onCall }))).catch((e: unknown) => {
@@ -187,7 +206,7 @@ export class CheckService {
     await this.runs.guard(userId);
     return this.runs.run(userId, 'Explain a topic', async (ctx) => {
       const [sources, learner] = await Promise.all([this.documents.passages(userId, `${subject.title}. ${about ?? subject.objective}`, ctx), this.learner.context(userId)]);
-      const text = await ctx.step('Write the explanation', () => teach(this.sarvam.client, subject, about, LANGUAGES[language], sources, learner, { onCall: ctx.onCall }));
+      const text = untag(await ctx.step('Write the explanation', () => teach(this.sarvam.client, subject, about, LANGUAGES[language], sources, learner, { onCall: ctx.onCall })));
       // A lesson is complete without a chart, so a failure here only leaves it out.
       const chart = await ctx.step('See whether a chart helps', () => plot(this.sarvam.client, subject, text, { onCall: ctx.onCall }), (c) => (c ? c.title : 'Not for this idea')).catch((e: unknown) => {
         if (e instanceof SarvamError) return null;
@@ -215,7 +234,9 @@ export class CheckController {
   @Post()
   @HttpCode(200)
   async start(@Req() req: Request, @Body() body: unknown) {
-    return this.checks.start(await this.uid(req), parse(StartCheck, body).topicId);
+    const userId = await this.uid(req);
+    const { topicId, size } = parse(StartCheck, body);
+    return this.checks.start(userId, topicId, size);
   }
   @Post('explain')
   @HttpCode(200)

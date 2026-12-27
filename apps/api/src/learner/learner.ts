@@ -22,7 +22,7 @@ const Drawn = z.object({
   concepts: z.array(z.object({ name: z.string().min(2).max(60), idea: z.string().min(8).max(200), builds_on: z.array(z.int()), builds_on_earlier: z.array(z.int()) })).min(3).max(6),
 });
 const DRAW = `You break one study topic into the 4 to 5 concepts that someone who understands it must be able to explain. Order them from the most basic.
-- name: 1 to 5 plain English words
+- name: 1 to 5 plain English words that say clearly which concept it is. Never a name that is in <earlier>
 - idea: one short, complete sentence that states the concept correctly, so an explanation can be marked against it
 - builds_on: numbers of concepts in your own list, counted from 1, that must be understood first. Only earlier numbers.
 - builds_on_earlier: numbers from <earlier> that must be understood first. Empty if none.
@@ -72,25 +72,34 @@ export class LearnerService {
     if (known.length) return known;
     const before = topic.requires.flatMap((r) => topics[r]?.id ?? []);
     const earlier = before.length ? await this.db.select().from(concepts).where(and(eq(concepts.userId, userId), inArray(concepts.topicId, before))).orderBy(asc(concepts.position)) : [];
-    const messages: Message[] = [
-      { role: 'system', content: DRAW },
-      { role: 'user', content: `<topic>\nGoal: ${clean(goalTitle)}\nTopic: ${clean(topic.title)}\nThe learner should be able to: ${clean(topic.objective)}\n</topic>\n<earlier>\n${earlier.map((c, i) => `${i + 1}. ${clean(c.name)}`).join('\n') || 'none'}\n</earlier>` },
-    ];
     try {
-      const drawn = await ctx.step('Break the topic into concepts', () => this.sarvam.client.json('concepts', Drawn, messages, { onCall: ctx.onCall, maxTokens: 1500 }), (d) => d.concepts.map((c) => c.name).join(', '));
-      const names = new Set<string>();
-      const kept = drawn.concepts.map((c, i) => ({ ...c, number: i + 1, id: crypto.randomUUID() as string })).filter((c) => !names.has(c.name.toLowerCase()) && names.add(c.name.toLowerCase()));
-      await this.db.insert(concepts).values(kept.map((c, position) => ({
-        id: c.id, userId, topicId: topic.id, position, name: c.name.trim(), idea: c.idea.trim(),
-        // Links only ever point backwards, so there can be no loop.
-        requires: [...new Set([...c.builds_on.flatMap((n) => (n < c.number ? (kept.find((k) => k.number === n)?.id ?? []) : [])), ...c.builds_on_earlier.flatMap((n) => earlier[n - 1]?.id ?? [])])],
-      }))).onConflictDoNothing();
+      const drawn = await this.draw(goalTitle, topic, earlier, ctx);
+      await this.db.insert(concepts).values(drawn.map((c) => ({ ...c, userId, topicId: topic.id }))).onConflictDoNothing();
       return await read();
     } catch (e) {
       // A check still works without concepts. It only cannot be compared later.
       if (e instanceof SarvamError) return [];
       throw e;
     }
+  }
+
+  /** Asks for the concepts of one topic. It saves nothing, because a course keeps them for a whole class. */
+  async draw(goalTitle: string, topic: Pick<Topic, 'title' | 'objective'>, earlier: { id: string; name: string }[], ctx: RunContext) {
+    const messages: Message[] = [
+      { role: 'system', content: DRAW },
+      { role: 'user', content: `<topic>\nGoal: ${clean(goalTitle)}\nTopic: ${clean(topic.title)}\nThe learner should be able to: ${clean(topic.objective)}\n</topic>\n<earlier>\n${earlier.map((c, i) => `${i + 1}. ${clean(c.name)}`).join('\n') || 'none'}\n</earlier>` },
+    ];
+    const drawn = await ctx.step('Break the topic into concepts', () => this.sarvam.client.json('concepts', Drawn, messages, { onCall: ctx.onCall, maxTokens: 1500 }), (d) => d.concepts.map((c) => c.name).join(', '));
+    const names = new Set<string>();
+    const all = drawn.concepts.map((c, i) => ({ ...c, name: c.name.trim().replace(/^\p{Ll}/u, (l) => l.toUpperCase()), number: i + 1, id: crypto.randomUUID() as string })).filter((c) => !names.has(c.name.toLowerCase()) && names.add(c.name.toLowerCase()));
+    // The same name twice in one course could not be told apart in a list. A topic still needs enough ideas to be tested on.
+    const fresh = all.filter((c) => !earlier.some((e) => e.name.toLowerCase() === c.name.toLowerCase()));
+    const kept = fresh.length >= 3 ? fresh : all;
+    return kept.map((c, position) => ({
+      id: c.id, position, name: c.name, idea: c.idea.trim(),
+      // Links only ever point backwards, so there can be no loop.
+      requires: [...new Set([...c.builds_on.flatMap((n) => (n < c.number ? (kept.find((k) => k.number === n)?.id ?? []) : [])), ...c.builds_on_earlier.flatMap((n) => earlier[n - 1]?.id ?? [])])],
+    }));
   }
 
   /** Saves what an attempt showed about each concept. */
