@@ -8,7 +8,7 @@ import { aboutFile, honest } from '../src/assistant/agent.ts';
 import { StaffAssistant } from '../src/assistant/staff.ts';
 import { digits } from '../src/assistant/records.ts';
 import { WaitService } from '../src/assistant/waits.ts';
-import { direct, propose, type Intent } from '../src/assistant/understand.ts';
+import { direct, propose, spanEnd, type Intent } from '../src/assistant/understand.ts';
 import { loadConfig } from '../src/config.ts';
 import { DB, type Db } from '../src/db/db.ts';
 import { contacts, authSessions, institutes, tests, users } from '../src/db/schema.ts';
@@ -534,6 +534,24 @@ describe('practice tests', () => {
 it('knows when someone asks what their own file says', () => {
   expect(['According to my Java conventions document, how long can a line be?', 'what does the letter say about prisoners', 'Does my paper mention BLEU?'].map(aboutFile)).toEqual([true, true, true]);
   expect(['What is a left join?', 'How many hours did I study?', 'What should I do next?'].some(aboutFile)).toBe(false);
+});
+
+it.each([
+  ['I want to learn SQL in six weeks, one hour every day', '2027-02-07'], ['मैं 6 weeks में SQL सीखना चाहती हूँ, हर दिन 1 hour', '2027-02-07'], ['ମୁଁ 6 weeks-ରେ ପ୍ରତିଦିନ 1 hour SQL ଶିଖିବାକୁ ଚାହୁଁଛି', '2027-02-07'], ['6 వారాల్లో SQL నేర్చుకోవాలి', '2027-02-07'],
+  ['दो महीने में', '2027-02-27'], ['in 45 days', '2027-02-10'], ['2 months', '2027-02-27'], ['learn it in 3 months, 5 days a week', '2027-03-27'],
+  ['1 hour every day', null], ['by 15 March', null], ['I had 2 weeks off, finish in 6 weeks', null], ['module 3 weekly tests', null],
+])('counts the days in "%s" itself', (text, end) => {
+  expect(spanEnd(text, '2026-12-27')).toBe(end);
+});
+
+it('uses its own count only when the model meant the same length of time', () => {
+  const by = (message: string, i: object) => {
+    const p = propose({ action: 'fill_goal', reply: '', title: 'Learn SQL', background: 'new', daily_minutes: 60, study_days: null, deadline: null, deadline_in_days: null, topics: [], new_topics: [], sessions: [], documents: [], ...i } as unknown as Intent, { today: '2026-12-27', goal: null, documents: [] }, { message, form: null } as never).proposal;
+    return p?.kind === 'goal' ? p.form.deadline : null;
+  };
+  expect(by('SQL in 6 weeks', { deadline: '2027-02-10' })).toBe('2027-02-07');
+  expect(by('SQL in 6 weeks', { deadline: '2025-02-10' })).toBe('2027-02-07');
+  expect(by('SQL by 1 June, I did 6 weeks before', { deadline: '2027-06-01' })).toBe('2027-06-01');
 });
 
 it('says so when a plan cannot use the time they asked for', () => {

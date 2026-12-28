@@ -75,23 +75,23 @@ export class ChatService {
   async open(userId: string, id: string): Promise<ChatLog> {
     const chat = await this.one(userId, id);
     const rows = await this.db.select().from(chatMessages).where(and(eq(chatMessages.userId, userId), eq(chatMessages.chatId, id))).orderBy(desc(chatMessages.seq)).limit(SHOWN);
-    return { ...info(chat), messages: rows.reverse().map((m) => ({ from: m.from, text: m.text, basis: m.basis ?? null, at: m.createdAt.toISOString() })) };
+    return { ...info(chat), messages: rows.reverse().map((m) => ({ from: m.from, text: m.text, basis: m.basis ?? null, files: m.files ?? [], at: m.createdAt.toISOString() })) };
   }
   async remove(userId: string, id: string) {
     const gone = await this.db.delete(chats).where(this.mine(userId, id)).returning({ id: chats.id });
     if (!gone.length) throw new AppError(404, 'NOT_FOUND', 'That chat no longer exists.');
   }
 
-  async add(userId: string, id: string, list: { from: 'you' | 'assistant'; text: string; basis?: ChatLog['messages'][number]['basis'] }[]) {
+  async add(userId: string, id: string, list: { from: 'you' | 'assistant'; text: string; basis?: ChatLog['messages'][number]['basis']; files?: string[] }[]) {
     const chat = await this.one(userId, id);
-    await this.db.insert(chatMessages).values(list.map((m) => ({ userId, chatId: id, from: m.from, text: m.text, basis: m.basis ?? null })));
+    await this.db.insert(chatMessages).values(list.map((m) => ({ userId, chatId: id, from: m.from, text: m.text, basis: m.basis ?? null, files: m.files?.length ? m.files : null })));
     const first = list.find((m) => m.from === 'you')?.text;
     await this.db.update(chats).set({ updatedAt: new Date(), ...(chat.title === 'New chat' && first && { title: short(clean(first), 60) }) }).where(this.mine(userId, id));
   }
   /** One turn: what was asked, and the reply with what it rests on. The preview itself is not kept, because it may no longer fit the plan. */
-  async turn(userId: string, id: string, message: string, r: AssistantReply) {
+  async turn(userId: string, id: string, message: string, r: AssistantReply, files: string[] = []) {
     const text = r.proposal ? `${r.reply} [Preview: ${r.proposal.title}]` : r.reply;
-    await this.add(userId, id, [{ from: 'you', text: message }, { from: 'assistant', text: text.trim() || 'Done.', basis: { links: r.links, sources: r.sources, answer: r.answer, tables: r.tables, chart: r.chart, ask: r.ask, steps: r.steps, runId: r.runId } }]);
+    await this.add(userId, id, [{ from: 'you', text: message, files }, { from: 'assistant', text: text.trim() || 'Done.', basis: { links: r.links, sources: r.sources, answer: r.answer, tables: r.tables, chart: r.chart, ask: r.ask, steps: r.steps, runId: r.runId } }]);
   }
 
   /** What the last two other chats were about, in a few lines and without another model call. */

@@ -1,3 +1,4 @@
+import { fitFolder } from '@doneloop/shared';
 import type { AskAssistant, AssistantReply, DocumentInfo, Goal, GoalDraft, PreviewRow, Slot, TopicInput } from '@doneloop/shared';
 import { z } from 'zod';
 import { addDays, daysBetween, feasibility, remaining } from '../goals/scheduler.ts';
@@ -33,7 +34,7 @@ Actions:
 - change_topics: remove topics, change their hours, or add new_topics to the current draft plan. Use the topic numbers.
 - mark_sessions: mark study sessions as done, or not done. Use the session numbers.
 - approve_plan: they want to approve or start the draft plan.
-- move_documents: put documents in a folder. Use the document numbers. An empty folder name takes them out of folders.
+- move_documents: put documents in a folder. Use the document numbers. A folder inside another is written "SQL / Joins". An empty folder name takes them out of folders.
 - open_page: they want to see a page, such as "open my progress". A question is not open_page.
 - none: anything else. Answer briefly in reply. If something needed is missing, ask for it.
 Rules:
@@ -103,6 +104,29 @@ export function dailyTime(text: string): number | null {
   const h = /(\d+(?:\.\d+)?)\s*(?:h\b|hrs?\b|hours?\b|ghant|घंट)/i.exec(text);
   const m = /(\d+)\s*(?:m\b|mins?\b|minutes?\b|मिनट)/i.exec(text);
   return h || m ? Math.round(Number(h?.[1] ?? 0) * 60 + Number(m?.[1] ?? 0)) : null;
+}
+
+const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const HINDI = ['एक', 'दो', 'तीन', 'चार', 'पांच', 'छह', 'सात', 'आठ', 'नौ', 'दस', 'ग्यारह', 'बारह'];
+const UNITS: [RegExp, 'day' | 'week' | 'month'][] = [
+  [/^(?:weeks?(?![a-z])|wks?(?![a-z])|haft[ea]|हफ्त|हफ़्त|सप्ताह|आठवड|వార|வார|ವಾರ|ആഴ്ച|সপ্তাহ|અઠવાડિ|ਹਫ|ସପ୍ତାହ)/iu, 'week'],
+  [/^(?:months?(?![a-z])|mahin[ea]|महीन|महिन|నెల|மாத|ತಿಂಗಳ|മാസ|মাস|મહિન|ਮਹੀਨ|ମାସ)/iu, 'month'],
+  [/^(?:days?(?![a-z])(?!\s*(?:a|per|each|every|in a)\s+week)|din\b|दिन|दिवस|రోజు|நாள|நாட்|ದಿನ|ദിവസ|দিন|દિવસ|ਦਿਨ|ଦିନ)/iu, 'day'],
+];
+/** The day a plainly written length of time ends on, such as "in 6 weeks". Null when there is none, or more than one. */
+export function spanEnd(text: string, today: string): string | null {
+  const found = [...text.normalize('NFC').matchAll(/(?<![\p{L}\p{M}\p{N}.])(\d{1,3}|[\p{L}\p{M}]+)[\s-]+(?=([\p{L}\p{M}][^,.!?।]{0,20}))/gu)].flatMap(([, n, after]) => {
+    const unit = UNITS.find(([r]) => r.test(after!))?.[1];
+    const count = /^\d/.test(n!) ? Number(n) : (NUMBERS.indexOf(n!.toLowerCase()) + 1 || HINDI.indexOf(n!) + 1);
+    return unit && count ? [{ unit, count }] : [];
+  });
+  if (found.length !== 1) return null;
+  const { unit, count } = found[0]!;
+  if (unit !== 'month') return addDays(today, count * (unit === 'week' ? 7 : 1));
+  const d = new Date(`${today}T00:00:00Z`);
+  // The same day of a later month, or the last day of a shorter one.
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + count + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + count, Math.min(d.getUTCDate(), last))).toISOString().slice(0, 10);
 }
 
 const NOTHING = { runId: null, asking: null, links: [], sources: [], tables: [], answer: null, steps: [] };
@@ -179,7 +203,11 @@ export function propose(i: Intent, { today, goal, documents }: State, ask: AskAs
   const wanted = dailyTime(ask.message) ?? minutes;
   const limit = minutes && wanted && (wanted < 60 || wanted > 480) ? `${wanted < 60 ? 'The least a plan can use is 1 h' : 'The most a plan can use is 8 h'} a day, so I used that. ` : '';
   const named = i.deadline && /^\d{4}-\d{2}-\d{2}$/.test(i.deadline) && !Number.isNaN(Date.parse(i.deadline)) ? i.deadline : null;
-  const deadline = named ?? (i.deadline_in_days && i.deadline_in_days > 0 && i.deadline_in_days <= 730 ? addDays(today, i.deadline_in_days) : null);
+  const given = named ?? (i.deadline_in_days && i.deadline_in_days > 0 && i.deadline_in_days <= 730 ? addDays(today, i.deadline_in_days) : null);
+  // The model knows that a length of time was meant, but it is poor at counting days. Something far from it was meant differently, such as "2 more weeks".
+  const said = given || i.deadline || i.deadline_in_days ? spanEnd(ask.message, today) : null;
+  const [far, exact] = [given ? daysBetween(today, given) : 0, said ? daysBetween(today, said) : 0];
+  const deadline = said && (far < 1 || far > 730 || Math.abs(far - exact) <= Math.max(3, exact * 0.2)) ? said : given;
   if (deadline && (daysBetween(today, deadline) < 1 || daysBetween(today, deadline) > 730)) return say('The deadline has to be after today and within two years. Which date suits you?');
 
   if (i.action === 'fill_goal' || (ask.asking && i.action === 'change_plan')) {
@@ -281,7 +309,7 @@ export function propose(i: Intent, { today, goal, documents }: State, ask: AskAs
   }
 
   if (i.action === 'move_documents') {
-    const folder = (i.folder ?? '').trim().slice(0, 40);
+    const folder = fitFolder(i.folder ?? '');
     const picked = (i.documents.length ? [...new Set(i.documents)].map((n) => documents[n - 1]) : documents.filter((d) => ask.selected.includes(d.id))).filter((d): d is DocumentInfo => Boolean(d) && d!.folder !== folder);
     if (!picked.length) return say(documents.length ? 'Which documents should I move, and to which folder?' : 'You have no documents yet.', 'documents');
     return out({

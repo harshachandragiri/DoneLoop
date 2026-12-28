@@ -170,12 +170,12 @@ export class LearnerService {
   }
 
   /** A follow-up such as "explain that again" as a full request, or null when it needs none. `sound` refuses a rewrite that brings in a number nobody said. */
-  async rewrite(message: string, history: Message[], ctx: RunContext, sound: (text: string) => boolean): Promise<string | null> {
+  async rewrite(message: string, history: Message[], ctx: RunContext, sound: (text: string) => boolean, files: string[] = []): Promise<string | null> {
     if (!history.length || !leans(message)) return null;
     const talk = history.map((h) => `${h.role === 'user' ? 'Learner' : 'DoneLoop'}: ${clean(h.content)}`).join('\n');
     const r = await ctx.step('Work out what the message refers to', () => this.sarvam.client.json('rewritten', Rewritten, [
       { role: 'system', content: REWRITE },
-      { role: 'user', content: `<conversation>\n${talk}\n</conversation>\nLast message: ${message}` },
+      { role: 'user', content: `<conversation>\n${talk}\n</conversation>${files.length ? `\nAttached to the last message: ${files.map(clean).join(', ')}. Words such as "this file", "this" or "it" mean that, unless the conversation is clearly meant. Never add the name of the file to a message that does not point at it.` : ''}\nLast message: ${message}` },
     ], { onCall: ctx.onCall, maxTokens: 400, timeoutMs: 12_000 }), (x) => x.question).catch((e: unknown) => {
       if (e instanceof SarvamError) return null;
       throw e;

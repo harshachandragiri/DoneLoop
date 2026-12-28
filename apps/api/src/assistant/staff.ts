@@ -3,6 +3,7 @@ import { INSTITUTE_KINDS, WORDS, type AskAssistant, type AssistantReply, type St
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.ts';
 import { institutes, users } from '../db/schema.ts';
+import { DocumentService } from '../documents/documents.ts';
 import { AppError } from '../errors.ts';
 import { isTimezone, todayIn } from '../goals/goals.ts';
 import { ClassService, ENOUGH } from '../institutes/class.ts';
@@ -235,6 +236,7 @@ export class StaffAssistant {
     @Inject(RunService) private readonly runs: RunService,
     @Inject(SarvamService) private readonly sarvam: SarvamService,
     @Inject(WaitService) private readonly waits: WaitService,
+    @Inject(DocumentService) private readonly documents: DocumentService,
   ) {}
 
   /** Every row an admin's question can reach. */
@@ -319,15 +321,16 @@ export class StaffAssistant {
     const refuse = (runId: string | null) => only(runId, `I can only see ${user.institute!.name}. I cannot look up or compare any other institute. Ask me about your own ${say.learner.many.toLowerCase()}, ${say.course.many.toLowerCase()} or results.`);
     const topics = boss ? [] : (await this.courses.list(user.instituteId!, 'published')).flatMap((c) => c.topics.map((t): Named => ({ kind: 'topic', id: `${c.id} ${t.title}`, name: t.title, note: c.title, field: 'topic', value: t.title })));
     const scene: Scene = { things: [...things, ...topics], page: seen(ask.page, things, boss, say), refs: pick(ask.refs, things) };
+    const files = boss ? [] : await this.documents.chosen(user.id, ask);
     const reply = outside(ask.message) ? refuse(null) : await this.runs.run(user.id, 'Assistant', async (ctx) => {
       await this.runs.guard(user.id);
       const wait = ask.resume ? await this.waits.take(user.id, ask.resume) : null;
-      const full = wait ? null : await this.learner.rewrite(ask.message, history, ctx, (q) => honest(q, [ask.message, knows, ...history.map((h) => h.content)].join('\n')));
+      const full = wait ? null : await this.learner.rewrite(ask.message, history, ctx, (q) => honest(q, [ask.message, knows, ...history.map((h) => h.content)].join('\n')), files.map((f) => f.name));
       if (full && outside(full)) return refuse(ctx.runId);
       try {
         const { reply: r, waiting } = await answerAnything({
           client: this.sarvam.client, ask: full ? { ...ask, message: `${ask.message}\n<meaning>${full}</meaning>` } : ask, history, state: `${knows}${boss ? '' : `\nTheir courses: ${list(things, 'course')}. Their groups: ${list(things, 'group')}.`}`, today: todayIn(ask.timezone),
-          tools: { records: load, documents: async () => null, act: async () => only(ctx.runId, 'I can only look things up for this account.') }, step: ctx.step, opts: { onCall: ctx.onCall }, desk, scene,
+          tools: { records: load, documents: async (question) => (files.length ? this.documents.ask(user.id, { question, documentIds: files.map((f) => f.id) }) : null), act: async () => only(ctx.runId, 'I can only look things up for this account.') }, step: ctx.step, opts: { onCall: ctx.onCall }, desk, scene, files: files.map((f) => f.name),
         }, wait ? { id: ask.resume!, saver: wait.saver } : undefined);
         if (waiting) await this.waits.keep(user.id, waiting.id, waiting.saver, waiting.choices);
         return { ...r, steps: boss || !r.tables.length ? r.steps : [...r.steps, `Only from ${user.institute!.name}`], runId: ctx.runId };
@@ -337,7 +340,7 @@ export class StaffAssistant {
         throw e;
       }
     }, ask.message);
-    if (chat) await this.chats.turn(user.id, chat.id, ask.message, reply);
+    if (chat) await this.chats.turn(user.id, chat.id, ask.message, reply, files.map((f) => f.name));
     return reply;
   }
 }

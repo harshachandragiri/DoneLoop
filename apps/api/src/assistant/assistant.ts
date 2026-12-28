@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Post, Req } from '@nestjs/common';
-import { AskAssistant, slugOf, type AssistantReply, type Goal, type Thing } from '@doneloop/shared';
+import { AskAssistant, slugOf, type AssistantReply, type DocumentInfo, type Goal, type Thing } from '@doneloop/shared';
 import type { Request } from 'express';
 import { DocumentService } from '../documents/documents.ts';
 import { AppError, parse } from '../errors.ts';
@@ -47,8 +47,9 @@ export class AssistantService {
   async ask(userId: string, ask: AskAssistant, place = ''): Promise<AssistantReply> {
     // Checked first, so nothing is paid for when the chat is not theirs.
     const chat = ask.chatId ? await this.chats.one(userId, ask.chatId) : null;
-    const reply = (await this.open(userId, ask.message)) ?? (await this.reply(userId, ask, chat, place));
-    if (chat) await this.chats.turn(userId, chat.id, ask.message, reply);
+    const files = await this.documents.chosen(userId, ask);
+    const reply = (await this.open(userId, ask.message)) ?? (await this.reply(userId, ask, chat, place, files));
+    if (chat) await this.chats.turn(userId, chat.id, ask.message, reply, files.map((f) => f.name));
     return reply;
   }
 
@@ -61,23 +62,22 @@ export class AssistantService {
     return { runId: null, reply: 'That question is in a quiz you have open, so I will not answer it here. Finish the quiz, and you will see every answer with the reason.', proposal: null, links: [check ? { to: `/prove?topic=${check.topicId}`, label: 'Your check' } : { to: `/practice-test?id=${test!.id}`, label: 'Your practice test' }], asking: null, sources: [], answer: null, steps: [], tables: [] };
   }
 
-  private async reply(userId: string, ask: AskAssistant, chat: { id: string; topicId: string | null } | null, place: string): Promise<AssistantReply> {
+  private async reply(userId: string, ask: AskAssistant, chat: { id: string; topicId: string | null } | null, place: string, files: DocumentInfo[]): Promise<AssistantReply> {
     if (!isTimezone(ask.timezone)) throw new AppError(400, 'VALIDATION_FAILED', 'timezone: unknown time zone');
     const known = direct(ask.message);
     if (known) return known;
     const answered = ask.asking && plainAnswer({ goal: await this.goals.current(userId), today: todayIn(ask.timezone) }, ask);
     if (answered) return answered;
     await this.runs.guard(userId);
-    const [goal, documents, learner, earlier] = await Promise.all([this.goals.current(userId), this.documents.list(userId), this.learner.context(userId), this.chats.earlier(userId, chat?.id ?? null)]);
+    const [goal, saved, learner, earlier] = await Promise.all([this.goals.current(userId), this.documents.list(userId), this.learner.context(userId), this.chats.earlier(userId, chat?.id ?? null)]);
+    const documents = [...files.filter((f) => f.keepUntil), ...saved];
     const topic = goal?.topics.find((t) => t.id === chat?.topicId);
     const state = { goal, documents, today: goal?.today ?? todayIn(ask.timezone) };
     const about = describe(state, ask);
     const history = ask.history.map((h): Message => ({ role: h.from === 'you' ? 'user' : 'assistant', content: h.text }));
     const ready = new Set(documents.filter((d) => d.status === 'ready').map((d) => d.id));
-    const picked = ask.selected.filter((id) => ready.has(id));
     const things = thingsOf(goal, documents);
     const scene: Scene = { things, page: seen(ask.page, things, goal), refs: pick(ask.refs, things) };
-    for (const r of ask.refs ?? []) if (r.kind === 'document' && ready.has(r.id) && !picked.includes(r.id)) picked.push(r.id);
     return this.runs.run(userId, 'Assistant', async (ctx) => {
       const wait = ask.resume ? await this.waits.take(userId, ask.resume) : null;
       const opts = { onCall: ctx.onCall };
@@ -94,17 +94,17 @@ export class AssistantService {
       const tools: Tools = {
         records: async () => {
           const [checks, tests, asked, reminders] = await Promise.all([this.checks.list(userId), this.tests.list(userId), this.documents.history(userId), this.reminders.get(userId)]);
-          return records(goal, checks, tests, documents, asked, reminders);
+          return records(goal, checks, tests, saved, asked, reminders);
         },
-        documents: async (question) => (ready.size ? this.documents.ask(userId, { question, documentIds: picked }) : null),
+        documents: async (question) => (ready.size ? this.documents.ask(userId, { question, documentIds: files.map((f) => f.id) }) : null),
         act: async (request) => prepare(await understand(request)),
       };
       const knows = `${outline(state, ask)}${place}\n<learner>\n${learner}\n</learner>${topic ? `\nThis chat is about topic ${topic.position + 1}, ${topic.title.replace(/[<>]/g, ' ')}. A message without a subject is about it.` : ''}${earlier ? `\n<earlier_chats>\n${earlier}\n</earlier_chats>` : ''}`;
       // Their answer to a question that they asked to be asked. Written out as a request, it would no longer be an answer.
       const answering = ONE_QUESTION.test(ask.history.at(-2)?.text ?? '') && !/\?\s*$/.test(ask.message);
-      const full = wait || answering ? null : await this.learner.rewrite(ask.message, history, ctx, (q) => honest(q, [ask.message, knows, ...history.map((h) => h.content)].join('\n')));
+      const full = wait || answering ? null : await this.learner.rewrite(ask.message, history, ctx, (q) => honest(q, [ask.message, knows, ...history.map((h) => h.content)].join('\n')), files.map((f) => f.name));
       try {
-        const { reply, waiting } = await answerAnything({ client: this.sarvam.client, ask: answering ? { ...ask, message: `${ask.message}\n<meaning>${ANSWERED} Say first whether it is right, then why in one or two sentences, and correct what is wrong. Use finish.</meaning>` } : full ? { ...ask, message: `${ask.message}\n<meaning>${full}</meaning>` } : ask, history, state: knows, today: state.today, tools, step: ctx.step, opts, desk: LEARNING, scene }, wait ? { id: ask.resume!, saver: wait.saver } : undefined);
+        const { reply, waiting } = await answerAnything({ client: this.sarvam.client, ask: answering ? { ...ask, message: `${ask.message}\n<meaning>${ANSWERED} Say first whether it is right, then why in one or two sentences, and correct what is wrong. Use finish.</meaning>` } : full ? { ...ask, message: `${ask.message}\n<meaning>${full}</meaning>` } : ask, history, state: knows, today: state.today, tools, step: ctx.step, opts, desk: LEARNING, scene, files: files.map((f) => f.name) }, wait ? { id: ask.resume!, saver: wait.saver } : undefined);
         if (waiting) await this.waits.keep(userId, waiting.id, waiting.saver, waiting.choices);
         return { ...reply, steps: full ? [`Read your message as: ${full}`, ...reply.steps] : reply.steps, runId: ctx.runId };
       } catch (e) {

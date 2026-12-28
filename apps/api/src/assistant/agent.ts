@@ -126,6 +126,9 @@ const QUESTION = /(?:^|[.!\n]\s*)(?:what (?:can|should|do|does|is|are|did)|which
 /** Whether they asked for a picture. */
 export const wantsChart = (m: string) => /\b(charts?|graphs?|pie|plot|visuali[sz]e|diagram|trend line)\b|चार्ट|ग्राफ/i.test(m);
 
+/** Asks for something to be done, so there is nothing to look up in the documents that came with it. */
+const COMMAND = /^\s*(please\s+)?(move|put|open|go to|delete|remove|rename|add|set|change|make|create|schedule|mark|approve)\b/i;
+
 const State = Annotation.Root({
   message: Annotation<string>,
   links: Annotation<Link[]>,
@@ -148,10 +151,10 @@ const State = Annotation.Root({
 type State = typeof State.State;
 type Update = typeof State.Update;
 
-export interface Turn { client: SarvamClient; ask: AskAssistant; history: Message[]; state: string; today: string; tools: Tools; step: Traced; opts: CallOptions; desk: Desk; scene: Scene }
+export interface Turn { client: SarvamClient; ask: AskAssistant; history: Message[]; state: string; today: string; tools: Tools; step: Traced; opts: CallOptions; desk: Desk; scene: Scene; /** Names of the documents chosen for this question. */ files?: string[] }
 interface Question { question: string; choices: string[] }
 
-function build({ client, ask, history, state: knows, today, tools, step, opts, desk, scene }: Turn) {
+function build({ client, ask, history, state: knows, today, tools, step, opts, desk, scene, files = [] }: Turn) {
   let loaded: Promise<Record<string, Row[]>> | null = null;
   const fields = new Set(Object.values(desk.schema.tables).flatMap((t) => Object.keys(t.fields)));
   const rows = () => (loaded ??= tools.records());
@@ -176,6 +179,7 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
     ...more, seen: `${s.seen}\n${known}`, step: null,
     messages: [...s.messages, { role: 'assistant', content: JSON.stringify(s.step) }, { role: 'user', content: `${wrap(result)}${s.n >= MOST - 1 ? '\nThis is your last step. Use finish.' : ''}` }],
   });
+  const chosen = files.length ? `\nThey attached ${files.map((f) => `"${f.replace(/[<>\n"]/g, ' ')}"`).join(', ')} to this question. Unless the message is clearly about something else, it is about what is written there, also when it only says "this" or "it". They were searched first, and what they say is below.` : '';
   const facts = (links: Link[]) => (links.length ? `\nFound in the records, so use exactly these values in queries:\n${links.map(tell).join('\n')}` : '');
 
   async function names(s: State): Promise<Update> {
@@ -192,10 +196,10 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
     const system = desk.system(knows, today, Boolean(ask.voice));
     // Given as turns of its own, earlier replies in prose make the model answer in prose instead of choosing a tool.
     const talk = history.length ? `<conversation>\n${history.map((h) => `${h.role === 'user' ? 'They' : 'You'}: ${h.content.replace(/<\/?conversation>/g, ' ')}`).join('\n')}\n</conversation>\nFigures in the conversation may be old, so look them up again. Their new message:\n` : '';
-    const lost = !all.unsure && !history.length && !all.links.length && !scene.page.links.length && dangling(s.message);
+    const lost = !all.unsure && !files.length && !history.length && !all.links.length && !scene.page.links.length && dangling(s.message);
     return {
       links: all.links, unsure: all.unsure, once: lost ? ['lost'] : [],
-      messages: [{ role: 'system', content: system }, { role: 'user', content: `${talk}${s.message}${here || all.links.length ? `\n<context>${here}${facts(all.links)}\n</context>` : ''}${lost ? `\n${LOST}` : ''}` }],
+      messages: [{ role: 'system', content: system }, { role: 'user', content: `${talk}${s.message}${here || chosen || all.links.length ? `\n<context>${here}${chosen}${facts(all.links)}\n</context>` : ''}${lost ? `\n${LOST}` : ''}` }],
       steps: all.links.length ? [...s.steps, `Understood: ${all.links.map((l) => l.name).join(', ')}`] : s.steps,
       seen: `${s.seen}\n${all.links.map((l) => l.name).join('\n')}\n${scene.page.links.map((l) => l.name).join('\n')}`,
     };
@@ -279,6 +283,8 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
       steps: [...s.steps, ...good.map((g) => `Looked up: ${g.table.title}`)],
     });
   }
+  /** Chosen documents are always searched, and before the model has a say. Left to choose, it sometimes says that it cannot read files. */
+  const first = (s: State): Promise<Update> => documents({ ...s, step: { thought: 'They chose these documents.', tool: 'documents', queries: [], text: /<meaning>(.*?)<\/meaning>/s.exec(s.message)?.[1] ?? s.message, choices: [], own_knowledge: false } });
   async function documents(s: State): Promise<Update> {
     if (s.once.includes('documents')) return back(s, 'The documents were already searched. Finish now.');
     const once = [...s.once, 'documents'];
@@ -288,7 +294,7 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
     const about = said.length > 2 && (!now.size || /[^\x00-\x7F]/.test(s.message) || words(said).some((w) => now.has(w))) ? said : s.message.replace(/<\/?meaning>/g, '');
     const found = await step('Search your documents', () => tools.documents(about), (r) => (!r ? 'No documents ready' : r.parts.length ? 'Found an answer with exact quotes' : 'No answer there'));
     const steps = [...s.steps, !found ? 'No documents to search' : found.parts.length ? 'Found it in your documents' : 'Searched your documents, no answer there'];
-    if (!found?.parts.length) return back(s, found ? 'The documents do not answer this.' : 'There are no documents ready to search.', { once, steps });
+    if (!found?.parts.length) return back(s, found ? `The documents do not answer this.${files.length && !s.looked.length ? ' If the question could be about their records instead, use records now. Only if that has no answer either, say that the attached document does not have it.' : ''}` : 'There are no documents ready to search.', { once, steps });
     return back(s, JSON.stringify(found.parts.map((p) => ({ text: p.text, document: p.citation.documentName, page: p.citation.page }))), { once, steps, answer: found, sources: [...s.sources, 'documents'] });
   }
   async function guide(s: State): Promise<Update> {
@@ -332,8 +338,8 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
     // A question to test them, and the word on their answer, are about the subject and never about their records.
     const own = (s.step!.own_knowledge || (desk.subjects && (ONE_QUESTION.test(s.message) || s.message.includes(ANSWERED)))) && (desk.subjects || !s.looked.length);
     // What their own document says is never answered from general knowledge as if it were in there.
-    const asked = desk.subjects && aboutFile(s.message);
-    if (asked && !s.once.includes('documents') && !s.looked.length) return back(s, 'They ask what their own document says. Use documents first.', {}, '');
+    const asked = files.length > 0 || (desk.subjects && aboutFile(s.message));
+    if (asked && !s.once.includes('documents') && !s.looked.length) return back(s, 'They ask what their own document says. Use the documents tool first, with their question in text.', {}, '');
     let reply = ask.voice ? unmark(text).replace(/^- /gm, '') : text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^#{1,6}\s+(.*)$/gm, '**$1**').replace(/([.:!?]) +- (?=\*\*)/g, '$1\n- ').replace(/([^\n])\s*\n?(\*\*Next:\*\*)/g, '$1\n\n$2').replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (w) => (s.looked.length && fields.has(w) ? w.replaceAll('_', ' ') : w)).replace(/\s*<\/?meaning>\s*/g, ' ').replace(/\s+In full:\s*(\S)/g, (_, c: string) => ` ${c.toUpperCase()}`).trim();
     // An empty field reads "None" in a result, which is not how anyone says it.
     reply = reply.replace(/(?<=[a-z] )\*{0,2}None\*{0,2} (?!of\b)(?=[a-z])/g, 'no ').replace(/(?<=[a-z] )\*{0,2}None\*{0,2}(?=[.,;]|$)/gm, 'none');
@@ -354,16 +360,17 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
       return { reply: rest ? done(s, rest) : fallback(s) };
     }
     // Sentences with checked quotes replace the model's own wording when the documents are the only source.
-    if (s.answer && !own && s.sources.length === 1) return { reply: done(s, s.answer.parts.map((p) => p.text).join(' ')) };
+    if (s.answer && (!own || files.length) && s.sources.length === 1) return { reply: done(s, s.answer.parts.map((p) => p.text).join(' ')) };
     if (asked && own && s.once.includes('documents') && !s.answer && !NOT_THERE.test(reply)) reply = `I could not find that in your documents. From general knowledge: ${reply}`;
     return { reply: done(own && !s.sources.includes('general') ? { ...s, sources: [...s.sources, 'general'] } : s, reply) };
   }
   const again = (s: State) => back(s, 'You already asked. Answer with the most likely meaning, and say what you took it to mean.', {}, '');
 
   return new StateGraph(State)
-    .addNode('names', names).addNode('person', person).addNode('think', think).addNode('records', records).addNode('documents', documents).addNode('guide', guide).addNode('do', act).addNode('again', again).addNode('finish', finish)
+    .addNode('names', names).addNode('first', first).addNode('person', person).addNode('think', think).addNode('records', records).addNode('documents', documents).addNode('guide', guide).addNode('do', act).addNode('again', again).addNode('finish', finish)
     .addEdge(START, 'names')
-    .addConditionalEdges('names', (s) => (s.unsure ? 'person' : 'think'), ['person', 'think'])
+    .addConditionalEdges('names', (s) => (s.unsure ? 'person' : files.length && !COMMAND.test(s.message) ? 'first' : 'think'), ['person', 'first', 'think'])
+    .addEdge('first', 'think')
     .addEdge('person', 'think')
     .addConditionalEdges('think', (s) => {
       if (s.reply) return END;
