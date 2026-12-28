@@ -5,7 +5,7 @@ import { useAssist } from '../assist.tsx';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { Icon, type IconName } from './kit.tsx';
 import { SampleBanner } from './Sample.tsx';
-import { AccountMenu, AccountRow, LeaveButton } from './Account.tsx';
+import { AccountMenu, AccountRow } from './Account.tsx';
 import { VoiceMode } from './VoiceMode.tsx';
 import { Terrain } from './Terrain.tsx';
 
@@ -20,44 +20,13 @@ const LEARNER: Item[] = [
   { to: '/prove', label: 'Prove it', icon: 'check' },
   { to: '/progress', label: 'Progress', icon: 'chart' },
   { to: '/documents', label: 'Documents', icon: 'doc' },
-  { to: '/control-tower', label: 'Control Tower', icon: 'tower' },
-  { to: '/settings', label: 'Settings', icon: 'sliders' },
 ];
-
-export function ThemeButton() {
-  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'dark');
-  const next = theme === 'dark' ? 'light' : 'dark';
-  return (
-    <button
-      type="button"
-      aria-label={`Switch to ${next} theme`}
-      className="grid size-11 place-items-center rounded-xl border border-line bg-well"
-      onClick={() => {
-        document.documentElement.dataset.theme = next;
-        try {
-          localStorage.setItem('dl-theme', next);
-        } catch {
-          // Storage can be blocked. The theme still changes for this visit.
-        }
-        setTheme(next);
-      }}
-    >
-      <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
-    </button>
-  );
-}
+/** The phone bar has room for four. The rest are under More. */
+const BAR = 4;
+const TITLES: Record<string, string> = { ...Object.fromEntries(LEARNER.map((n) => [n.to, n.label])), '/settings': 'Settings', '/control-tower': 'Control Tower', '/practice-test': 'Practice test', '/plan': 'Plan', '/stop': 'Stop reminders' };
 
 const link = ({ isActive }: { isActive: boolean }) =>
-  `flex min-h-11 items-center gap-3 rounded-[11px] px-3 text-[15px] ${isActive ? 'bg-tint font-semibold text-ink' : 'font-medium text-mute hover:text-ink'}`;
-
-function Links() {
-  return LEARNER.map((n) => (
-    <NavLink key={n.to} to={n.to} end={n.to === '/'} className={link}>
-      <Icon name={n.icon} size={19} />
-      {n.label}
-    </NavLink>
-  ));
-}
+  `flex min-h-11 items-center gap-3 rounded-[11px] px-3 text-[15px] ${isActive ? 'bg-tint font-semibold text-ink' : 'font-medium text-ink'}`;
 
 const Brand = () => (
   <span className="flex items-center gap-2.5 text-[21px] font-bold">
@@ -153,7 +122,7 @@ export function Shell() {
     // A page that was asked for must not stay hidden behind the chat.
     setFull(false);
     window.scrollTo(0, 0);
-    document.title = `${LEARNER.find((n) => n.to === pathname)?.label ?? (pathname === '/practice-test' ? 'Practice test' : pathname === '/plan' ? 'Plan' : pathname === '/stop' ? 'Stop reminders' : pathname.startsWith('/join/') ? 'Join an institute' : pathname.startsWith('/prove/') ? 'Prove it' : pathname.startsWith('/review/') ? 'Review' : 'Page not found')} | DoneLoop`;
+    document.title = `${TITLES[pathname] ?? (pathname.startsWith('/join/') ? 'Join an institute' : pathname.startsWith('/prove/') ? 'Prove it' : pathname.startsWith('/review/') ? 'Review' : 'Page not found')} | DoneLoop`;
   }, [pathname, setChat, setFull]);
 
   return (
@@ -175,17 +144,10 @@ export function Shell() {
             <Icon name="mic" size={21} />
             Voice
           </button>
-          <button type="button" aria-pressed={chatOpen} className={`rail flex min-h-15 flex-col items-center justify-center gap-1 rounded-2xl text-[13px] leading-tight font-semibold ${chatOpen ? 'rail-on' : ''}`} onClick={() => setChat(!chatOpen)}>
-            <Icon name="chat" size={21} />
-            Chat
-          </button>
           <AccountMenu />
-          <LeaveButton />
-          <div className="grid place-items-center pt-1 pb-1"><ThemeButton /></div>
         </nav>
-        <header className="flex items-center justify-between lg:hidden">
+        <header className="lg:hidden">
           <Brand />
-          <ThemeButton />
         </header>
         <main id="main" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1500px] flex-1 flex-col gap-5 outline-none lg:py-7 lg:pr-13 lg:pl-8">
           <SampleBanner />
@@ -201,7 +163,7 @@ export function Shell() {
       </dialog>
 
       <nav aria-label="Main" className="glass fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 grid p-1.5 lg:hidden print:hidden grid-cols-5">
-        {LEARNER.slice(0, 4).map((n) => (
+        {LEARNER.slice(0, BAR).map((n) => (
           <NavLink
             key={n.to}
             to={n.to}
@@ -220,19 +182,19 @@ export function Shell() {
 
       <dialog
         ref={menu}
-        aria-label="All pages"
+        aria-label="More"
         className="m-0 mt-auto w-full max-w-none rounded-t-3xl border-t border-line bg-solid p-5 text-ink backdrop:bg-black/60"
         onClick={(e) => e.target === e.currentTarget && menu.current?.close()}
       >
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-xl font-semibold">All pages</h2>
+          <h2 className="text-xl font-semibold">More</h2>
           <button type="button" aria-label="Close" className="grid size-11 place-items-center rounded-xl border border-line bg-well" onClick={() => menu.current?.close()}>
             <Icon name="close" />
           </button>
         </div>
-        <nav aria-label="All pages" className="flex flex-col" onClick={() => menu.current?.close()}>
-          <Links />
-          <button type="button" className="flex min-h-11 items-center gap-3 rounded-[11px] px-3 text-[15px] font-medium text-mute hover:text-ink" onClick={() => setVoice(true)}><Icon name="mic" size={19} />Voice mode</button>
+        <nav aria-label="More" className="flex flex-col" onClick={() => menu.current?.close()}>
+          {LEARNER.slice(BAR).map((n) => <NavLink key={n.to} to={n.to} className={link}><Icon name={n.icon} size={19} />{n.label}</NavLink>)}
+          <button type="button" className={link({ isActive: false })} onClick={() => setVoice(true)}><Icon name="mic" size={19} />Voice mode</button>
           <AccountRow />
         </nav>
       </dialog>

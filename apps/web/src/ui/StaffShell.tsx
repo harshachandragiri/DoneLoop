@@ -7,7 +7,7 @@ import { AccountRow } from './Account.tsx';
 import { Assistant } from './Assistant.tsx';
 import { Icon, type IconName } from './kit.tsx';
 import { SampleBanner } from './Sample.tsx';
-import { SideChat, ThemeButton, useWide } from './Shell.tsx';
+import { SideChat, useWide } from './Shell.tsx';
 import { kindOf, useWords } from './Staff.tsx';
 import { VoiceMode } from './VoiceMode.tsx';
 
@@ -44,7 +44,7 @@ export function StaffShell() {
   }, [chat, wide]);
   const place = me?.institute;
   const who = <div className="min-w-0"><p className="leading-snug font-semibold break-words">{place?.name ?? 'DoneLoop'}</p><p className="text-sm text-mute">{place ? kindOf(place) : 'Super admin'}</p></div>;
-  const ask = <button type="button" aria-pressed={chat} onClick={() => setChat(!chat)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-well px-3.5 text-[15px] font-semibold aria-pressed:border-accent"><Icon name="chat" size={18} />Ask</button>;
+  const ask = <button type="button" aria-pressed={chat} onClick={() => setChat(!chat)} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-line bg-well px-3.5 text-[15px] font-semibold aria-pressed:border-accent"><Icon name="chat" size={18} />Ask</button>;
   return (
     <>
       <a href="#main" className="sr-only z-20 rounded-lg bg-accent p-3 text-on-accent focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Skip to content</a>
@@ -59,7 +59,7 @@ export function StaffShell() {
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex items-center justify-between gap-3 border-b border-line bg-solid px-4 py-2.5 lg:px-8 print:hidden">
             <div className="min-w-0 lg:hidden">{who}</div><p className="hidden text-[15px] text-mute lg:block">DoneLoop</p>
-            <div className="flex shrink-0 gap-2">{ask}<ThemeButton /></div>
+            {ask}
           </header>
           <main id="main" tabIndex={-1} className="mx-auto flex w-full max-w-[1180px] flex-col gap-5 p-4 pb-32 outline-none lg:px-8 lg:py-7"><SampleBanner /><Outlet /></main>
         </div>
