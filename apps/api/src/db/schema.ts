@@ -314,6 +314,8 @@ export const documents = pgTable(
     warning: text('warning'),
     folder: text('folder').notNull().default(''),
     preview: text('preview'),
+    /** Set for a file that was only attached to a chat. It is removed at this time, unless the learner keeps it. */
+    keepUntil: timestamp('keep_until', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [unique('documents_owner').on(t.userId, t.id), unique('documents_user_sha').on(t.userId, t.sha256)],
@@ -501,6 +503,8 @@ export const chatMessages = pgTable(
     from: text('from').$type<'you' | 'assistant'>().notNull(),
     text: text('text').notNull(),
     basis: jsonb('basis').$type<ChatLog['messages'][number]['basis']>(),
+    /** Names of the documents this was asked about. */
+    files: jsonb('files').$type<string[]>(),
     createdAt: createdAt(),
   },
   (t) => [

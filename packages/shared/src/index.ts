@@ -175,13 +175,29 @@ export const DocumentInfo = z.object({
   picture: z.boolean(),
   /** The first words of the document, for its card. */
   preview: z.string().nullable(),
+  /** Only attached to a chat: not in Documents, never used for lessons or quizzes, and removed at this time. */
+  keepUntil: z.string().nullable(),
   createdAt: z.string(),
 });
 export type DocumentInfo = z.infer<typeof DocumentInfo>;
-const Folder = z.string().trim().max(40, 'Use a shorter folder name');
-export const UpdateDocument = z.strictObject({ name: z.string().trim().min(1).max(160).optional(), folder: Folder.optional() });
+/** A folder inside another is written as a path, "SQL / Joins". The spaces matter, so "Unit 1/2" stays one name. */
+export const FOLDER_SEP = ' / ';
+export const FOLDER_DEPTH = 4;
+export const FOLDER_NAME = 40;
+export const folderParts = (path: string): string[] => path.split(/\s+\/\s+/).map((p) => p.trim()).filter(Boolean);
+export const folderPath = (...parts: string[]): string => parts.filter(Boolean).join(FOLDER_SEP);
+/** Its own path and those of the folders around it, outermost first. */
+export const folderTrail = (path: string): string[] => folderParts(path).map((_, i, all) => folderPath(...all.slice(0, i + 1)));
+export const inFolder = (path: string, folder: string): boolean => !folder || path === folder || path.startsWith(folder + FOLDER_SEP);
+/** Any text made into a path that is allowed. Deeper levels are left out. */
+export const fitFolder = (path: string): string => folderPath(...folderParts(path).slice(0, FOLDER_DEPTH).map((p) => p.slice(0, FOLDER_NAME).trim()));
+export const Folder = z.string().trim().max(200, 'Use a shorter folder name')
+  .refine((p) => folderParts(p).every((n) => n.length <= FOLDER_NAME), 'Use a shorter folder name')
+  .refine((p) => folderParts(p).length <= FOLDER_DEPTH, `Folders can go ${FOLDER_DEPTH} levels deep`)
+  .transform((p) => folderPath(...folderParts(p)));
+export const UpdateDocument = z.strictObject({ name: z.string().trim().min(1).max(160).optional(), folder: Folder.optional(), /** Keeps a file that was only attached to a chat. */ keep: z.literal(true).optional() });
 export type UpdateDocument = z.infer<typeof UpdateDocument>;
-export const NewFolder = z.strictObject({ name: Folder.min(1, 'Give the folder a name') });
+export const NewFolder = z.strictObject({ name: Folder.refine((n) => n.length > 0, 'Give the folder a name') });
 /** Text the learner spoke or typed, kept as a document. */
 export const NewNote = z.strictObject({ name: z.string().trim().min(1, 'Give the note a name').max(160), text: z.string().trim().min(20, 'Say or write a little more first').max(20_000, 'Keep a note under 20,000 characters'), folder: Folder, language: z.string() });
 export type NewNote = z.infer<typeof NewNote>;
@@ -563,7 +579,7 @@ export const ChatInfo = z.object({ id: z.string(), /** Null for a general chat. 
 export type ChatInfo = z.infer<typeof ChatInfo>;
 export const ChatInfoList = z.object({ items: z.array(ChatInfo) });
 export const ChatLog = ChatInfo.extend({
-  messages: z.array(z.object({ from: z.enum(['you', 'assistant']), text: z.string(), basis: AssistantReply.pick({ links: true, sources: true, answer: true, tables: true, chart: true, ask: true, steps: true, runId: true }).nullable(), at: z.string() })),
+  messages: z.array(z.object({ from: z.enum(['you', 'assistant']), text: z.string(), basis: AssistantReply.pick({ links: true, sources: true, answer: true, tables: true, chart: true, ask: true, steps: true, runId: true }).nullable(), /** Names of the documents this was asked about. */ files: z.array(z.string()), at: z.string() })),
 });
 export type ChatLog = z.infer<typeof ChatLog>;
 export const StartChat = z.strictObject({ topicId: z.uuid().nullable() });

@@ -62,6 +62,7 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
     ) {}
     async onApplicationShutdown() {
       this.reminders.stop();
+      this.documents.stop();
       await this.documents.idle();
       await close();
     }
@@ -108,7 +109,10 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
   }
   await app.get(RunService).closeInterrupted();
   await app.get(DocumentService).resume();
-  if (config.NODE_ENV !== 'test') app.get(ReminderService).begin();
+  if (config.NODE_ENV !== 'test') {
+    app.get(ReminderService).begin();
+    app.get(DocumentService).begin();
+  }
   app.enableShutdownHooks();
   return app;
 }

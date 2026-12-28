@@ -6,7 +6,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { DB, type Db } from '../src/db/db.ts';
-import { studySessions } from '../src/db/schema.ts';
+import { chunks, documents, studySessions } from '../src/db/schema.ts';
+import { DocumentService } from '../src/documents/documents.ts';
 import { dailyTime } from '../src/assistant/understand.ts';
 import { account } from './account.ts';
 import { SENTENCE, simulator } from './simulator.ts';
@@ -44,8 +45,9 @@ async function pdf() {
   d.addPage();
   return new Uint8Array(await d.save());
 }
-async function upload(call: Call, bytes: Uint8Array<ArrayBuffer>, name = 'नोट्स.pdf') {
+async function upload(call: Call, bytes: Uint8Array<ArrayBuffer>, name = 'नोट्स.pdf', chatOnly = false) {
   const f = new FormData();
+  if (chatOnly) f.append('chatOnly', 'yes');
   f.append('language', 'en-IN');
   f.append('file', new Blob([bytes]), name);
   return call<DocumentInfo>('POST', '/documents', f);
@@ -312,6 +314,90 @@ it('keeps a spoken note as a document that can be asked about', async () => {
   expect((await a<Answer>('POST', '/documents/answers', { question: 'What does overlap do?', documentIds: [id] })).body).toMatchObject({ grounding: 'grounded', parts: [{ citation: { documentId: id, page: 1 } }] });
 });
 
+describe('a file attached to a chat', () => {
+  type List = { items: DocumentInfo[] };
+  const list = async (call: Call, path = '/documents/attached') => (await call<List>('GET', path)).body.items;
+  const attach = async (call: Call, bytes: Uint8Array<ArrayBuffer>, name = 'letter.pdf') => {
+    const up = await upload(call, bytes, name, true);
+    expect(up.status).toBe(202);
+    await expect.poll(async () => (await list(call)).find((d) => d.id === up.body.id)?.status, { timeout: 8000 }).toBe('ready');
+    return up.body;
+  };
+  const about = (call: Call, selected: string[], more = {}) => call<AssistantReply>('POST', '/assistant', { message: 'What does overlap do?', page: '/', timezone: 'UTC', history: [], form: null, selected, ...more }).then((r) => r.body);
+
+  it('answers from it without saving it, and never for another learner', async () => {
+    const [a, b] = [await learner(), await learner()];
+    const { id, keepUntil } = await attach(a, await pdf());
+    expect(new Date(keepUntil!).getTime()).toBeGreaterThan(Date.now() + 23 * 3600_000);
+    expect(await list(a, '/documents')).toEqual([]);
+    expect((await a<{ items: { kind: string }[] }>('GET', '/assistant/things')).body.items.filter((t) => t.kind === 'document')).toEqual([]);
+
+    const chat = (await a<{ id: string }>('POST', '/chats', { topicId: null })).body.id;
+    expect(await about(a, [id], { chatId: chat })).toMatchObject({ sources: ['documents'], answer: { grounding: 'grounded', parts: [{ citation: { documentId: id, page: 1 } }] } });
+    expect((await a<{ messages: { files: string[] }[] }>('GET', `/chats/${chat}`)).body.messages.map((m) => m.files)).toEqual([['letter.pdf'], []]);
+    // Not chosen, so it is as if it were not there. Its quotes are not in the list of answers either.
+    expect((await about(a, [])).answer).toBeNull();
+    expect((await a<{ items: [] }>('GET', '/documents/answers')).body.items).toEqual([]);
+
+    expect(await list(b)).toEqual([]);
+    expect((await about(b, [id])).answer).toBeNull();
+    expect((await b('PATCH', `/documents/${id}`, { keep: true })).status).toBe(404);
+  });
+
+  it('is removed when its time is over, and stays when it is kept', async () => {
+    const a = await learner();
+    const db = app.get<Db>(DB);
+    const [gone, kept] = [await attach(a, await pdf()), await attach(a, new Uint8Array([...(await pdf()), 10]))];
+    expect((await a<DocumentInfo>('PATCH', `/documents/${kept.id}`, { keep: true })).body.keepUntil).toBeNull();
+    await db.update(documents).set({ keepUntil: new Date(Date.now() - 1000) }).where(eq(documents.id, gone.id));
+    expect(await list(a)).toEqual([]);
+    expect((await a('POST', '/documents/answers', { question: 'What does overlap do?', documentIds: [gone.id] })).status).toBe(409);
+    await app.get(DocumentService).tidy();
+    expect((await list(a, '/documents')).map((d) => d.id)).toEqual([kept.id]);
+    expect(await db.select({ id: chunks.id }).from(chunks).where(eq(chunks.documentId, gone.id))).toEqual([]);
+  });
+
+  it('is saved when it is put in a folder', async () => {
+    const a = await learner();
+    const { id } = await attach(a, await pdf());
+    sim.intent = { action: 'move_documents', documents: [], folder: 'Letters' };
+    const p = (await about(a, [id], { message: 'put this in a folder called Letters' })).proposal;
+    expect(p).toMatchObject({ kind: 'move', documentIds: [id], folder: 'Letters' });
+    expect((await a<DocumentInfo>('PATCH', `/documents/${id}`, { folder: 'Letters' })).body).toMatchObject({ folder: 'Letters', keepUntil: null });
+    expect((await list(a, '/documents')).map((d) => d.id)).toEqual([id]);
+  });
+
+  it('is not read a second time when it is here already, and has its own limits', async () => {
+    const a = await learner();
+    const bytes = await pdf();
+    const { id } = await attach(a, bytes);
+    expect((await upload(a, bytes, 'letter.pdf', true)).body.id).toBe(id);
+    // Added on the Documents page, the same file is simply kept.
+    expect((await upload(a, bytes)).body).toMatchObject({ id, keepUntil: null });
+    expect((await upload(a, bytes, 'letter.pdf', true)).body).toMatchObject({ id, keepUntil: null });
+    expect((await upload(a, bytes)).status).toBe(409);
+    const d = await PDFDocument.create();
+    for (let i = 0; i < 21; i++) d.addPage();
+    const long = await upload(a, new Uint8Array(await d.save()), 'long.pdf', true);
+    expect(long.status).toBe(413);
+    await Promise.all([1, 2, 3, 4, 5].map((i) => attach(a, new Uint8Array([...bytes, ...Array<number>(i).fill(10)]))));
+    expect((await upload(a, new Uint8Array([...bytes, 32]), 'sixth.pdf', true)).status).toBe(409);
+  }, 15_000);
+
+  it('gives every chosen document a turn', async () => {
+    const a = await learner();
+    const [one, two] = [await attach(a, await pdf(), 'one.pdf'), await attach(a, new Uint8Array([...(await pdf()), 10]), 'two.pdf')];
+    const db = app.get<Db>(DB);
+    // The first is long, and every passage in it fits the question better than the only one of the second.
+    const [first] = await db.select().from(chunks).where(eq(chunks.documentId, one.id));
+    const { id: _, ...copy } = first!;
+    await db.insert(chunks).values(Array.from({ length: 40 }, (__, i) => ({ ...copy, content: `Overlap overlap overlap ${i}. ${SENTENCE}` })));
+    sim.answer = { evidence: [], answerable: true, sentences: [{ text: 'It protects sentences.', source: 2, quote: SENTENCE }] };
+    const r = await a<Answer>('POST', '/documents/answers', { question: 'What does overlap do?', documentIds: [one.id, two.id] });
+    expect(r.body.parts[0]!.citation.documentName).toBe('two.pdf');
+  });
+});
+
 it('makes empty folders, keeps them, and never deletes documents with one', async () => {
   const a = await learner();
   const b = await learner();
@@ -330,6 +416,33 @@ it('makes empty folders, keeps them, and never deletes documents with one', asyn
   expect((await a('DELETE', `/documents/folders/${encodeURIComponent('Unit 1/2 & notes')}`)).status).toBe(200);
   expect(await folders(a)).toEqual(['Biology']);
   expect((await a<{ items: DocumentInfo[] }>('GET', '/documents')).body.items[0]).toMatchObject({ id, folder: '' });
+});
+
+it('keeps folders inside folders, and moves everything along when one is renamed or removed', async () => {
+  const a = await learner();
+  const list = async () => (await a<{ items: string[] }>('GET', '/documents/folders')).body.items;
+  const at = async () => (await a<{ items: DocumentInfo[] }>('GET', '/documents')).body.items[0]!.folder;
+  const on = (name: string) => `/documents/folders/${encodeURIComponent(name)}`;
+  // Putting a document deep down makes the folders around it.
+  const id = await ready(a);
+  expect((await a<DocumentInfo>('PATCH', `/documents/${id}`, { folder: ' SQL /  Joins / SQL ' })).body.folder).toBe('SQL / Joins / SQL');
+  expect(await list()).toEqual(['SQL', 'SQL / Joins', 'SQL / Joins / SQL']);
+  await a('POST', '/documents/folders', { name: 'SQLite' });
+  expect((await a('PATCH', on('SQL'), { name: 'SQL / Joins / x' })).status).toBe(409);
+  expect((await a('PATCH', on('SQL'), { name: 'sqlite' })).status).toBe(409);
+  expect((await a('PATCH', on('Nothing'), { name: 'x' })).status).toBe(404);
+  expect((await a('PATCH', on('SQL'), { name: 'A / B / C' })).status).toBe(400);
+  expect((await a('POST', '/documents/folders', { name: 'a / b / c / d / e' })).status).toBe(400);
+  expect((await a('PATCH', on('SQL'), { name: 'Data' })).status).toBe(200);
+  expect(await list()).toEqual(['Data', 'Data / Joins', 'Data / Joins / SQL', 'SQLite']);
+  expect(await at()).toBe('Data / Joins / SQL');
+  // What is inside moves up one level, and nothing is deleted.
+  await a('DELETE', on('Data / Joins'));
+  expect(await list()).toEqual(['Data', 'Data / SQL', 'SQLite']);
+  expect(await at()).toBe('Data / SQL');
+  await a('DELETE', on('Data'));
+  expect(await list()).toEqual(['SQL', 'SQLite']);
+  expect(await at()).toBe('SQL');
 });
 
 it('dates finished study, and lets only the owner download the original', async () => {
