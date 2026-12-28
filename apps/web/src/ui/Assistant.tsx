@@ -173,7 +173,7 @@ const STARTS = ['I want to learn SQL in 6 weeks, 1 hour on weekdays', 'Python рд
 
 /** `stage` is the large version on the page itself, for making a plan. The docked one can fill the window. */
 export function Assistant({ autoFocus = false, stage = false, start = '' }: { autoFocus?: boolean; stage?: boolean; start?: string }) {
-  const { messages, busy, send, talk, newChat, selected, setSelected, setChat, voice, setVoice, held, full, setFull } = useAssist();
+  const { messages, busy, send, talk, newChat, setChat, voice, setVoice, held, full, setFull } = useAssist();
   const usual = useIdeas();
   const role = useQuery({ queryKey: ['me'], queryFn: api.me }).data?.role;
   const w = useWords();
@@ -227,7 +227,10 @@ export function Assistant({ autoFocus = false, stage = false, start = '' }: { au
         )}
         {messages.map((m) =>
           m.from === 'you' ? (
-            <p key={m.id} className="max-w-[88%] self-end rounded-2xl rounded-br-md bg-accent px-3.5 py-2.5 font-medium break-words text-on-accent">{m.text}</p>
+            <div key={m.id} className="flex max-w-[88%] flex-col items-end gap-1 self-end">
+              {m.files?.map((f, i) => <span key={i} className="flex max-w-full items-center gap-1.5 text-sm text-mute"><Icon name="doc" size={15} /><span className="line-clamp-1 break-all">{f}</span></span>)}
+              <p className="max-w-full rounded-2xl rounded-br-md bg-accent px-3.5 py-2.5 font-medium break-words text-on-accent">{m.text}</p>
+            </div>
           ) : m.id === held ? (
             <p key={m.id} className="flex items-center gap-2.5 rounded-xl border border-dashed border-line px-3.5 py-2.5 text-[15px] text-mute"><span className="size-2 shrink-0 animate-pulse rounded-full bg-accent" aria-hidden="true" />Waiting for your decision in the voice box</p>
           ) : (
@@ -246,12 +249,6 @@ export function Assistant({ autoFocus = false, stage = false, start = '' }: { au
         {busy && <Working fallback={busy} />}
         <div ref={end} />
       </div>
-      {selected.length > 0 && !past && (
-        <p className="flex items-center justify-between gap-2 pt-2 text-sm text-mute">
-          {`Asking about ${plural(selected.length, 'selected document')}`}
-          <button type="button" className="min-h-9 font-semibold text-accent" onClick={() => setSelected([])}>Use all</button>
-        </p>
-      )}
       {/* The voice box sits here while the chat has the whole page. */}
       {voice && (stage || full) && <div className="shrink-0" style={{ height: 'var(--voice-room, 8rem)' }} />}
       <div className={past || (voice && (stage || full)) ? 'hidden' : 'flex flex-col'}>

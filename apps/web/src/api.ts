@@ -119,10 +119,15 @@ export const api = {
   documents: async () => (await call(DocumentList, 'GET', '/documents')).items,
   folders: async () => (await call(FolderList, 'GET', '/documents/folders')).items,
   addFolder: (name: string) => call(FolderList, 'POST', '/documents/folders', { name }),
+  renameFolder: (from: string, name: string) => call(FolderList, 'PATCH', `/documents/folders/${encodeURIComponent(from)}`, { name }),
   removeFolder: (name: string) => call(FolderList, 'DELETE', `/documents/folders/${encodeURIComponent(name)}`),
-  upload: (file: File, language: string) => {
+  attached: async () => (await call(DocumentList, 'GET', '/documents/attached')).items,
+  /** `chatOnly` is for a file that is asked about and not saved. */
+  upload: (file: File, language: string, chatOnly = false, folder = '') => {
     const form = new FormData();
+    if (chatOnly) form.append('chatOnly', 'yes');
     form.append('language', language);
+    if (folder) form.append('folder', folder);
     form.append('file', file);
     return call(DocumentInfo, 'POST', '/documents', form);
   },

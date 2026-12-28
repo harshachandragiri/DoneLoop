@@ -32,6 +32,8 @@ const PATHS = {
   sound: 'M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11',
   left: 'M15 5l-7 7 7 7',
   right: 'M9 5l7 7-7 7',
+  plus: 'M12 5v14M5 12h14',
+  more: 'M4 12a1 1 0 102 0 1 1 0 10-2 0M11 12a1 1 0 102 0 1 1 0 10-2 0M18 12a1 1 0 102 0 1 1 0 10-2 0',
   close: 'M6 6l12 12M18 6L6 18',
 } as const;
 export type IconName = keyof typeof PATHS;
@@ -71,13 +73,14 @@ export function Pill({ tone, children }: { tone: keyof typeof TONES; children: R
   return <span className={`inline-flex shrink-0 items-center rounded-lg px-2.5 pt-1.5 pb-1 text-[13px] leading-tight font-semibold ${TONES[tone]}`}>{children}</span>;
 }
 
-export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
-  return (
-    <header>
+export function PageHeader({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  const text = (
+    <>
       <h1 className="m-0 first-letter:uppercase text-[27px] leading-[1.1] font-bold tracking-[-0.01em] sm:text-[34px]">{title}</h1>
       {children && <p className="mt-1.5 max-w-[68ch] text-mute">{children}</p>}
-    </header>
+    </>
   );
+  return action ? <header className="flex items-start justify-between gap-4"><div className="min-w-0">{text}</div>{action}</header> : <header>{text}</header>;
 }
 
 export function Skeleton({ className = 'h-24' }: { className?: string }) {

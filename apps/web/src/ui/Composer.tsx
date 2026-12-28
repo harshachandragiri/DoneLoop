@@ -1,10 +1,12 @@
-import type { Thing } from '@doneloop/shared';
-import { useQuery } from '@tanstack/react-query';
+import type { DocumentInfo, Thing } from '@doneloop/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation } from 'react-router';
 import { api } from '../api.ts';
 import { useAssist } from '../assist.tsx';
 import { slugOf } from '../study.ts';
+import { Chips, Plus, reading, useFiles } from './Attach.tsx';
+import { fileLanguage } from './FileLanguage.tsx';
 import { Icon } from './kit.tsx';
 import { Mic } from './Voice.tsx';
 
@@ -31,7 +33,28 @@ export function PageChip() {
 
 /** The line to type in. "@" offers the students, courses, topics or documents this account can see. */
 export function Composer({ start, autoFocus }: { start: string; autoFocus: boolean }) {
-  const { send, busy } = useAssist();
+  const { send, busy, selected, setSelected } = useAssist();
+  const qc = useQueryClient();
+  const role = useQuery({ queryKey: ['me'], queryFn: api.me }).data?.role;
+  // A super admin has no documents.
+  const allowed = role === 'learner' || role === 'admin';
+  const files = useFiles(allowed);
+  const chosen = files.all.filter((d) => selected.includes(d.id));
+  const now = useRef(selected);
+  now.current = selected;
+  const upload = useMutation({
+    mutationFn: async (list: File[]) => {
+      for (const f of list) {
+        const d = await api.upload(f, fileLanguage(), true);
+        // Shown at once, before the list is loaded again.
+        qc.setQueryData<DocumentInfo[]>(d.keepUntil ? ['documents', 'attached'] : ['documents'], (old = []) => [d, ...old.filter((x) => x.id !== d.id)]);
+        setSelected((now.current = [...new Set([...now.current, d.id])]));
+      }
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['documents'] }),
+  });
+  const attach = (list: File[]) => !upload.isPending && upload.mutate(list);
+  const waiting = upload.isPending || chosen.some(reading);
   const [text, setText] = useState(start.slice(0, 600));
   const [picked, setPicked] = useState<Thing[]>([]);
   const [query, setQuery] = useState<string | null>(null);
@@ -67,7 +90,7 @@ export function Composer({ start, autoFocus }: { start: string; autoFocus: boole
   };
   const submit = () => {
     const t = text.trim();
-    if (!t || busy) return;
+    if (!t || busy || waiting) return;
     const refs = picked.filter((p) => t.includes(`@${p.name}`)).slice(0, 5);
     setText('');
     setPicked([]);
@@ -100,7 +123,20 @@ export function Composer({ start, autoFocus }: { start: string; autoFocus: boole
     }
   };
   return (
-    <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="prompt relative mt-2 flex items-end gap-2 rounded-2xl border border-line p-1.5 pl-4 focus-within:border-accent">
+    <>
+    <Chips files={files.all} sending={upload.isPending ? upload.variables.map((f) => f.name) : []} />
+    {upload.error && <p role="alert" className="pt-2 text-sm text-bad">{upload.error.message}</p>}
+    <form
+      onSubmit={(e) => { e.preventDefault(); submit(); }}
+      onDragOver={(e) => allowed && e.dataTransfer.types.includes('Files') && (e.preventDefault(), e.stopPropagation())}
+      onDrop={(e) => {
+        if (!allowed || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        attach([...e.dataTransfer.files]);
+      }}
+      className={`prompt relative mt-2 flex items-end gap-2 rounded-2xl border border-line p-1.5 focus-within:border-accent ${allowed ? '' : 'pl-4'}`}
+    >
       {list.length > 0 && (
         <ul id="things" role="listbox" aria-label="Point at one of these" className="absolute inset-x-0 bottom-full z-10 mb-2 max-h-72 overflow-y-auto rounded-2xl border border-line bg-solid p-1.5 shadow-lg">
           {list.map((t, i) => (
@@ -111,17 +147,24 @@ export function Composer({ start, autoFocus }: { start: string; autoFocus: boole
           ))}
         </ul>
       )}
+      {allowed && <Plus disabled={upload.isPending} onFiles={attach} />}
       <textarea
         ref={box} aria-label="Message the assistant" rows={1} maxLength={600} value={text} autoFocus={autoFocus}
         role="combobox" aria-expanded={list.length > 0} aria-controls="things" aria-autocomplete="list" aria-activedescendant={list.length ? `thing-${at}` : undefined}
-        placeholder={things?.length ? 'Ask, or type @ to point' : 'Type or speak'}
+        placeholder={chosen.length ? `Ask about ${chosen.length === 1 ? 'this document' : 'these documents'}` : things?.length ? 'Ask, or type @ to point' : 'Type or speak'}
         className="field-sizing-content max-h-36 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 outline-none"
         onChange={(e) => { setText(e.target.value); look(e.target.value, e.target.selectionStart); }}
         onBlur={() => setQuery(null)}
         onKeyDown={key}
+        onPaste={(e) => {
+          if (!allowed || !e.clipboardData.files.length) return;
+          e.preventDefault();
+          attach([...e.clipboardData.files]);
+        }}
       />
       <Mic compact disabled={Boolean(busy)} onText={(t) => setText((old) => `${old.trim()} ${t}`.trim().slice(0, 600))} />
-      <button type="submit" aria-label="Send" disabled={!text.trim() || Boolean(busy)} className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-on-accent disabled:opacity-50"><Icon name="send" /></button>
+      <button type="submit" aria-label="Send" title={waiting ? 'The file is still being read' : undefined} disabled={!text.trim() || waiting || Boolean(busy)} className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-on-accent disabled:opacity-50"><Icon name="send" /></button>
     </form>
+    </>
   );
 }

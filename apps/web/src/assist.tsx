@@ -1,4 +1,4 @@
-import type { AssistantReply, ChatInfo, Goal, GoalDraft, Proposal, Thing, TopicInput } from '@doneloop/shared';
+import type { AssistantReply, ChatInfo, DocumentInfo, Goal, GoalDraft, Proposal, Thing, TopicInput } from '@doneloop/shared';
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
@@ -9,6 +9,8 @@ export interface Message {
   id: number;
   from: 'you' | 'assistant';
   text: string;
+  /** Names of the documents it was asked about. */
+  files?: string[];
   proposal?: Proposal;
   state?: 'open' | 'saving' | 'done' | 'undone' | 'dismissed';
   undo?: () => Promise<unknown>;
@@ -130,6 +132,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
   /** Lines are kept one after another, so they stay in order. */
   const line = useRef<Promise<unknown>>(Promise.resolve());
   const reset = () => {
+    setSelected([]);
     setMessages([]);
     setPending(null);
   };
@@ -138,7 +141,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     reset();
     room.current = Promise.resolve(id);
     setTalk(log);
-    setMessages(log.messages.map((m) => ({ id: next.current++, from: m.from, text: m.text, ...(m.basis && { links: m.basis.links, basis: m.basis, ...(m.basis.ask && { ask: m.basis.ask.id, choices: m.basis.ask.choices }) }) })));
+    setMessages(log.messages.map((m) => ({ id: next.current++, from: m.from, text: m.text, files: m.files, ...(m.basis && { links: m.basis.links, basis: m.basis, ...(m.basis.ask && { ask: m.basis.ask.id, choices: m.basis.ask.choices }) }) })));
   };
   // Goes on with the last chat after a refresh. Something said before it has loaded wins.
   const begun = useRef(false);
@@ -309,7 +312,8 @@ export function AssistProvider({ children }: { children: ReactNode }) {
     const open = messages.findLast((m) => m.state === 'open');
     const last = messages.at(-1);
     const waiting = last?.from === 'assistant' ? last.ask : undefined;
-    show({ from: 'you', text });
+    const files = [...(qc.getQueryData<DocumentInfo[]>(['documents', 'attached']) ?? []), ...(qc.getQueryData<DocumentInfo[]>(['documents']) ?? [])].filter((d) => selected.includes(d.id) && d.status === 'ready');
+    show({ from: 'you', text, files: files.map((d) => d.name) });
     if (open && agrees(text, open.proposal?.kind === 'open')) {
       keep('you', text);
       return accept(open, open.proposal?.kind === 'goal');
