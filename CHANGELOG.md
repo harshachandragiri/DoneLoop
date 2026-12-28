@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- A plus button in the chat: choose up to 5 saved documents, or ask about a file from the device without saving it in Documents. Such a file is never used for lessons or quizzes, and is removed within a day unless it is saved. Works for learners and teachers.
+- The documents a question was about are shown on the message, also when the chat is opened again.
 - Institutes: a super admin creates schools, colleges and training institutes, with type and city, and adds people, pauses an institute, and sees use, activity and AI cost.
 - Admins (teachers) add students one by one or from a pasted list, share a join link, make courses from a syllabus, and see what the class got wrong and who needs help.
 - Groups inside an institute: classes, sections or batches. The type of institute decides these words, and a course can be for one group or everyone.
@@ -27,6 +29,7 @@
 - 10 made-up institutes with 249 students, for trying things out.
 
 ### Fixed
+- "In six weeks" is counted by code, in English and Indian languages. The model was up to 5 days off.
 - A learner who could pick from several courses and picked none was counted as "not started" in every one of them. They are now counted once, and Overview names them.
 - "Teach these again" puts ideas that only one or two learners were tested on last, and the assistant leaves them out.
 - The assistant knows a course by its short name ("DevOps") and a topic by its title, so figures for one are never given as those of all.
@@ -39,6 +42,11 @@
 - Topic titles from a syllabus keep names such as MongoDB and REST, and idea names are not repeated in later topics.
 
 ### Changed
+
+- Folders can be inside folders, up to 4 levels, with the path at the top. A whole folder can be uploaded or dropped with the folders inside it, up to 20 files at a time. Folders can be renamed, and removing one moves what is in it up one level. The limits are now 50 documents and 50 folders, and three documents of one person are read at the same time.
+- Fewer icons. Settings, Control Tower, theme and Log out are now under one Account button. On a phone, More shows only what is not already in the bar.
+- The Documents page is calmer: one Add button, one menu on each document, small folder buttons, and actions for several documents only when some are ticked. Questions about documents are asked in the chat.
+- Short chosen documents are read whole. With several chosen, each gets its share of the search, so a long one cannot hide a short one.
 - Sample learners open only through the normal sign-in page. The buttons and `POST /sample` are gone.
 
 ### Added earlier

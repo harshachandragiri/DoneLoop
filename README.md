@@ -17,7 +17,7 @@ Built for the **Sarvam Year-End Hackathon**, track **Learn a New Skill**.
 ## What it does
 
 1. **Say your goal** by voice or typing: "SQL in 4 weeks, 2 hours on weekdays". You get a day-by-day plan, or an honest "this does not fit" with choices.
-2. **Upload your notes, or speak them.** Every answer shows the exact quote and page, or says your documents do not cover it.
+2. **Upload your notes, or speak them.** Every answer shows the exact quote and page, or says your documents do not cover it. The plus button in the chat asks about chosen documents, or about a file that is not saved.
 3. **Prove a topic.** Answer 10 to 30 questions set in real situations, and say how sure you are. Then a voice interview, with a drawing board: teach the topic to an AI student, who gets something wrong on purpose for you to correct, and asks what you would do in a real situation.
 4. **See your real gaps.** "Certain, but wrong" comes first, because nobody looks up what they are sure of. A concept map shows what is strong, what is weak, and which earlier idea to begin with.
 5. **The plan changes** when you accept it: more practice for weak topics, less time for topics you proved early.
@@ -44,7 +44,7 @@ Speak in Hindi, Telugu, Hinglish or another mix. Ideas count, never grammar, acc
 | **Sarvam 105B** | Plans, questions, reviews, the AI student, and an assistant that looks things up in steps | [client.ts](apps/api/src/sarvam/client.ts), [agent.ts](apps/api/src/assistant/agent.ts), [examiner.ts](apps/api/src/checks/examiner.ts) |
 | **Sarvam Prism** | Second opinion on each explanation: how likely it is that you really explained each idea. It can lower that mark, never raise it. When you correct the AI student, it also decides whether you gave the right idea or only said "no" | [examiner.ts](apps/api/src/checks/examiner.ts) |
 | **Saaras** | Hears explanations and commands, including mixed languages | [speech.ts](apps/api/src/speech/speech.ts) |
-| **Dictate** | "Speak a note": say what you learned, and it becomes clean text, without fillers and with your spoken corrections applied. Saved as a document you can ask about and be tested on | [client.ts](apps/api/src/sarvam/client.ts), [speech.ts](apps/api/src/speech/speech.ts) |
+| **Dictate** | "New note" in Documents: say what you learned, and it becomes clean text, without fillers and with your spoken corrections applied. Saved as a document you can ask about and be tested on | [client.ts](apps/api/src/sarvam/client.ts), [speech.ts](apps/api/src/speech/speech.ts) |
 | **Bulbul** | Voice of the AI student, voice mode and "Read aloud" | [speech.ts](apps/api/src/speech/speech.ts) |
 | **Mayura** | "Read in" your language, for cited answers and quiz questions. Technical terms stay in English | [translate.ts](apps/api/src/language/translate.ts) |
 | **Token Factory** | Gemma embeddings (`embeddinggemma-2`) find the right passage in your documents by meaning | [client.ts](apps/api/src/sarvam/client.ts), [documents.ts](apps/api/src/documents/documents.ts) |
