@@ -231,6 +231,18 @@ describe('the reasoning loop', () => {
     expect(sim.thoughts[1]!.at(-1)!.content).toContain('not looked anything up');
     expect(r.reply).not.toContain('240');
   });
+  it('looks a question up again when it was asked in an earlier chat, so that the answer keeps its source', async () => {
+    const a = await sample();
+    const said = 'Why should a list not be a class attribute?';
+    const chat = async () => (await a<{ id: string }>('POST', '/chats', { topicId: null })).body.id;
+    const tell = { tool: 'finish', text: 'Every object would share the same list.' };
+    sim.steps = [tell];
+    expect((await ask(a, said, { chatId: await chat() })).steps).toEqual([]);
+    sim.steps = [tell, { tool: 'documents', text: said }, tell];
+    const r = await ask(a, said, { chatId: await chat() });
+    expect(sim.thoughts.at(-2)!.at(-1)!.content).toContain('not looked anything up');
+    expect(r.steps.length).toBeGreaterThan(0);
+  });
   it('stops after six steps', async () => {
     const a = await sample();
     sim.steps = Array.from({ length: 9 }, () => ({ tool: 'guide' }));

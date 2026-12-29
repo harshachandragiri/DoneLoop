@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { unmark } from '../documents/text.ts';
 import { AppError } from '../errors.ts';
 import { SarvamError, type CallOptions, type Message, type SarvamClient } from '../sarvam/client.ts';
+import { repeats } from './chats.ts';
 import { dangling, find, label, link, pointing, tell, words, type Link, type Named } from './names.ts';
 import { dates, describe, digits, now, type Row, type Schema } from './records.ts';
 import { look, type Found, type Query, type Result } from './sql.ts';
@@ -333,6 +334,9 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
     });
     return sure ? lines.filter((_, i) => sure[i]! < SURE) : [];
   }
+  /** Whether they asked this in an earlier chat. Its reply is known without its source, so repeating it would show none. */
+  const before = (message: string) => [...(/<earlier_chats>([\s\S]*)<\/earlier_chats>/.exec(knows)?.[1] ?? '').matchAll(/they asked (.*?)\.(?: Last reply:|$)/gm)]
+    .some(([, asked]) => [...asked!.matchAll(/"([^"]+)"/g)].some(([, q]) => q!.toLowerCase() === message.trim().toLowerCase() || repeats(message, q!)));
   async function finish(s: State): Promise<Update> {
     const { text } = s.step!;
     // Staff ask about records only, so nothing they are told may skip the check.
@@ -348,7 +352,7 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
     if (!reply) return back(s, 'The reply was empty. Finish again with the reply in text.', {}, '');
     const wrong = invented(reply, s.seen);
     // Nothing was looked up yet, so facts and figures would only be a guess.
-    if (!s.sources.length && !s.once.includes('documents') && !s.once.includes('sent') && (own || wrong.length)) return back(s, desk.look, { once: [...s.once, 'sent'] }, '');
+    if (!s.sources.length && !s.once.includes('documents') && !s.once.includes('sent') && (own || wrong.length || before(s.message))) return back(s, desk.look, { once: [...s.once, 'sent'] }, '');
     if (s.looked.length && !own && wrong.length) {
       if (s.once.filter((o) => o === 'rejected').length > 1) return { reply: fallback(s) };
       return back(s, `That reply has ${[...new Set(wrong)].slice(0, 5).join(', ')}, which is in no result. Query it, or finish again using only figures from the results, written the same way.`, { once: [...s.once, 'rejected'] }, '');
