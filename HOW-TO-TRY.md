@@ -30,13 +30,14 @@ Use Chrome, and allow the microphone when it asks.
 | Kiran | **Chat:** press **+**, choose the class notes, and ask "Why should a list not be a class attribute?" | The answer comes only from that file. Click the page number to see the exact quote |
 | Kiran | **Prove it:** start "Classes and objects" | A quiz, then a voice interview. The AI student says something wrong on purpose for you to correct |
 | Kiran | **Trace Panel**, under Account: press "Break it and watch" | The AI fails on purpose and recovers |
+| Mahesh | **Schedule:** open it, then press "Change the plan" | Missed days, revisions that are due, and the new finish date before you accept |
 | Meenakshi | **Ask:** "Which topics fail the most checks? Show the top 5 as a bar chart." | A summary and a chart from the institute's own records |
 
 **Read more:** [for a student](README.md#for-a-student) · [for a teacher](README.md#for-a-teacher)
 
 ## 3. How it works, in short
 
-1. **Plan.** You say a goal, and Sarvam 105B suggests a day-by-day plan.
+1. **Plan.** You say a goal, and Sarvam 105B suggests the topics and hours. Plain code turns them into a day-by-day schedule, with revision after 3 and 10 days.
 2. **Learn.** You study with your own notes. Each answer from a document shows its quote and page.
 3. **Prove.** You take a quiz and say how sure you are. Then you explain the topic aloud, with a drawing board if you want one. Saaras hears you, and Bulbul speaks for the AI student.
 4. **Adapt.** Weak ideas get more practice, and proven topics get less time.
@@ -73,6 +74,7 @@ The AI suggests, and a person decides. You can see this in three places:
 |---|---|
 | The problem, and what we do about it | [README: the problem](README.md#the-problem) |
 | How the parts fit together | [README: architecture](README.md#architecture) |
+| How the schedule is made, and what happens after missed days | [README: scheduling](README.md#scheduling) |
 | Which Sarvam products we use, and why | [README: how it uses Sarvam](README.md#how-it-uses-sarvam) |
 | How document search finds the right page | [README: how document search works](README.md#how-document-search-works) |
 | Why you can trust a mark | [README: why you can trust a mark](README.md#why-you-can-trust-a-mark) |

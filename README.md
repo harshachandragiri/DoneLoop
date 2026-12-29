@@ -44,6 +44,19 @@ The AI only suggests. Your plan changes after you accept a preview.
 
 ![The voice interview, with the question on the left and the drawing board on the right](docs/images/interview.jpg)
 
+## Scheduling
+
+The AI suggests the topics and hours. **Plain code makes the schedule**, so the same input always gives the same plan.
+
+- **Right order:** a topic comes only after the topics it depends on.
+- **Your days and hours:** study is placed only on the days you choose, within your daily time.
+- **Revision built in:** a short revision comes 3 and 10 days after you learn a topic. It can start with 3 quick questions, before you look anything up.
+- **Honest about deadlines:** if the plan does not fit, you see the choices: a later date, more time each day, or fewer topics.
+- **Missed days:** one press spreads the missed work over the days left. Move a slider to see the new finish date before you accept.
+- **Changes with what you prove:** a proven topic needs no more learning time, and a weak one can get extra practice.
+
+![The Schedule page: a topic to prove, and revisions that are due](docs/images/schedule.jpg)
+
 ## For a teacher
 
 - See who needs help, who has not started, and **which ideas to teach again**.
