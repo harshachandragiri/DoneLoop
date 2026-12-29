@@ -61,7 +61,8 @@ function App({ role }: { role: Role }) {
             </>
           )}
           <Route path="review/:token" element={<ReviewPage />} />
-          <Route path="control-tower" element={<Tower />} />
+          <Route path="trace-panel" element={<Tower />} />
+          <Route path="control-tower" element={<Moved to="/trace-panel" />} />
           <Route path="settings" element={<Settings />} />
           <Route path="sample" element={<Navigate to="/" replace />} />
           <Route path="*" element={<NotFound />} />
@@ -84,7 +85,8 @@ function App({ role }: { role: Role }) {
         <Route path="join/:token" element={<JoinPage />} />
         <Route path="sample" element={<Navigate to="/" replace />} />
         <Route path="stop" element={<Stop />} />
-        <Route path="control-tower" element={<Tower />} />
+        <Route path="trace-panel" element={<Tower />} />
+        <Route path="control-tower" element={<Moved to="/trace-panel" />} />
         <Route path="settings" element={<Settings />} />
         <Route path="goal" element={<Moved to="/plan" />} />
         <Route path="check" element={<Moved to="/prove" />} />

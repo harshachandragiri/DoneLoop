@@ -46,7 +46,7 @@ The lowest calculated text contrast is 4.77:1, including text on tinted labels o
 - Top bar: goal switcher, pending approvals, notifications, account menu.
 - The selected goal is stored in the URL, so links and refreshes keep it.
 
-**Built pages.** One name each, the same in the menu, the title, the address and the assistant: Home `/`, Schedule `/schedule`, Plan `/plan`, Prove it `/prove`, Practice test `/practice-test`, Progress `/progress`, Documents `/documents`, Control Tower `/control-tower`, Settings `/settings`. The old `/goal`, `/check` and `/check/test` redirect.
+**Built pages.** One name each, the same in the menu, the title, the address and the assistant: Home `/`, Schedule `/schedule`, Plan `/plan`, Prove it `/prove`, Practice test `/practice-test`, Progress `/progress`, Documents `/documents`, Trace Panel `/trace-panel`, Settings `/settings`. The old `/goal`, `/control-tower`, `/check` and `/check/test` redirect.
 
 The full blueprint planned these:
 

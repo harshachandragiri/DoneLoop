@@ -296,7 +296,7 @@ describe('charts in lessons', () => {
   it.each([['no chart helps', { ...good, helps: false }], ['a value is missing', { ...good, series: [{ name: 'Orders', values: [100] }] }], ['a figure is not in the lesson', { ...good, series: [{ name: 'Orders', values: [100, 250] }] }], ['two labels are the same', { ...good, labels: ['A', 'A'] }], ['the call fails', null]])('leaves the chart out when %s', async (_, chart) => expect(await explain(chart)).toBeNull());
 });
 
-describe('what the Control Tower shows', () => {
+describe('what the Trace Panel shows', () => {
   it('shows ordinary requests, and hides everything about a check', async () => {
     const a = await learner();
     const g = await active(a);

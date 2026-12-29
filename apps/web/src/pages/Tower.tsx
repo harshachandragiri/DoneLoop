@@ -138,7 +138,7 @@ export function Tower() {
     mutationFn: async () => {
       await api.breakNext(fault);
       try {
-        return await api.assistant({ message: question, page: '/control-tower', timezone: timezone(), history: [], form: null, selected: [] });
+        return await api.assistant({ message: question, page: '/trace-panel', timezone: timezone(), history: [], form: null, selected: [] });
       } finally {
         await api.mend().catch(() => {});
       }
@@ -159,7 +159,7 @@ export function Tower() {
   const shown = items.filter((r) => !troubled || r.problems || r.status === 'failed');
   return (
     <>
-      <PageHeader title="Control Tower">What the AI really did: every step, retry and rupee, recorded as it happened.</PageHeader>
+      <PageHeader title="Trace Panel">What the AI really did: every step, retry and rupee, recorded as it happened.</PageHeader>
       <Panel aria-labelledby="break">
         <h2 id="break" className="text-xl font-semibold">Break the AI and watch it recover</h2>
         <fieldset className="m-0 mt-3 grid gap-2.5 border-0 p-0 md:grid-cols-3">

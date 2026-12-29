@@ -43,7 +43,7 @@ function Choices({ onPick, short = false }: { onPick?: () => void; short?: boole
       {me.sample && <button type="button" className={ITEM} disabled={back.isPending} onClick={() => back.mutate()}><Icon name="left" size={18} />Leave the sample</button>}
       {me.sample && <Link to="/welcome" className={ITEM} onClick={onPick}><Icon name="person" size={18} />Create an account or sign in</Link>}
       {!short && <Link to="/settings" className={ITEM} onClick={onPick}><Icon name="sliders" size={18} />Settings</Link>}
-      {me.role === 'learner' && <Link to="/control-tower" className={ITEM} onClick={onPick}><Icon name="tower" size={18} />Control Tower</Link>}
+      {me.role === 'learner' && <Link to="/trace-panel" className={ITEM} onClick={onPick}><Icon name="tower" size={18} />Trace Panel</Link>}
       <ThemeItem />
       {me.email && <button type="button" className={ITEM} disabled={out.isPending} onClick={() => out.mutate()}><Icon name="logout" size={18} />Log out</button>}
       {failed && <p role="alert" className="px-3 text-sm text-bad">{failed.message}</p>}
@@ -54,7 +54,7 @@ function Choices({ onPick, short = false }: { onPick?: () => void; short?: boole
 export function AccountMenu() {
   const { me } = useAccount();
   const menu = useRef<HTMLDivElement>(null);
-  const here = ['/settings', '/control-tower'].includes(useLocation().pathname);
+  const here = ['/settings', '/trace-panel'].includes(useLocation().pathname);
   return (
     <>
       <button type="button" popoverTarget="account-menu" className={`rail flex min-h-15 flex-col items-center justify-center gap-1 rounded-2xl text-[13px] leading-tight font-semibold ${here ? 'rail-on' : ''}`}>

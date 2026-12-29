@@ -106,7 +106,7 @@ function Reply({ m }: { m: Message }) {
       {b && b.steps.length > 0 && (
         <details className="text-sm text-mute"><summary className="min-h-8 cursor-pointer py-1 font-semibold">How I found this</summary><ol className="list-decimal pl-5">{b.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></details>
       )}
-      {b?.runId && <Link to={`/control-tower?run=${b.runId}`} className="inline-flex min-h-8 items-center gap-1.5 text-sm font-semibold text-accent"><Icon name="tower" size={16} />See the flow</Link>}
+      {b?.runId && <Link to={`/trace-panel?run=${b.runId}`} className="inline-flex min-h-8 items-center gap-1.5 text-sm font-semibold text-accent"><Icon name="tower" size={16} />See the flow</Link>}
     </>
   );
 }

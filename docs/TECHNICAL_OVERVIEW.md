@@ -140,7 +140,7 @@ If embeddings are unavailable, word search still works.
 
 **Model failures.** Structured output sometimes gets stuck and returns blank lines until its tokens run out. We validate every reply, then retry with the schema described in words, up to three tries. If the assistant still has nothing, it tries a different prompt, then answers from the learner's records.
 
-**Seeing it work.** The Control Tower draws every AI run as a flow, with time, cost, retries and errors. A "Break the AI" button puts one failure into the learner's next run, so a reviewer can watch the everyday recovery code handle it.
+**Seeing it work.** The Trace Panel draws every AI run as a flow, with time, cost, retries and errors. A "Break the AI" button puts one failure into the learner's next run, so a reviewer can watch the everyday recovery code handle it.
 
 **Cost.** Each call is recorded with an estimated price. Limits are ₹50 a day for an account and ₹25 for a sample learner, with a total budget for the whole site.
 

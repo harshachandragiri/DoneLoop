@@ -130,7 +130,7 @@ describe('queries over records', () => {
 });
 
 describe('the reasoning loop', () => {
-  it.each([['Open my progress', '/progress'], ['show me my schedule please', '/schedule'], ['open test tubes', '/progress?show=tubes'], ['मेरा प्रोग्रेस दिखाओ', '/progress'], ['mera schedule kholo', '/schedule'], ['Open Prove it.', '/prove'], ['open the control tower', '/control-tower'], ['control tower open karo', '/control-tower'], ['open practice test', '/practice-test'], ['open my plan', '/plan'], ['Documents ఓపెన్ చెయ్.', '/documents'], ['నా progress చూపించు', '/progress']])('asks before opening for "%s"', (text, to) => {
+  it.each([['Open my progress', '/progress'], ['show me my schedule please', '/schedule'], ['open test tubes', '/progress?show=tubes'], ['मेरा प्रोग्रेस दिखाओ', '/progress'], ['mera schedule kholo', '/schedule'], ['Open Prove it.', '/prove'], ['open the trace panel', '/trace-panel'], ['trace panel open karo', '/trace-panel'], ['open the control tower', '/trace-panel'], ['open practice test', '/practice-test'], ['open my plan', '/plan'], ['Documents ఓపెన్ చెయ్.', '/documents'], ['నా progress చూపించు', '/progress']])('asks before opening for "%s"', (text, to) => {
     expect(direct(text)).toMatchObject({ proposal: { kind: 'open', to } });
     expect(direct(text)!.reply).toMatch(/^Do you mean/);
   });

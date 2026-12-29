@@ -170,7 +170,7 @@ export class DocumentService {
     const [row] = await this.db.delete(documents).where(this.mine(userId, id)).returning({ folder: documents.folder });
     if (!row) throw new AppError(404, 'NOT_FOUND', 'That document no longer exists.');
     await this.keepFolders(userId, [row.folder]);
-    // The Control Tower keeps the start of what the AI read. Words from a deleted document must not stay there.
+    // The Trace Panel keeps the start of what the AI read. Words from a deleted document must not stay there.
     await this.db.update(modelCalls).set({ input: null, output: null }).where(and(eq(modelCalls.userId, userId), inArray(modelCalls.name, ['answer', 'step', 'picture', 'lesson', 'chart'])));
   }
 

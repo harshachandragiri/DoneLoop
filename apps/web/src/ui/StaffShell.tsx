@@ -16,7 +16,7 @@ function useItems(): Item[] {
   const role = useQuery({ queryKey: ['me'], queryFn: api.me }).data?.role;
   const w = useWords();
   const settings: Item = { to: '/settings', label: 'Settings', icon: 'sliders' };
-  if (role === 'super') return [{ to: '/', label: 'Overview', icon: 'chart' }, { to: '/institutes', label: 'Institutes', icon: 'building' }, { to: '/control-tower', label: 'AI runs', icon: 'tower' }, settings];
+  if (role === 'super') return [{ to: '/', label: 'Overview', icon: 'chart' }, { to: '/institutes', label: 'Institutes', icon: 'building' }, { to: '/trace-panel', label: 'AI runs', icon: 'tower' }, settings];
   return [{ to: '/', label: 'Overview', icon: 'chart' }, { to: '/groups', label: w.group.many, icon: 'people' }, { to: '/students', label: w.learner.many, icon: 'person' }, { to: '/courses', label: w.course.many, icon: 'book', also: ['/documents'] }, settings];
 }
 
@@ -30,7 +30,7 @@ export function StaffShell() {
   const more = useRef<HTMLDialogElement>(null);
   const sheet = useRef<HTMLDialogElement>(null);
   const on = (n: Item) => (n.to === '/' ? pathname === '/' : [n.to, ...(n.also ?? [])].some((p) => pathname.startsWith(p)));
-  const title = pathname.startsWith('/institutes/') ? 'Institute' : pathname === '/documents' ? 'Syllabus files' : pathname === '/control-tower' ? 'AI runs' : items.find(on)?.label ?? 'Page not found';
+  const title = pathname.startsWith('/institutes/') ? 'Institute' : pathname === '/documents' ? 'Syllabus files' : pathname === '/trace-panel' ? 'AI runs' : items.find(on)?.label ?? 'Page not found';
   useEffect(() => {
     more.current?.close();
     if (!matchMedia('(min-width: 80rem)').matches) setChat(false);

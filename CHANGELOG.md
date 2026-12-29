@@ -43,6 +43,7 @@
 
 ### Changed
 
+- The Control Tower is now called Trace Panel. The old address and the old name in the chat still open it.
 - Charts in the chat: bars with long names lie down so that every name can be read, and two checks on one day are both drawn.
 - Learners can ask about their strong and weak ideas, and teachers can compare planned with done study, in the chat.
 - Every figure in a reply from the records is checked again, also when the reply mixes in general knowledge. A score that was made a percentage twice is sent back.

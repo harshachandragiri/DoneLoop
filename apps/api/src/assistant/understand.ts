@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { addDays, daysBetween, feasibility, remaining } from '../goals/scheduler.ts';
 
 const ACTIONS = ['none', 'open_page', 'fill_goal', 'change_plan', 'change_topics', 'check_topic', 'mark_sessions', 'approve_plan', 'move_documents'] as const;
-export const PAGES = { overview: ['/', 'Home'], tubes: ['/progress?show=tubes', 'Test tubes'], goal: ['/plan', 'Plan'], schedule: ['/schedule', 'Schedule'], progress: ['/progress', 'Progress'], check: ['/prove', 'Prove it'], practice: ['/practice-test', 'Practice test'], documents: ['/documents', 'Documents'], control_tower: ['/control-tower', 'Control Tower'], settings: ['/settings', 'Settings'] } as const;
+export const PAGES = { overview: ['/', 'Home'], tubes: ['/progress?show=tubes', 'Test tubes'], goal: ['/plan', 'Plan'], schedule: ['/schedule', 'Schedule'], progress: ['/progress', 'Progress'], check: ['/prove', 'Prove it'], practice: ['/practice-test', 'Practice test'], documents: ['/documents', 'Documents'], trace_panel: ['/trace-panel', 'Trace Panel'], settings: ['/settings', 'Settings'] } as const;
 
 /** What the model may say. It has no way to save anything. */
 export const Intent = z.object({
@@ -22,7 +22,7 @@ export const Intent = z.object({
   done: z.boolean(),
   documents: z.array(z.int()).max(50),
   folder: z.string().nullable(),
-  page: z.enum(['overview', 'goal', 'schedule', 'progress', 'check', 'practice', 'documents', 'control_tower', 'settings']).nullable(),
+  page: z.enum(['overview', 'goal', 'schedule', 'progress', 'check', 'practice', 'documents', 'trace_panel', 'settings']).nullable(),
 });
 export type Intent = z.infer<typeof Intent>;
 
@@ -136,12 +136,12 @@ const opens = (to: string, label: string): AssistantReply => ({ ...NOTHING, repl
 const WORDS: [RegExp, keyof typeof PAGES][] = [
   [/(?:test ?)?tubes?/, 'tubes'],
   [/progress|प्रोग्रेस|ప్రోగ్రెస్/, 'progress'], [/schedule|calendar|शेड्यूल|షెడ్యూల్/, 'schedule'], [/documents?|docs|files|डॉक्यूमेंट|డాక్యుమెంట్స్|డాక్యుమెంట్/, 'documents'], [/settings?|सेटिंग/, 'settings'],
-  [/overview|home|होम/, 'overview'], [/practice(?: tests?)?/, 'practice'], [/(?:control )?tower/, 'control_tower'], [/prove|quiz(zes)?|tests?|checks?/, 'check'], [/goal|plan/, 'goal'],
+  [/overview|home|होम/, 'overview'], [/practice(?: tests?)?/, 'practice'], [/(?:control )?tower|(?:trace )?panel|traces?/, 'trace_panel'], [/prove|quiz(zes)?|tests?|checks?/, 'check'], [/goal|plan/, 'goal'],
 ];
 /** A plain "open my progress" needs no model. It is instant and free. */
 export function direct(message: string): AssistantReply | null {
   const m = message.toLowerCase().replace(/[.!?।,]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const page = (/^(?:please )?(?:open|show(?: me)?|go to|take me to|see) (?:my |the |me )*([\p{L}\p{M}]+(?: it| tower| tubes?| tests?)?)(?: page| section| screen)?(?: please)?$/u.exec(m) ?? /^(?:mera |meri |mere |मेरा |मेरी |मेरे )?([\p{L}\p{M}]+(?: it| tower| tubes?| tests?)?)(?: page)? (?:kholo|khol do|dikhao|dikha do|खोलो|खोल दो|दिखाओ|दिखा दो|open karo|ओपन करो)$/u.exec(m) ?? /^(?:please |నా |na |my |en |என் |ನನ್ನ )?([\p{L}\p{M}]+(?: it| tower| tubes?| tests?)?)(?: page)? (?:open|ఓపెన్|ஓபன்|ಓಪನ್|ओपन|ওপেন|chupinchu|చూపించు|చూపించండి|காட்டு|ತೋರಿಸು)(?: [\p{L}\p{M}]+)?$/u.exec(m))?.[1];
+  const page = (/^(?:please )?(?:open|show(?: me)?|go to|take me to|see) (?:my |the |me )*([\p{L}\p{M}]+(?: it| tower| panel| tubes?| tests?)?)(?: page| section| screen)?(?: please)?$/u.exec(m) ?? /^(?:mera |meri |mere |मेरा |मेरी |मेरे )?([\p{L}\p{M}]+(?: it| tower| panel| tubes?| tests?)?)(?: page)? (?:kholo|khol do|dikhao|dikha do|खोलो|खोल दो|दिखाओ|दिखा दो|open karo|ओपन करो)$/u.exec(m) ?? /^(?:please |నా |na |my |en |என் |ನನ್ನ )?([\p{L}\p{M}]+(?: it| tower| panel| tubes?| tests?)?)(?: page)? (?:open|ఓపెన్|ஓபன்|ಓಪನ್|ओपन|ওপেন|chupinchu|చూపించు|చూపించండి|காட்டு|ತೋರಿಸು)(?: [\p{L}\p{M}]+)?$/u.exec(m))?.[1];
   const hit = page && WORDS.find(([r]) => new RegExp(`^(?:${r.source})(?: it)?$`, 'u').test(page));
   return hit ? opens(PAGES[hit[1]][0], PAGES[hit[1]][1]) : null;
 }

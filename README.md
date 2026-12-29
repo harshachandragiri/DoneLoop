@@ -21,7 +21,7 @@ Built for the **Sarvam Year-End Hackathon**, track **Learn a New Skill**.
 3. **Prove a topic.** Answer 10 to 30 questions set in real situations, and say how sure you are. Then a voice interview, with a drawing board: teach the topic to an AI student, who gets something wrong on purpose for you to correct, and asks what you would do in a real situation.
 4. **See your real gaps.** "Certain, but wrong" comes first, because nobody looks up what they are sure of. A concept map shows what is strong, what is weak, and which earlier idea to begin with.
 5. **The plan changes** when you accept it: more practice for weak topics, less time for topics you proved early.
-6. **Break the AI on purpose** in the Control Tower and watch it recover. Every run is drawn step by step, with time and cost.
+6. **Break the AI on purpose** in the Trace Panel and watch it recover. Every run is drawn step by step, with time and cost.
 
 ### For schools, colleges and training institutes
 

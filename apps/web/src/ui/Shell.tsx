@@ -23,7 +23,7 @@ const LEARNER: Item[] = [
 ];
 /** The phone bar has room for four. The rest are under More. */
 const BAR = 4;
-const TITLES: Record<string, string> = { ...Object.fromEntries(LEARNER.map((n) => [n.to, n.label])), '/settings': 'Settings', '/control-tower': 'Control Tower', '/practice-test': 'Practice test', '/plan': 'Plan', '/stop': 'Stop reminders' };
+const TITLES: Record<string, string> = { ...Object.fromEntries(LEARNER.map((n) => [n.to, n.label])), '/settings': 'Settings', '/trace-panel': 'Trace Panel', '/practice-test': 'Practice test', '/plan': 'Plan', '/stop': 'Stop reminders' };
 
 const link = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-11 items-center gap-3 rounded-[11px] px-3 text-[15px] ${isActive ? 'bg-tint font-semibold text-ink' : 'font-medium text-ink'}`;
