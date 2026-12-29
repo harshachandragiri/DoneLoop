@@ -1,5 +1,7 @@
 # Sarvam Integration
 
+> This is an early design from the start of the project, and the app changed while we built it. For how DoneLoop works today, read the [technical overview](TECHNICAL_OVERVIEW.md).
+
 Verified against official Sarvam documentation on **2026-12-25**, by reading it. No API key was available, so **no authenticated call has been made**. Section 9 lists what must be tested with a key.
 
 Documentation: [docs.sarvam.ai](https://docs.sarvam.ai), index at [llms.txt](https://docs.sarvam.ai/llms.txt).

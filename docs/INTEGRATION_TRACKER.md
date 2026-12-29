@@ -1,5 +1,7 @@
 # Integration Tracker
 
+> This is an early design from the start of the project, and the app changed while we built it. For how DoneLoop works today, read the [technical overview](TECHNICAL_OVERVIEW.md).
+
 "Documentation checked" means official pages were read. "Live tested" means an authenticated call succeeded.
 
 | Integration | Use | Documentation checked | Live tested | Stage | Status |

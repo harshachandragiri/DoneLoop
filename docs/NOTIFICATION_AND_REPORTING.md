@@ -1,5 +1,7 @@
 # Notifications and Reporting
 
+> This is an early design from the start of the project, and the app changed while we built it. For how DoneLoop works today, read the [technical overview](TECHNICAL_OVERVIEW.md).
+
 ## 1. Notifications
 
 | Type | Trigger | Default channel | Can be turned off |

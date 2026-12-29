@@ -1,5 +1,7 @@
 # Feature Matrix
 
+> This is an early design from the start of the project, and the app changed while we built it. For how DoneLoop works today, read the [technical overview](TECHNICAL_OVERVIEW.md).
+
 A feature is Completed only when its interface, backend, persistence and live integration all work and have been checked manually. "–" means not applicable.
 
 | ID | Feature | Stage | Interface | Backend | AI or integration | Verified | Status |

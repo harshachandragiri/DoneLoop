@@ -1,8 +1,8 @@
 # DoneLoop: technical overview for reviewers
 
-25 December 2026. Sarvam Year-End Hackathon, track "Learn a New Skill".
+Updated 29 December 2026. Sarvam Year-End Hackathon, track "Learn a New Skill".
 
-DoneLoop is a voice-first learning platform for people who learn in Indian languages. It turns a goal into a daily plan, and a topic counts as finished only when the learner proves they understand it. This document explains how it works, why we built it this way, and where we would like your advice (section 9).
+DoneLoop is a voice-first learning platform for people who learn in Indian languages. It turns a goal into a daily plan, and a topic counts as finished only when the learner proves they understand it. This document explains how it works and why we built it this way. To try it yourself, start with [HOW-TO-TRY.md](../HOW-TO-TRY.md).
 
 Code: https://github.com/harshachandragiri/DoneLoop
 
@@ -38,7 +38,7 @@ flowchart LR
 | Data | PostgreSQL 16 with pgvector | Records, word search and vector search in one place |
 | Hosting | One Oracle Cloud VM with 1 GB memory, Caddy for HTTPS | Costs nothing to run |
 
-There is one API process and no agent framework. The agent loop is our own code, so every step can be recorded, limited and tested.
+There is one API process. The assistant is our own harness on LangGraph (section 5), so every step can be recorded, limited and tested.
 
 ### Sarvam products used
 
@@ -51,7 +51,7 @@ There is one API process and no agent framework. The agent loop is our own code,
 | Bulbul | Spoken replies |
 | Mayura | Translation of answers and quiz questions on request |
 | Document AI | Reads PDFs and photos, page by page |
-| Token Factory | `embeddinggemma-2` embeddings for search by meaning |
+| Token Factory | `embeddinggemma-2` embeddings for search by meaning, and `gemma4` to read drawings and pictures |
 
 ## 3. Planning
 
@@ -70,14 +70,14 @@ There is one API process and no agent framework. The agent loop is our own code,
 **Explaining it back.** Three safeguards apply to marking:
 
 - The model must copy the learner's exact words as evidence for each idea. Code checks the quote. With no real quote, the idea earns nothing.
-- Sarvam Prism separately estimates how likely it is that the idea was explained. Below 35%, a full mark becomes a part mark. It can never raise that mark. For the reply to the AI student's mistake, it also decides between part marks and full marks: a bare "no" is not enough. In a small number of live samples, real explanations scored 63% to 97%, and wrong or vague ones mostly under 30%.
+- Sarvam Prism separately estimates how likely it is that the idea was explained. Below 35%, a full mark becomes a part mark. It can never raise that mark. For the reply to the AI student's mistake, it also decides between part marks and full marks: a bare "no" is not enough. If the first model overlooks a clear correction and Prism is at least 90% sure of it, the learner keeps the marks. In a small number of live samples, real explanations scored 63% to 97%, and wrong or vague ones mostly under 30%.
 - Grammar, accent and language are never judged.
 
 **Score.** Code averages the quiz and the explanation. The pass mark is 70% by default, and the learner can change it.
 
 ## 5. The assistant
 
-The assistant can answer anything and prepare any change, by text or voice. Learners, admins and super admins use the same one, each with their own records. It is a graph of steps on LangGraph, with at most six rounds of thinking:
+The assistant can answer anything and prepare any change, by text or voice. Learners, admins and super admins use the same one, each with their own records. It is a graph of steps on LangGraph, with 3, 6 or 10 rounds of thinking (quick, normal or deep). The learner also chooses how it answers: short, normal, detailed or in simple words.
 
 ```mermaid
 flowchart LR
@@ -96,7 +96,7 @@ flowchart LR
 | Tool | What it does |
 |---|---|
 | `records` | Queries the records this person may see |
-| `documents` | Searches uploaded documents |
+| `documents` | Searches only the documents the person chose for the question, up to 5 |
 | `guide` | Reads how DoneLoop works |
 | `ask` | Asks the person what they mean, with 2 to 4 choices |
 | `do` | Prepares a preview of a change or a page to open |
@@ -107,7 +107,7 @@ flowchart LR
 - **It waits without losing its place.** When it has to ask, the graph is saved as a checkpoint in the database. The answer goes on from there, even after a restart.
 - **The records are described as a graph.** Each collection has a description, and each link between two collections says which fields join them. The model reads this and writes a `SELECT`.
 - **Queries are checked, then run in a sandbox.** Code parses each query (node-sql-parser). It allows one `SELECT`, known collections and fields, listed functions and the described joins. It runs in SQLite in memory, in a separate thread with a time limit, which holds only the rows this person may see. The real database is never reached by a query that the model wrote.
-- **Charts come from rows.** The model may only ask for bars or a line. Code draws the chart from the query result, with one unit for each chart.
+- **Charts come from rows.** The model may only ask for bars, a line or a pie. Code draws the chart from the query result, with one unit for each chart.
 - **No invented numbers.** A reply with a number that is in no result is sent back. A second model, Sarvam Prism, then reads each line with figures against the rows. It catches a figure given to the wrong name, and a "highest" that is not the highest. If a line stays wrong, it is left out.
 - **No silent changes.** The `do` tool cannot save. The learner sees a preview and says yes, on screen or aloud.
 - **Visible sources.** Each reply shows whether it came from records, documents, the guide or general knowledge.
@@ -130,11 +130,13 @@ The first version was our own loop, because it had one agent and never paused. N
 ## 6. Answers from documents
 
 1. Document AI reads each page into blocks. A passage never crosses a page, so each citation has one exact page.
-2. A question runs two searches at once: by meaning (vectors) and by words. Reciprocal rank fusion combines the top 20 of each and keeps the best 6.
+2. Only the chosen documents are searched, so answers stay on topic as a library grows. A short document is read whole. For a longer one, two searches run at once: by meaning (vectors) and by words. Reciprocal rank fusion combines the top 20 of each and keeps the best 8 passages.
 3. The model answers sentence by sentence, with a quote for each. Code removes any sentence whose quote is not in the source.
 4. "Not found" gets a second look with reasoning turned on, because the quick reply sometimes misses an answer that is there.
 
-If embeddings are unavailable, word search still works.
+If the answer is not in the chosen documents, the assistant says so and does not fill in general knowledge. If embeddings are unavailable, word search still works.
+
+The Documents page also searches for exact words inside all files, without AI, and opens the page with the words marked.
 
 ## 7. Reliability, cost and safety
 
@@ -142,7 +144,7 @@ If embeddings are unavailable, word search still works.
 
 **Seeing it work.** The Trace Panel draws every AI run as a flow, with time, cost, retries and errors. A "Break the AI" button puts one failure into the learner's next run, so a reviewer can watch the everyday recovery code handle it.
 
-**Cost.** Each call is recorded with an estimated price. Limits are ₹50 a day for an account and ₹25 for a sample learner, with a total budget for the whole site.
+**Cost.** Each call is recorded with an estimated price. Limits are ₹50 a day for an account and ₹25 for a sample learner, with a total budget for the whole site. A super admin can change the prices and limits on a screen, and give each institute its own margin and monthly limit.
 
 **Safety.**
 
@@ -155,35 +157,24 @@ If embeddings are unavailable, word search still works.
 
 **Tested, with a simulated Sarvam:**
 
-- 128 automated tests pass.
-- Browser runs pass for planning by chat, voice and form, sign-in, checks, network loss and failed AI calls.
-- 64 page views, on phone and desktop, in light and dark, have no automated accessibility findings.
-- A load test of 2,000 requests, 25 at a time, had no failures.
+- 282 automated tests pass.
+- On 25 December: browser runs pass for planning by chat, voice and form, sign-in, checks, network loss and failed AI calls.
+- On 25 December: 64 page views, on phone and desktop, in light and dark, have no automated accessibility findings.
+- On 25 December: a load test of 2,000 requests, 25 at a time, had no failures.
+
+**Tested with the real AI:** one made-up institute with 5 admins, 5 courses and 65 learners. The [test report](TEST_REPORT_2026-12-26.md) lists the faults we found and fixed.
 
 **Not proven yet:**
 
 - **Marking accuracy.** We have not compared marks with a human teacher on a set of real answers. This is our biggest open question.
-- **Planning hours.** The newest planning prompts have not been tried with the real model.
 - **Learning results.** No study with real learners has been done.
 - **Languages.** Translations have not been reviewed by native speakers.
 
-**Current limits:** chats are lost on refresh, replies are in English for now, there is no password reset, Word and PowerPoint files are not supported, and the public site still runs an older version.
+**Current limits:** there is no password reset, and Word and PowerPoint files are not supported. Email reminders were tested with a simulated mailbox only, and WhatsApp reminders are written but not tested with a real account.
 
-## 9. What we plan next, and where we want advice
+## 9. What comes next
 
-| Planned | What it adds |
-|---|---|
-| Learner preferences and query rewriting | "Explain that again" becomes a full question that knows the learner's background and topic |
-| Scenario questions with a drawing board | The learner draws a solution while explaining it. We send the voice text, a picture and the shapes and arrows for marking |
-| A clear next step after failing | Names the weak idea and links to the lesson, practice or earlier topic it depends on |
-| Saved chats, one for each topic | Continuity without one endless chat. Summaries of the last two other chats are added as context |
-| Charts in explanations | The model sends only data, and Apache ECharts draws it |
-
-**Questions for you:**
-
-1. Is a quoted-evidence check plus a second model enough to trust a mark? What would you add?
-2. How would you measure marking accuracy with a small team and few real learners?
-3. Should the drawing affect the mark, or only help the learner explain?
-4. Is one chat for each topic the right memory design, or is a single learner profile enough?
-5. What would make you return to this every day for a month?
-6. If we could finish only one planned item well, which should it be?
+1. Compare the marking with real teachers on a set of real answers.
+2. Try DoneLoop with a real class.
+3. Test WhatsApp reminders with a real account.
+4. Add password reset, and Word and PowerPoint files.

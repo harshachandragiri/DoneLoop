@@ -2,7 +2,7 @@
 
 DoneLoop helps a school, college or training institute see what each learner has really understood. The teacher makes a course from a syllabus. Each learner gets a study plan, answers questions, and explains each topic aloud to an AI student. The teacher sees who needs help, and with what.
 
-**Open it here:** https://129-225-97-136.sslip.io (institutes arrive there with the next update)
+**Open it here:** https://129-225-97-136.sslip.io
 
 There are two ways to try it:
 

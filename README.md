@@ -185,7 +185,7 @@ Email needs your own mail server in `.env`. We tested it with a simulated mailbo
 - Text inside documents is treated as material to read, never as instructions.
 - Keys stay on the server and out of this repository.
 
-More in [Security and reliability](docs/SECURITY_AND_RELIABILITY.md).
+More in the [technical overview, section 7](docs/TECHNICAL_OVERVIEW.md#7-reliability-cost-and-safety).
 
 ## What we tested
 
@@ -242,4 +242,4 @@ TypeScript, React 19, NestJS 12, LangGraph, ECharts, Excalidraw, and Postgres wi
 
 ## More
 
-[Architecture](docs/SYSTEM_ARCHITECTURE.md) · [Agents](docs/AGENT_ARCHITECTURE.md) · [Sarvam integration](docs/SARVAM_INTEGRATION.md) · [Security](docs/SECURITY_AND_RELIABILITY.md) · [Decisions](docs/DECISION_LOG.md) · [Plan and status](docs/HACKATHON_PLAN.md) · [Changes](docs/CHANGELOG.md)
+[How to try it](HOW-TO-TRY.md) · [Technical overview](docs/TECHNICAL_OVERVIEW.md) · [Test report](docs/TEST_REPORT_2026-12-26.md) · [Decisions](docs/DECISION_LOG.md) · [Changes](docs/CHANGELOG.md) · [All documents](docs)

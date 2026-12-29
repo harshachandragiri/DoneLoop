@@ -30,6 +30,8 @@ Use Chrome, and allow the microphone when it asks.
 | Kiran | **Trace Panel**, under Account: press "Break it and watch" | The AI fails on purpose and recovers |
 | Meenakshi | **Ask:** "Which topics fail the most checks? Show the top 5 as a bar chart." | A summary and a chart from the institute's own records |
 
+**Read more:** [for a student](README.md#for-a-student) · [for a teacher](README.md#for-a-teacher)
+
 ## 3. How it works, in short
 
 1. **Plan.** You say a goal, and Sarvam 105B suggests a day-by-day plan.
@@ -38,6 +40,8 @@ Use Chrome, and allow the microphone when it asks.
 4. **Adapt.** Weak ideas get more practice, and proven topics get less time.
 
 **Our own assistant harness.** We built the assistant's loop on LangGraph. It picks one tool at a time: look up records, search the chosen documents, read the guide, ask you, or prepare a change. Before it answers, it checks each figure against the records.
+
+**Read more:** [our own harness, with a diagram](README.md#our-own-harness) · [how a topic is proved](docs/TECHNICAL_OVERVIEW.md#4-proving-a-topic) · [the code](apps/api/src/assistant/agent.ts)
 
 ## 4. A person stays in control (human in the loop)
 
@@ -51,6 +55,8 @@ The AI suggests, and a person decides. You can see this in three places:
 
 **Checkpoints.** While the assistant waits for your answer, LangGraph's checkpoint is saved in Postgres. The question is still there after a server restart, and it ends after a day.
 
+**Read more:** [a person in the loop, and checkpoints](README.md#a-person-in-the-loop-and-checkpoints) · [the code](apps/api/src/assistant/waits.ts)
+
 ## 5. Good to know
 
 - Speak in Hindi, Telugu, Hinglish or another mix. Ideas count, not grammar or accent.
@@ -59,4 +65,17 @@ The AI suggests, and a person decides. You can see this in three places:
 - Each account has a daily AI limit. If one has reached it, create your own account.
 - Email and WhatsApp reminders are switched off on the live site.
 
-For the architecture, the Sarvam products, costs and tests, read the [README](README.md).
+## 6. Read here for a clear explanation
+
+| You want to know | Read here |
+|---|---|
+| The problem, and what we do about it | [README: the problem](README.md#the-problem) |
+| How the parts fit together | [README: architecture](README.md#architecture) |
+| Which Sarvam products we use, and why | [README: how it uses Sarvam](README.md#how-it-uses-sarvam) |
+| How document search finds the right page | [README: how document search works](README.md#how-document-search-works) |
+| Why you can trust a mark | [README: why you can trust a mark](README.md#why-you-can-trust-a-mark) |
+| What the AI did, step by step | [README: Trace Panel](README.md#trace-panel-see-what-the-ai-did) |
+| What each action costs | [README: what it costs](README.md#what-it-costs) |
+| What we tested, and what we did not | [README: what we tested](README.md#what-we-tested) · [test report](docs/TEST_REPORT_2026-12-26.md) |
+| The full technical explanation | [Technical overview](docs/TECHNICAL_OVERVIEW.md) |
+| How to run it on your computer | [README: run it](README.md#run-it) |

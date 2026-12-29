@@ -1,5 +1,7 @@
 # Workflow Design
 
+> This is an early design from the start of the project, and the app changed while we built it. For how DoneLoop works today, read the [technical overview](TECHNICAL_OVERVIEW.md).
+
 How the engine works is in [AGENT_ARCHITECTURE.md](AGENT_ARCHITECTURE.md). This file defines each workflow. In the diagrams, `[A]` is an agent, `[S]` a deterministic service and `[H]` a human approval.
 
 ## 1. Registry

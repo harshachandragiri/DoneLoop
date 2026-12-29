@@ -1,5 +1,7 @@
 # Test Plan
 
+> This is an early design from the start of the project, and the app changed while we built it. For how DoneLoop works today, read the [technical overview](TECHNICAL_OVERVIEW.md).
+
 ## 1. When tests are written
 
 The blueprint places comprehensive suites in Stage 12 and asks for build checks throughout. This plan keeps that, with one proposed exception (D-011): unit tests for the scheduler, mastery calculation, workflow engine and access control are written in the stage that builds them. Later stages depend on them, and errors there are hard to see by hand.

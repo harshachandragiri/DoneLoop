@@ -1,5 +1,7 @@
 # Agent Tracker
 
+> This is an early design from the start of the project, and the app changed while we built it. For how DoneLoop works today, read the [technical overview](TECHNICAL_OVERVIEW.md).
+
 Design: [AGENT_ARCHITECTURE.md](AGENT_ARCHITECTURE.md) and [WORKFLOW_DESIGN.md](WORKFLOW_DESIGN.md).
 
 ## Agents

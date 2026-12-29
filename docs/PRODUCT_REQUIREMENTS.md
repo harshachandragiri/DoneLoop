@@ -1,5 +1,7 @@
 # Product Requirements
 
+> This is an early design from the start of the project, and the app changed while we built it. For how DoneLoop works today, read the [technical overview](TECHNICAL_OVERVIEW.md).
+
 Status: Stage 0 approved on 2026-12-25. FR-25 to FR-28 are proposed. Source: DoneLoop master blueprint.
 
 ## 1. Product

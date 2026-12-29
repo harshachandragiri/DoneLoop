@@ -1,5 +1,7 @@
 # Environment and Deployment
 
+> This is an early design from the start of the project, and the app changed while we built it. For how DoneLoop works today, read the [technical overview](TECHNICAL_OVERVIEW.md).
+
 ## 1. What you need
 
 Node 22.12 or later and pnpm. The hackathon build needs no Docker, Postgres or Redis: the database runs inside the app. Section 2 describes the full product.

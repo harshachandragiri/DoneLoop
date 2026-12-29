@@ -1,5 +1,7 @@
 # Database Design
 
+> This is an early design from the start of the project, and the app changed while we built it. For how DoneLoop works today, read the [technical overview](TECHNICAL_OVERVIEW.md).
+
 PostgreSQL 17 with pgvector, accessed through Drizzle ORM. Migrations live in `infrastructure/database/migrations`.
 
 ## 1. Conventions

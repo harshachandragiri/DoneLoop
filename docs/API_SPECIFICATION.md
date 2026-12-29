@@ -1,5 +1,7 @@
 # API Specification
 
+> This is an early design from the start of the project, and the app changed while we built it. For how DoneLoop works today, read the [technical overview](TECHNICAL_OVERVIEW.md).
+
 Base path `/api/v1`. JSON over HTTPS. Shared Zod schemas in `packages/shared` are the source of truth. OpenAPI is generated from them at `/api/docs` in development.
 
 ## 1. Conventions

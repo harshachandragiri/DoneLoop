@@ -1,5 +1,7 @@
 # Implementation Roadmap
 
+> This is an early design from the start of the project, and the app changed while we built it. For how DoneLoop works today, read the [technical overview](TECHNICAL_OVERVIEW.md).
+
 Each stage starts only on explicit instruction and ends with a working application, updated trackers and a report.
 
 ## 1. Approved changes to the blueprint

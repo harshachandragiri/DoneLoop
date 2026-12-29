@@ -1,5 +1,7 @@
 # API Tracker
 
+> This is an early design from the start of the project, and the app changed while we built it. For how DoneLoop works today, read the [technical overview](TECHNICAL_OVERVIEW.md).
+
 Contracts: [API_SPECIFICATION.md](API_SPECIFICATION.md). **I** means an idempotency key is required.
 
 | Endpoint | Area | Stage | Implemented | Verified | Status |

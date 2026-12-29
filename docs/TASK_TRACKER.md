@@ -1,5 +1,7 @@
 # Task Tracker
 
+> This is an early design from the start of the project, and the app changed while we built it. For how DoneLoop works today, read the [technical overview](TECHNICAL_OVERVIEW.md).
+
 Statuses: Not Started, In Progress, Blocked, Completed, Needs Review.
 
 | ID | Stage | Description | Status | Depends on | Files changed | Acceptance criteria | Notes | Known issues | Manually verified |
