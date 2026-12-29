@@ -650,7 +650,7 @@ export const StudentStatus = z.enum(['not started', 'needs help', 'behind', 'on 
 export type StudentStatus = z.infer<typeof StudentStatus>;
 export const ClassStudent = z.object({
   id: z.string(), name: z.string(), status: StudentStatus, /** 1 is best: most topics proven, then the higher average. Null without a finished check. */ place: z.number().nullable(),
-  proven: z.number(), topics: z.number(), checks: z.number(), average: z.number().nullable(), studiedMinutes: z.number(), behindMinutes: z.number(), lastActiveAt: z.string().nullable(), weak: z.array(z.string()),
+  proven: z.number(), topics: z.number(), checks: z.number(), average: z.number().nullable(), studiedMinutes: z.number(), /** Planned up to today, done or not. */ plannedMinutes: z.number(), behindMinutes: z.number(), lastActiveAt: z.string().nullable(), weak: z.array(z.string()),
 });
 export type ClassStudent = z.infer<typeof ClassStudent>;
 export const ClassReport = z.object({

@@ -245,11 +245,13 @@ export function figure(title: string, wanted: Figure['kind'], columns: string[],
   const kind = kinds[figures[0]!]!;
   let series = figures.filter((i) => kinds[i] === kind).slice(0, 3).map((i) => ({ name: heading(columns[i]!), at: (r: Value[]) => r[i] ?? null }));
   let key = (r: Value[]) => names.map((i) => (kinds[i] === 'date' && DAY.test(String(r[i])) ? shortDay(String(r[i])) : String(r[i] ?? 'None'))).join(', ');
-  let list = rows;
   // Time runs along the axis, in whichever order the two were selected.
   // A list of people with the day each was last active is about the people, not about time.
   const dated = names.find((i) => kinds[i] === 'date');
   const lead = dated !== undefined && !(names[0] !== dated && names.length > 2 && new Set(rows.map((r) => r[names[0]!])).size === rows.length) ? dated : names[0]!;
+  // People without a course, say, have no name and no figure here, so there is nothing to draw for them.
+  rows = rows.filter((r) => (r[lead] ?? null) !== null || figures.some((i) => Number(r[i] ?? 0) !== 0));
+  let list = rows;
   const split = names.find((i) => i !== lead) ?? lead;
   const groups = names.length === 2 ? [...new Set(rows.map((r) => String(r[split] ?? 'None')))] : [];
   const leads = [...new Set(rows.map((r) => String(r[lead] ?? 'None')))];
@@ -260,19 +262,20 @@ export function figure(title: string, wanted: Figure['kind'], columns: string[],
     key = (r) => String(r[lead] ?? 'None');
     list = leads.map((l) => rows.find((r) => String(r[lead] ?? 'None') === l)!);
     series = groups.map((g) => ({ name: g, at: (r) => rows.find((x) => key(x) === key(r) && String(x[split] ?? 'None') === g)?.[value] ?? (rows.length < leads.length * groups.length ? 0 : null) }));
-  } else if (new Set(rows.map((r) => String(r[lead]))).size === rows.length) key = (r) => String(r[lead] ?? 'None');
+  } else if (names.length === 1 || new Set(rows.map((r) => String(r[lead]))).size === rows.length) key = (r) => String(r[lead] ?? 'None');
   list = list.filter((r) => series.every((s) => s.at(r) !== null));
   const time = list.length > 1 && list.every((r) => DAY.test(key(r)));
   let points = list.map((r) => ({ label: key(r), values: series.map((s) => Number(s.at(r))) }));
   if (time) {
-    points.sort((a, b) => (a.label < b.label ? -1 : 1));
+    points.sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
     // A week without anything is a zero, not a gap that is skipped.
     if (kind !== 'percent' && points.every((p) => new Date(`${p.label}T00:00:00Z`).getUTCDay() === 1)) for (let d = points[0]!.label, last = points.at(-1)!.label; d < last && points.length < 60; d = addDays(d, 7)) if (!points.some((p) => p.label === d)) points.push({ label: d, values: series.map(() => 0) });
     points.sort((a, b) => (a.label < b.label ? -1 : 1));
     points = points.slice(-SHOWN);
   }
   points = points.slice(0, SHOWN);
-  if (points.length < 2 || new Set(points.map((p) => p.label)).size < points.length) return null;
+  // Two checks on one day are two points. Two people with one name cannot be told apart.
+  if (points.length < 2 || (!(time && names.length === 1) && new Set(points.map((p) => p.label)).size < points.length)) return null;
   // Slices are parts of one whole, so a pie needs one count for each name, and few of them.
   const pie = wanted === 'pie' && !time && kind !== 'percent' && series.length === 1 && points.length <= 8 && points.every((p) => p.values[0]! >= 0) && points.some((p) => p.values[0]! > 0);
   const hours = kind === 'minutes' && Math.max(...points.flatMap((p) => p.values)) >= 120;
@@ -312,6 +315,9 @@ export async function look(queries: Query[], schema: Schema, all: Rows, least = 
     });
     const small = kinds.findIndex((k, n) => k === 'percent' && !/100/.test(c.sql) && /\//.test(c.sql) && r.rows.some((x) => Number(x[n]) > 0) && r.rows.every((x) => Number(x[n]) <= 1));
     if (small >= 0) return { problem: `${r.columns[small]} is a share between 0 and 1. Multiply it by 100.0.` };
+    // Scores are out of 100 already, and the model sometimes makes them percentages a second time.
+    const large = /\b100(\.0*)?\b/.test(c.sql) ? kinds.findIndex((k, n) => (k === 'percent' || (k === 'number' && /score|quiz|explaining|share|rate\b/i.test(r.columns[n]!) && !/count|number/i.test(r.columns[n]!))) && r.rows.some((x) => Number(x[n]) > 100.5)) : -1;
+    if (large >= 0) return { problem: `${r.columns[large]} goes above 100. Scores and shares in the records are already out of 100, so do not multiply them by 100.` };
     // Ids are for joining. Nobody wants to read them.
     const keep = r.columns.flatMap((_, k) => (kinds[k] === 'id' && kinds.some((x) => x !== 'id') ? [] : [k]));
     const most = Math.min(c.limit ?? SHOWN, SHOWN);

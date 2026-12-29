@@ -6,6 +6,7 @@ import { institutes, users } from '../db/schema.ts';
 import { DocumentService } from '../documents/documents.ts';
 import { AppError } from '../errors.ts';
 import { isTimezone, todayIn } from '../goals/goals.ts';
+import { addDays } from '../goals/scheduler.ts';
 import { ClassService, ENOUGH } from '../institutes/class.ts';
 import { CourseService } from '../institutes/courses.ts';
 import { InstituteService } from '../institutes/institutes.ts';
@@ -38,7 +39,7 @@ export const CLASS = {
     rank: { field: 'place', within: 'course' },
     fields: {
       student_id: ['id', 'who it is. Two students can have the same name'], student: ['text', 'name'], group_name: ['text', 'class, section or batch they are in, empty if none'], course: ['text', 'course title. Empty for a student who could pick one of several courses and picked none yet'], status: ['text', 'one word for how they are doing, the same as on their pages: needs help (failed a check and has not passed it yet), behind (more than a day of study behind), on track, finished or not started. For "who is behind" use status = behind'], place: ['number', 'rank in the course, 1 is the best performance. Empty without a finished check'],
-      average_score: ['percent', 'average of the best check scores'], topics_proven: ['number', 'topics passed'], topics_total: ['number', 'topics in the course'], checks_taken: ['number', 'finished checks'], studied: ['minutes', 'time studied'], behind: ['minutes', 'planned study that was missed, 0 if they are on time'],
+      average_score: ['percent', 'average of the best check scores'], topics_proven: ['number', 'topics passed'], topics_total: ['number', 'topics in the course'], checks_taken: ['number', 'finished checks'], studied: ['minutes', 'time studied'], planned_so_far: ['minutes', 'study time that was planned up to today, done or not. Compare it with studied'], behind: ['minutes', 'planned study that was missed, 0 if they are on time. This is not the planned time'],
       weak_ideas: ['text', 'names of ideas not understood yet'], last_active: ['date', 'last day they used DoneLoop, empty if never'],
     },
   },
@@ -132,8 +133,11 @@ ${PRIVATE}`, (today) => HOW(CLASS_GRAPH, `Examples. Change them to fit the quest
 - What to teach again: SELECT idea, topic, course, share_weak, common_mistake FROM class_weak_ideas ORDER BY share_weak DESC LIMIT 5
 - A report on the institute takes several queries at once: the row of institute, courses with started, needs_help, behind and average_score, groups with need_help and average_score, and the 5 ideas to teach again. In the reply say how many need help, which course does best and worst, and the first idea to teach again, each with its figure.
 - What percent passed a topic: SELECT topic, students_passed, students_checked, pass_share FROM topics WHERE topic = '...'. It counts students. Counting passed in scores counts tries, so use that only if they ask about checks.
+- Pass rate of each course: SELECT course, 100.0 * SUM(students_passed) / SUM(students_checked) AS passed_percent FROM topics GROUP BY course ORDER BY passed_percent DESC. It counts students for each topic, not tries.
 - Students in each course, or how many picked each: SELECT course, started FROM courses ORDER BY started DESC
 - Students by status, also for a pie: SELECT status, COUNT(DISTINCT student_id) AS students FROM students WHERE course = '...' GROUP BY status
+- Planned against done for each course: SELECT course, SUM(planned_so_far) AS planned_minutes, SUM(studied) AS studied_minutes FROM students WHERE course IS NOT NULL GROUP BY course
+- Not active in the last 7 days: SELECT student, course, last_active FROM students WHERE last_active IS NULL OR last_active < '${addDays(today, -7)}' ORDER BY last_active
 - Most tries at a topic without passing: SELECT student, course, topic, COUNT(*) AS tries, MAX(score) AS best_score_percent FROM scores GROUP BY student_id, course, topic HAVING MAX(passed) = 0 ORDER BY tries DESC LIMIT 5
 - Students good in the quiz but weak in explaining: SELECT student, AVG(quiz) AS average_quiz, AVG(explaining) AS average_explaining FROM scores WHERE course = '...' GROUP BY student_id HAVING AVG(quiz) >= 80 AND AVG(explaining) < 70 ORDER BY AVG(quiz) - AVG(explaining) DESC
 - Count people with COUNT(DISTINCT student_id), because a student can be in more than one course.`, today)),
@@ -252,7 +256,7 @@ export class StaffAssistant {
         const own = reports.flatMap((r) => r.students.filter((s) => groupOf.get(s.id) === g.name));
         return { group_name: g.name, students: g.learners, courses: g.courses, active_this_week: students.filter((p) => p.groupId === g.id && recent(p.lastActiveAt)).length, need_help: new Set(own.flatMap((s) => (s.status === 'needs help' ? s.id : []))).size, average_score: mean(own.flatMap((s) => s.average ?? [])) };
       }),
-      students: [...reports.flatMap((r) => r.students.map((s) => ({ student_id: short(s.id), student: s.name, group_name: groupOf.get(s.id) ?? null, course: r.title, status: s.status, place: s.place, average_score: s.average, topics_proven: s.proven, topics_total: s.topics, checks_taken: s.checks, studied: s.studiedMinutes, behind: s.behindMinutes, weak_ideas: s.weak.join(', ') || null, last_active: day(s.lastActiveAt) }))), ...students.filter((p) => free.includes(p.id)).map((p) => ({ student_id: short(p.id), student: p.name, group_name: groupOf.get(p.id) ?? null, course: null, status: 'not started', place: null, average_score: null, topics_proven: 0, topics_total: null, checks_taken: 0, studied: 0, behind: 0, weak_ideas: null, last_active: day(p.lastActiveAt) }))],
+      students: [...reports.flatMap((r) => r.students.map((s) => ({ student_id: short(s.id), student: s.name, group_name: groupOf.get(s.id) ?? null, course: r.title, status: s.status, place: s.place, average_score: s.average, topics_proven: s.proven, topics_total: s.topics, checks_taken: s.checks, studied: s.studiedMinutes, planned_so_far: s.plannedMinutes, behind: s.behindMinutes, weak_ideas: s.weak.join(', ') || null, last_active: day(s.lastActiveAt) }))), ...students.filter((p) => free.includes(p.id)).map((p) => ({ student_id: short(p.id), student: p.name, group_name: groupOf.get(p.id) ?? null, course: null, status: 'not started', place: null, average_score: null, topics_proven: 0, topics_total: null, checks_taken: 0, studied: 0, planned_so_far: 0, behind: 0, weak_ideas: null, last_active: day(p.lastActiveAt) }))],
       scores: checks.map((c) => ({ student_id: short(c.studentId), student: c.student, group_name: groupOf.get(c.studentId) ?? null, course: c.course, topic: c.topic, day: c.day, week: c.day && monday(c.day), score: c.score, quiz: c.quiz, explaining: c.talk, passed: c.passed })),
       topics: reports.flatMap((r) => r.topics.map((t) => ({ course: r.title, topic: t.title, students_checked: t.checked, students_passed: t.passed, pass_share: t.checked ? (100 * t.passed) / t.checked : null, average_score: t.average }))),
       class_weak_ideas: reports.flatMap((r) => r.ideas.filter((k, _, all) => k.tested >= ENOUGH || !all.some((x) => x.tested >= ENOUGH)).map((k) => ({ course: r.title, topic: k.topic, idea: k.name, students_weak: k.weak, students_tested: k.tested, share_weak: (100 * k.weak) / k.tested, common_mistake: k.believed[0] ?? null }))),

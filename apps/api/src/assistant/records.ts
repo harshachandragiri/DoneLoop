@@ -1,4 +1,4 @@
-import type { AssistantReply, Check, DocumentInfo, Goal, Answer, Reminders, TopicTest } from '@doneloop/shared';
+import type { AssistantReply, Check, ConceptInfo, DocumentInfo, Goal, Answer, Reminders, TopicTest } from '@doneloop/shared';
 import { addDays, daysBetween } from '../goals/scheduler.ts';
 
 /**
@@ -54,6 +54,10 @@ export const CATALOGUE = {
     about: 'What to prepare next, from the latest check of each topic that is not proven.',
     fields: { topic: ['text', 'topic title'], idea: ['text', 'the idea to work on'], why: ['text', 'certain but wrong, wrong, not explained, unclear or lucky guess'] },
   },
+  ideas: {
+    about: 'One row for each idea that was tested, strong or weak now, the same as the concept map on the Understanding page. Use it for strong and weak ideas and for how many there are.',
+    fields: { idea: ['text', 'the idea'], topic: ['text', 'topic title'], state: ['text', 'strong or weak'], mistake: ['text', 'a wrong answer they were certain of, empty if none'] },
+  },
   documents: {
     about: 'One row for each uploaded document. This is about the files, not what they say.',
     fields: { name: ['text', 'file name'], folder: ['text', 'folder, empty if none'], pages: ['number', 'number of pages'], added: ['date', 'day it was uploaded'], status: ['text', 'ready, reading or failed'] },
@@ -77,7 +81,7 @@ export const CATALOGUE = {
 } as const satisfies Record<string, Table>;
 export const LEARNER: Schema = {
   tables: CATALOGUE,
-  edges: (['what_next', 'study', 'checks', 'quiz_answers', 'weak_points'] as const).map((t): Edge => [t, 'topics', ['topic']]),
+  edges: (['what_next', 'study', 'checks', 'quiz_answers', 'weak_points', 'ideas'] as const).map((t): Edge => [t, 'topics', ['topic']]),
 };
 type Name = keyof typeof CATALOGUE;
 export type Records = Record<Name, Row[]>;
@@ -87,7 +91,7 @@ const SURE = ['', 'guessing', 'fairly sure', 'certain'];
 const WHY = { sure_wrong: 'certain but wrong', wrong: 'wrong', missing: 'not explained', unclear: 'unclear', guess: 'lucky guess' };
 
 /** Every row comes from services that are already limited to one learner. */
-export function records(goal: Goal | null, checks: Check[], tests: TopicTest[], documents: DocumentInfo[], answers: Answer[], reminders: Reminders): Records {
+export function records(goal: Goal | null, checks: Check[], tests: TopicTest[], documents: DocumentInfo[], answers: Answer[], reminders: Reminders, concepts: ConceptInfo[]): Records {
   const today = goal?.today ?? new Date().toISOString().slice(0, 10);
   const title = (id: string) => goal?.topics.find((t) => t.id === id)?.title ?? '';
   const sessions = goal?.sessions ?? [];
@@ -126,6 +130,7 @@ export function records(goal: Goal | null, checks: Check[], tests: TopicTest[], 
       ...tests.flatMap((t) => (t.review ?? []).map((q) => ({ day: t.finishedOn, topic: title(q.topicId), idea: q.about, correct: q.choice === q.correct, sure: SURE[q.sure]!, source: t.recall ? 'recall check' : 'practice test' }))),
     ],
     weak_points: (goal?.topics ?? []).filter((t) => !t.passed).flatMap((t) => (finished.filter((c) => c.topicId === t.id).at(-1)?.gaps ?? []).map((g) => ({ topic: t.title, idea: g.about, why: WHY[g.kind] }))),
+    ideas: concepts.map((c) => ({ idea: c.name, topic: title(c.topicId), state: c.state, mistake: c.misconception })),
     documents: documents.map((d) => ({ name: d.name, folder: d.folder || null, pages: d.pageCount, added: d.createdAt.slice(0, 10), status: d.status === 'ready' || d.status === 'failed' ? d.status : 'reading' })),
     questions_asked: answers.map((a) => ({ day: a.createdAt.slice(0, 10), question: a.question, answered: a.grounding !== 'not_found' })),
     reminders: (['email', 'whatsapp'] as const).map((channel) => {
@@ -161,7 +166,7 @@ export const describe = ({ tables, edges }: Schema) => Object.entries(tables).ma
   const near = edges.filter((e) => e[0] === n || e[1] === n).map(([a, b, on]) => `${a === n ? b : a} ON ${on.join(' and ')}`);
   return `${n}: ${t.about}\n${Object.entries(t.fields).map(([k, [kind, about]]) => `  - ${k} (${kind}): ${about}`).join('\n')}${near.length ? `\n  joins with: ${near.join('; ')}` : ''}`;
 }).join('\n');
-export const now = (today: string) => `Today is ${today}. This week started on ${monday(today)}, and last week was ${addDays(monday(today), -7)} to ${addDays(monday(today), -1)}.`;
+export const now = (today: string) => `Today is ${today}. This week started on ${monday(today)}, and last week was ${addDays(monday(today), -7)} to ${addDays(monday(today), -1)}. Seven days ago was ${addDays(today, -7)}.`;
 
 /** Digits of the Indian scripts sit in blocks of 128 characters, so all of them map to 0 to 9 the same way. */
 export const digits = (s: string): string[] => s.normalize('NFKC').replace(/[\u0966-\u0D6F]/g, (c) => ((n) => (n < 10 ? String(n) : c))((c.charCodeAt(0) - 0x966) % 0x80)).match(/\d+(?:\.\d+)?/g) ?? [];

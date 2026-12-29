@@ -93,8 +93,8 @@ export class AssistantService {
       }
       const tools: Tools = {
         records: async () => {
-          const [checks, tests, asked, reminders] = await Promise.all([this.checks.list(userId), this.tests.list(userId), this.documents.history(userId), this.reminders.get(userId)]);
-          return records(goal, checks, tests, saved, asked, reminders);
+          const [checks, tests, asked, reminders, ideas] = await Promise.all([this.checks.list(userId), this.tests.list(userId), this.documents.history(userId), this.reminders.get(userId), this.learner.standing(userId)]);
+          return records(goal, checks, tests, saved, asked, reminders, ideas);
         },
         documents: async (question) => (ready.size ? this.documents.ask(userId, { question, documentIds: files.map((f) => f.id) }) : null),
         act: async (request) => prepare(await understand(request)),

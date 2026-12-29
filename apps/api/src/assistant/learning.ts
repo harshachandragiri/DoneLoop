@@ -35,6 +35,9 @@ ${HOW(LEARNER, `Examples. Change them to fit the question:
 - What to do next: SELECT step, action, topic, day, length FROM what_next ORDER BY step LIMIT 3
 - Time really studied is SUM(studied_minutes) in study. For a day or a week, use done_on or done_week. The total so far is total_studied in my_plan. Never report planned time as studied.
 - Study each week: SELECT done_week, SUM(studied_minutes) AS studied_minutes FROM study WHERE done_week IS NOT NULL GROUP BY done_week ORDER BY done_week
+- Planned against done for each week, with missed study: SELECT week, SUM(planned_minutes) AS planned_minutes, SUM(studied_minutes) AS studied_minutes FROM study WHERE day <= '${today}' GROUP BY week ORDER BY week
+- Scores over time, as a line: SELECT day, score FROM checks ORDER BY day
+- How many ideas are strong and weak, also for a pie: SELECT state, COUNT(*) AS ideas FROM ideas GROUP BY state. Which ones: SELECT idea, topic, mistake FROM ideas WHERE state = 'weak'
 - Missed study: SELECT SUM(planned_minutes) AS missed_minutes, COUNT(*) AS number_of_sessions FROM study WHERE status = 'missed'
 - Weakest: weak_points first, then the lowest scores in checks. A topic that is not started or not checked is not weak.
 - Best score of a topic: SELECT topic, best_check, state FROM topics WHERE topic = '...'`, today)}

@@ -43,6 +43,9 @@
 
 ### Changed
 
+- Charts in the chat: bars with long names lie down so that every name can be read, and two checks on one day are both drawn.
+- Learners can ask about their strong and weak ideas, and teachers can compare planned with done study, in the chat.
+- Every figure in a reply from the records is checked again, also when the reply mixes in general knowledge. A score that was made a percentage twice is sent back.
 - Progress opens with Study time and its graphs. Test tubes come second, and asking for the test tubes opens them directly.
 - Folders can be inside folders, up to 4 levels, with the path at the top. A whole folder can be uploaded or dropped with the folders inside it, up to 20 files at a time. Folders can be renamed, and removing one moves what is in it up one level. The limits are now 50 documents and 50 folders, and three documents of one person are read at the same time.
 - Fewer icons. Settings, Control Tower, theme and Log out are now under one Account button. On a phone, More shows only what is not already in the bar.

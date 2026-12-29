@@ -46,7 +46,7 @@ export class ClassService {
     const late = sql`${studySessions.day} < (now() at time zone ${goals.timezone})::date`;
     const [results, time, seen] = await Promise.all([
       this.db.select({ goalId: topics.goalId, topicId: topics.courseTopicId, score: checks.score, quiz: checks.quizScore, talk: checks.talkScore, passed: checks.passed, day: checks.finishedOn }).from(checks).innerJoin(topics, eq(topics.id, checks.topicId)).where(and(inArray(topics.goalId, ids), eq(checks.status, 'finished'))).orderBy(asc(checks.createdAt)),
-      this.db.select({ goalId: schedules.goalId, studied: sql<number>`coalesce(sum(${studySessions.minutes}) filter (where ${studySessions.done}), 0)::int`, behind: sql<number>`coalesce(sum(${studySessions.minutes}) filter (where ${learn} and not ${studySessions.done} and ${late}), 0)::int` })
+      this.db.select({ goalId: schedules.goalId, studied: sql<number>`coalesce(sum(${studySessions.minutes}) filter (where ${studySessions.done}), 0)::int`, behind: sql<number>`coalesce(sum(${studySessions.minutes}) filter (where ${learn} and not ${studySessions.done} and ${late}), 0)::int`, planned: sql<number>`coalesce(sum(${studySessions.minutes}) filter (where ${studySessions.day} <= (now() at time zone ${goals.timezone})::date), 0)::int` })
         .from(studySessions).innerJoin(schedules, eq(schedules.id, studySessions.scheduleId)).innerJoin(goals, eq(goals.id, schedules.goalId)).where(and(inArray(schedules.goalId, ids), eq(schedules.status, 'active'))).groupBy(schedules.goalId),
       this.db.select({ goalId: topics.goalId, ideaId: concepts.courseConceptId, conceptId: evidence.conceptId, attemptId: evidence.attemptId, result: evidence.result, misconception: evidence.misconception }).from(evidence).innerJoin(concepts, eq(concepts.id, evidence.conceptId)).innerJoin(topics, eq(topics.id, concepts.topicId)).where(inArray(topics.goalId, ids)).orderBy(asc(evidence.createdAt)),
     ]);
@@ -84,7 +84,7 @@ export class ClassService {
         for (const r of taken) finished.push({ studentId: s.id, student: s.name, course: c.title, topic: list.find((t) => t.id === r.topicId)?.title ?? '', day: r.day, score: r.score!, quiz: r.quiz, talk: r.talk, passed: Boolean(r.passed) });
         const row = { proven, topics: list.length, behindMinutes: time?.behind ?? 0, failing: by.length - proven };
         return {
-          id: s.id, name: s.name, ...row, place: null, checks: taken.length, average: mean(by.map((l) => Math.max(...l.map((r) => r.score!)))), studiedMinutes: time?.studied ?? 0, lastActiveAt: s.last?.toISOString() ?? null,
+          id: s.id, name: s.name, ...row, place: null, checks: taken.length, average: mean(by.map((l) => Math.max(...l.map((r) => r.score!)))), studiedMinutes: time?.studied ?? 0, plannedMinutes: time?.planned ?? 0, lastActiveAt: s.last?.toISOString() ?? null,
           status: statusOf({ ...row, started: Boolean(g), dailyMinutes: g?.dailyMinutes ?? 0 }),
           weak: g ? ideas.filter((k) => at.get(`${g.id} ${k.id}`)?.state === 'weak').map((k) => k.name) : [],
         };

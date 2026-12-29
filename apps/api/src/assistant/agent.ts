@@ -306,6 +306,7 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
       const once = [...s.once, 'not a command'];
       if (ONE_QUESTION.test(s.message)) return back(s, 'They want one question here in the chat, not a quiz page. Use finish: ask one short question about that topic and wait for their answer.', { once }, '');
       if (QUESTION.test(s.message)) return back(s, 'That is a question, not a command. Look up what answers it with records, then finish.', { once }, '');
+      if (wantsChart(s.message) && s.looked.length) return back(s, 'They asked for a chart of what you found, not for a page or a change. Finish with what the figures show.', { once }, '');
     }
     const p = await step('Prepare what you asked for', () => tools.act(s.n === 1 && !s.once.includes('ask') ? null : s.step!.text.trim() || null), (r) => r.proposal?.title ?? 'Reply only');
     // What was found on the way is shown with the preview.
@@ -340,7 +341,7 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
     // What their own document says is never answered from general knowledge as if it were in there.
     const asked = files.length > 0 || (desk.subjects && aboutFile(s.message));
     if (asked && !s.once.includes('documents') && !s.looked.length) return back(s, 'They ask what their own document says. Use the documents tool first, with their question in text.', {}, '');
-    let reply = ask.voice ? unmark(text).replace(/^- /gm, '') : text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^#{1,6}\s+(.*)$/gm, '**$1**').replace(/([.:!?]) +- (?=\*\*)/g, '$1\n- ').replace(/([^\n])\s*\n?(\*\*Next:\*\*)/g, '$1\n\n$2').replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (w) => (s.looked.length && fields.has(w) ? w.replaceAll('_', ' ') : w)).replace(/\s*<\/?meaning>\s*/g, ' ').replace(/\s+In full:\s*(\S)/g, (_, c: string) => ` ${c.toUpperCase()}`).trim();
+    let reply = ask.voice ? unmark(text).replace(/^- /gm, '') : text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^#{1,6}\s+(.*)$/gm, '**$1**').replace(/([.:!?]) +- (?=\*\*)/g, '$1\n- ').replace(/^- .*$/gm, (l) => l.replace(/ +- (?=\*\*)/g, '\n- ')).replace(/([^\n])\s*\n?(\*\*Next:\*\*)/g, '$1\n\n$2').replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (w) => (s.looked.length && fields.has(w) ? w.replaceAll('_', ' ') : w)).replace(/\s*<\/?meaning>\s*/g, ' ').replace(/\s+In full:\s*(\S)/g, (_, c: string) => ` ${c.toUpperCase()}`).trim();
     // An empty field reads "None" in a result, which is not how anyone says it.
     reply = reply.replace(/(?<=[a-z] )\*{0,2}None\*{0,2} (?!of\b)(?=[a-z])/g, 'no ').replace(/(?<=[a-z] )\*{0,2}None\*{0,2}(?=[.,;]|$)/gm, 'none');
     if (!wantsAdvice(s.message)) reply = reply.replace(/\n+\*\*Next:\*\*[^\n]*/g, '').trim();
@@ -353,7 +354,8 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
       return back(s, `That reply has ${[...new Set(wrong)].slice(0, 5).join(', ')}, which is in no result. Query it, or finish again using only figures from the results, written the same way.`, { once: [...s.once, 'rejected'] }, '');
     }
     if (wantsChart(s.message) && s.looked.length && !s.looked.some((l) => l.chart) && !s.once.includes('chart')) return back(s, 'They asked for a chart and there is none yet. Query again with one name or date first and then figures of one unit, and set chart. If it cannot be drawn, finish and say why.', { once: [...s.once, 'chart'] }, '');
-    const off = own ? [] : await misread(s, reply);
+    // Subject knowledge may be mixed in, but a line with figures of theirs still has to match.
+    const off = await misread(s, reply);
     if (off.length) {
       if (!s.once.includes('misread')) return back(s, `These lines do not match the records. Look at the right row and column, and compare all rows before you call something the highest or lowest. Then finish again:\n${off.map((l) => `- ${l}`).join('\n')}`, { once: [...s.once, 'misread'] }, '');
       const rest = reply.split('\n').filter((l) => !off.includes(l.trim())).join('\n').trim();

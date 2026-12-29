@@ -105,12 +105,19 @@ describe('a chart from rows', () => {
     expect('chart' in asked! && asked.chart?.series.map((s) => s.name)).toEqual(['Average score']);
     expect('chart' in not! && not.chart).toBeNull();
   });
+  it('sends back a score that was made a percentage twice', async () => {
+    const r = await run('SELECT course, ROUND(AVG(average_score) * 100, 0) AS score FROM students GROUP BY course');
+    expect('problem' in r && r.problem).toContain('already out of 100');
+  });
   it('draws a pie only of counts that make one whole', () => {
     const pie = (kind: 'number' | 'percent', n: number) => figure('T', 'pie', ['course', 'students'], ['text', kind], Array.from({ length: n }, (_, i) => [`Course ${i}`, i + 1]))?.kind;
     expect([pie('number', 5), pie('percent', 5), pie('number', 12)]).toEqual(['pie', 'bar', 'bar']);
   });
   it('does not draw what makes no picture', () => {
     expect(figure('T', 'bar', ['n'], ['number'], [[1], [2]])).toBeNull();
+    // Two checks on one day are both drawn, and people without a course are not a bar.
+    expect(figure('T', 'line', ['day', 'score'], ['date', 'percent'], [['2026-12-13', 85], ['2026-12-12', 68], ['2026-12-13', 90]])).toMatchObject({ kind: 'line', series: [{ values: [68, 85, 90] }] });
+    expect(figure('T', 'bar', ['course', 'planned', 'studied'], ['text', 'minutes', 'minutes'], [[null, 0, 0], ['SQL', 60, 30], ['Maths', 90, 90]])?.labels).toEqual(['SQL', 'Maths']);
     expect(figure('T', 'bar', ['a', 'n'], ['text', 'number'], [['x', 1]])).toBeNull();
     expect(figure('T', 'bar', ['a', 'n'], ['text', 'number'], [['x', null], ['y', null]])).toBeNull();
   });
