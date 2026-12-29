@@ -133,12 +133,12 @@ export function Tower() {
   const documents = useQuery({ queryKey: ['documents'], queryFn: api.documents, enabled: role === 'learner' || role === 'admin' }).data;
   const list = useQuery({ queryKey: ['runs'], queryFn: api.runs, refetchInterval: 5000, staleTime: 0 });
   const ready = documents?.some((d) => d.status === 'ready') ?? false;
-  const question = fault === 'search' ? 'What are the main ideas in my documents?' : goal?.status === 'active' ? 'How much have I studied, and what comes next?' : 'What can DoneLoop do?';
+  const question = fault === 'search' ? 'What are the main ideas in this document?' : goal?.status === 'active' ? 'How much have I studied, and what comes next?' : 'What can DoneLoop do?';
   const test = useMutation({
     mutationFn: async () => {
       await api.breakNext(fault);
       try {
-        return await api.assistant({ message: question, page: '/trace-panel', timezone: timezone(), history: [], form: null, selected: [] });
+        return await api.assistant({ message: question, page: '/trace-panel', timezone: timezone(), history: [], form: null, selected: fault === 'search' ? documents!.filter((d) => d.status === 'ready').slice(0, 1).map((d) => d.id) : [] });
       } finally {
         await api.mend().catch(() => {});
       }

@@ -221,7 +221,7 @@ describe('the reasoning loop', () => {
   it('answers about the app from the guide, and about a subject from general knowledge when documents cannot', async () => {
     const call = await learner();
     expect(await ask(call, 'How do I take a practice test?')).toMatchObject({ sources: ['help'], proposal: null });
-    expect(await ask(call, 'What is a join?')).toMatchObject({ sources: ['general'], steps: ['No documents to search'] });
+    expect(await ask(call, 'What is a join?')).toMatchObject({ sources: ['general'], steps: ['No document chosen'] });
   });
   it('does not accept figures or facts that were never looked up', async () => {
     const a = await sample();
@@ -269,6 +269,11 @@ describe('the reasoning loop', () => {
     const a = await sample();
     sim.steps = [{ tool: 'guide' }, { tool: 'guide' }, { tool: 'finish', text: 'A join puts rows of two tables together.', own_knowledge: true }];
     expect((await ask(a, 'What is a join?', { style: { think: 'quick', answer: 'normal' } })).reply).toContain('puts rows');
+  });
+  it('keeps the None of Python in an answer about a subject', async () => {
+    const a = await sample();
+    sim.steps = [{ tool: 'finish', text: 'Set the default to None in the method.', own_knowledge: true }, { tool: 'finish', text: 'Set the default to None in the method.', own_knowledge: true }];
+    expect((await ask(a, 'What default should a list have?')).reply).toContain('to None in');
   });
   it('checks figures at every level', async () => {
     const a = await sample();
@@ -525,14 +530,15 @@ describe('the demo teacher', () => {
 });
 
 describe('control tower', () => {
+  const saved = async (call: Call) => (await call<{ items: { id: string }[] }>('GET', '/documents')).body.items[0]!.id;
   const runs = async (call: Call) => (await call<{ items: RunInfo[] }>('GET', '/runs')).body.items;
   it('records one run with nested steps and the calls each step made', async () => {
     const a = await sample();
-    const r = await ask(a, 'What does a join do?');
+    const r = await ask(a, 'What does a join do?', { selected: [await saved(a)] });
     const run = (await a<RunDetail>('GET', `/runs/${r.runId}`)).body;
     expect(run).toMatchObject({ kind: 'Assistant', about: 'What does a join do?', status: 'succeeded', fault: null });
     const outer = run.steps.find((s) => s.name === 'Search your documents')!;
-    expect(run.steps.filter((s) => s.parentId === outer.id).map((s) => s.name)).toEqual(expect.arrayContaining(['Search by meaning', 'Search by words', 'Write and check the answer']));
+    expect(run.steps.filter((s) => s.parentId === outer.id).map((s) => s.name)).toEqual(['Read the chosen documents', 'Write and check the answer']);
     expect(run.steps.flatMap((s) => s.calls)).toHaveLength(run.calls);
     expect((await runs(a)).filter((x) => x.kind !== 'Assistant')).toEqual([]);
     const b = await sample();
@@ -542,13 +548,14 @@ describe('control tower', () => {
   it.each([['outage', 'transient', 'How much have I studied?'], ['nonsense', 'validation', 'How much have I studied?'], ['search', 'permanent', 'What does a join do?']])('recovers from "%s", once, for one learner', async (fault, errorClass, question) => {
     const [a, b] = await Promise.all([sample(), sample()]);
     await a('POST', '/runs/fault', { fault });
-    const [mine, other] = await Promise.all([ask(a, question), ask(b, question)]);
+    const about = async (call: Call) => ({ selected: fault === 'search' ? [await saved(call)] : [] });
+    const [mine, other] = await Promise.all([ask(a, question, await about(a)), ask(b, question, await about(b))]);
     expect(mine.reply.length).toBeGreaterThan(5);
     const run = (await a<RunDetail>('GET', `/runs/${mine.runId}`)).body;
     expect(run).toMatchObject({ status: 'succeeded', fault, problems: 1 });
     expect(run.steps.flatMap((s) => s.calls).filter((c) => !c.ok).map((c) => c.errorClass)).toEqual([errorClass]);
     expect((await b<RunDetail>('GET', `/runs/${other.runId}`)).body).toMatchObject({ fault: null, problems: 0 });
-    await ask(a, question);
+    await ask(a, question, await about(a));
     expect((await runs(a))[0]).toMatchObject({ fault: null, problems: 0 });
   });
 });

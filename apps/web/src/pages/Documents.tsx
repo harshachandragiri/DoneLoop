@@ -1,4 +1,4 @@
-import { type DocumentInfo, folderParts, folderPath, folderTrail, inFolder } from '@doneloop/shared';
+import { type DocumentInfo, type FoundText, folderParts, folderPath, folderTrail, inFolder } from '@doneloop/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.ts';
@@ -216,6 +216,13 @@ export function Documents() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['documents'] });
   const [folder, setFolder] = useState('');
   const [search, setSearch] = useState('');
+  const [asked, setAsked] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setAsked(search.trim()), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+  const inText = useQuery({ queryKey: ['documents', 'find', asked], queryFn: () => api.findText(asked), enabled: asked.length > 1, placeholderData: (old) => old });
+  const [place, setPlace] = useState<FoundText | null>(null);
   const [sort, setSort] = useState<keyof typeof SORTS>('new');
   const [ticked, setTicked] = useState<string[]>([]);
   const [edit, setEdit] = useState<Edit | null>(null);
@@ -259,6 +266,7 @@ export function Documents() {
     .filter((d) => (words ? inFolder(d.folder, current) && `${d.name} ${d.preview ?? ''}`.toLowerCase().includes(words) : d.folder === current))
     .sort(SORTS[sort][1]);
   const inside = folders.filter((f) => (words ? f !== current && inFolder(f, current) && nameOf(f).toLowerCase().includes(words) : parentOf(f) === current));
+  const hits = words.length > 1 ? (inText.data ?? []).filter((h) => all.some((d) => d.id === h.documentId && inFolder(d.folder, current))) : [];
   const picked = ticked.filter((id) => all.some((d) => d.id === id));
   const error = upload.error ?? retry.error ?? move.error ?? made.error;
   const isFile = (e: React.DragEvent) => e.dataTransfer.types.includes('Files');
@@ -306,7 +314,7 @@ export function Documents() {
           </Menu>
         }
       >
-        {staff ? 'Add a syllabus here, then make topics from it.' : 'Ask about them in the chat. Every answer shows the page it came from.'}
+        {staff ? 'Add a syllabus here, then make topics from it.' : 'Choose one and ask about it. Every answer shows the page it came from.'}
       </PageHeader>
       {staff && <CourseTabs now="files" />}
       <input
@@ -345,7 +353,7 @@ export function Documents() {
           <label className="relative min-w-0 flex-1">
             <span className="sr-only">Search documents</span>
             <span className="pointer-events-none absolute top-3 left-3 text-mute"><Icon name="search" /></span>
-            <input type="search" className={`${CONTROL} w-full pl-10`} placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input type="search" className={`${CONTROL} w-full pl-10`} placeholder="Search names and text" value={search} onChange={(e) => setSearch(e.target.value)} />
           </label>
           <select aria-label="Sort by" className={`${CONTROL} max-w-36`} value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)}>
             {Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
@@ -371,7 +379,7 @@ export function Documents() {
             />
           ))}
         </ul>
-      ) : inside.length === 0 && (
+      ) : inside.length === 0 && !hits.length && !(words && (search.trim() !== asked || inText.isFetching)) && (
         <Panel className="grid place-items-center gap-1 py-14 text-center">
           <span className="mb-3 text-mute"><Icon name={current && !words ? 'folder' : 'doc'} size={40} /></span>
           <h2 className="text-xl font-semibold">{words ? 'Nothing matches' : current ? `${nameOf(current)} is empty` : 'No documents yet'}</h2>
@@ -379,6 +387,22 @@ export function Documents() {
           {!words && <Button className="mt-4" busy={upload.isPending} onClick={() => choose(current)}><Icon name="upload" size={18} />Upload files</Button>}
         </Panel>
       )}
+      {hits.length > 0 && (
+        <section aria-labelledby="in-text">
+          <h2 id="in-text" className="text-lg font-semibold">Inside your documents</h2>
+          <ul className="mt-3 flex flex-col gap-2">
+            {hits.map((h) => (
+              <li key={`${h.documentId}${h.page}`}>
+                <button type="button" className="w-full rounded-xl border border-line bg-solid px-4 py-3 text-left hover:border-accent" onClick={() => setPlace(h)}>
+                  <span className="block text-sm font-semibold break-words">{`${h.documentName}, page ${h.page}`}</span>
+                  <span className="block break-words text-mute">{h.before}<mark className="rounded bg-tint font-semibold text-accent">{h.hit}</mark>{h.after}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {place && <PageView at={{ documentId: place.documentId, documentName: place.documentName, page: place.page, find: place.hit }} onClose={() => setPlace(null)} />}
       {dropping && <p role="status" className="pointer-events-none fixed bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-xl bg-accent px-5 py-3 font-semibold text-on-accent">{current ? `Drop to add to ${nameOf(current)}` : 'Drop to upload'}</p>}
       {noting && <NoteDialog folder={current} language={fileLanguage()} onClose={() => setNoting(false)} />}
       {edit && <EditDialog edit={edit} folders={folders} into={current} onDone={() => setTicked([])} onClose={() => setEdit(null)} />}

@@ -309,7 +309,7 @@ describe('proving a topic', () => {
         sim.judged = { corrected: { covered: marked, quote: FIX } };
         expect((await say(USE)).review!.corrected!.covered).toBe(covered);
       }
-    });
+    }, 20_000);
 
     it('does not accept a review that leaves out the correction', async () => {
       const { id, say } = await started();

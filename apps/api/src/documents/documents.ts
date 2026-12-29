@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Ask, AskPicture, LANGUAGES, type Answer, type AskAssistant, type DocumentInfo, type DocumentPage, Folder, FOLDER_SEP, folderPath, folderTrail, inFolder, NewFolder, NewNote, UpdateDocument } from '@doneloop/shared';
+import { Ask, AskPicture, LANGUAGES, type Answer, type AskAssistant, type DocumentInfo, type DocumentPage, type FoundText, Folder, FOLDER_SEP, folderPath, folderTrail, inFolder, NewFolder, NewNote, UpdateDocument } from '@doneloop/shared';
 import { and, asc, cosineDistance, desc, eq, gt, inArray, isNull, lte, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { DB, type Db } from '../db/db.ts';
@@ -270,6 +270,29 @@ export class DocumentService {
     return { documentId: id, documentName: row.name, page, pageCount: row.pageCount ?? page, blocks: row.blocks };
   }
 
+  /** Exact words inside saved documents, one place for each page. It uses no AI, so it costs nothing. */
+  async find(userId: string, text: string): Promise<FoundText[]> {
+    const q = text.normalize('NFKC').replace(/\s+/g, ' ').trim().slice(0, 100);
+    if (q.length < 2) return [];
+    const flat = sql<string>`regexp_replace(${chunks.content}, '\\s+', ' ', 'g')`;
+    const rows = await this.db
+      .select({ documentId: chunks.documentId, documentName: documents.name, page: chunks.page, content: flat })
+      .from(chunks)
+      .innerJoin(documents, eq(documents.id, chunks.documentId))
+      .where(and(eq(chunks.userId, userId), eq(documents.status, 'ready'), isNull(documents.keepUntil), sql`${flat} ilike ${`%${q.replace(/[\\%_]/g, '\\$&')}%`}`))
+      .orderBy(asc(documents.name), asc(chunks.documentId), asc(chunks.page))
+      .limit(200);
+    const seen = new Set<string>();
+    return rows.flatMap(({ content, ...r }) => {
+      const at = content.toLowerCase().indexOf(q.toLowerCase());
+      const key = `${r.documentId} ${r.page}`;
+      if (at < 0 || seen.has(key)) return [];
+      seen.add(key);
+      const end = at + q.length;
+      return [{ ...r, before: at > 60 ? `…${content.slice(at - 60, at).replace(/^\S*\s/, '')}` : content.slice(0, at), hit: content.slice(at, end), after: `${content.slice(end, end + 90)}${content.length > end + 90 ? '…' : ''}` }];
+    }).slice(0, 30);
+  }
+
   async history(userId: string): Promise<Answer[]> {
     const rows = await this.db.select().from(answers).where(eq(answers.userId, userId)).orderBy(desc(answers.createdAt)).limit(30);
     return rows.reverse().map(({ userId: _, ...a }) => ({ ...a, createdAt: a.createdAt.toISOString() }));
@@ -285,7 +308,7 @@ export class DocumentService {
       // In the order they were chosen.
       const ids = documentIds.length ? documentIds.filter((id, i) => documentIds.indexOf(id) === i && ready.some((d) => d.id === id)) : ready.map((d) => d.id);
       const chosen = documentIds.length > 0 && ids.length <= FAIR;
-      const sources = (chosen && (await this.whole(userId, ids, question, ctx))) || (await this.search(userId, ids, asked, ctx, chosen));
+      const sources = (chosen && !this.runs.breaking('search') && (await this.whole(userId, ids, question, ctx))) || (await this.search(userId, ids, asked, ctx, chosen));
       const result = await ctx.step('Write and check the answer', () => answerFrom(this.sarvam.client, asked, sources, { onCall: ctx.onCall }), (r) =>
         r.grounding === 'not_found' ? 'Not supported by the documents' : `${r.parts.length} sentences with checked quotes`);
       // Quotes from a file that will be removed are not kept in the list of answers.
@@ -456,6 +479,10 @@ export class DocumentController {
   @HttpCode(202)
   async note(@Req() req: Request, @Body() body: unknown) {
     return this.documents.note(await this.uid(req), parse(NewNote, body));
+  }
+  @Get('find')
+  async find(@Req() req: Request, @Query('q') q: unknown) {
+    return { items: await this.documents.find(await this.uid(req), typeof q === 'string' ? q : '') };
   }
   @Get('answers')
   async history(@Req() req: Request) {

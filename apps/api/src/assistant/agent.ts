@@ -124,6 +124,8 @@ const plain = (results: Result[]) => {
 };
 /** Whether advice belongs in the reply. The model likes to add it everywhere. */
 const wantsAdvice = (m: string) => /\b(report|summary|summari[sz]e|overview|review|advice|advise|suggest|recommend|should|next|improve|plan|how (are|is|am|do))\b/i.test(m);
+/** Documents are searched only when they are chosen. */
+const CHOOSE = 'Choose the document first: press + beside the message box, or type @ and its name. Then I answer only from it, and show you the page.';
 /** Whether they ask what a file of theirs says. */
 export const aboutFile = (m: string) => /\b(my|the|this|that|our|uploaded)\s+(?:[\w-]+\s+){0,4}(documents?|docs?|pdfs?|papers?|cheat ?sheets?|letters?|files?|uploads?)\b/i.test(m) && /\b(say|says|said|according|mention|mentions|contain|explain|tell|who|what|which|how|when|where|why|does|find|summari[sz]e)\b/i.test(m);
 /** A reply that already says that the file does not have it. */
@@ -302,15 +304,16 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
   /** Chosen documents are always searched, and before the model has a say. Left to choose, it sometimes says that it cannot read files. */
   const first = (s: State): Promise<Update> => documents({ ...s, step: { thought: 'They chose these documents.', tool: 'documents', queries: [], text: /<meaning>(.*?)<\/meaning>/s.exec(s.message)?.[1] ?? s.message, choices: [], own_knowledge: false } });
   async function documents(s: State): Promise<Update> {
+    if (desk.subjects && !files.length && aboutFile(s.message)) return { reply: done({ ...s, steps: [...s.steps, 'No document chosen'] }, CHOOSE) };
     if (s.once.includes('documents')) return back(s, 'The documents were already searched. Finish now.');
     const once = [...s.once, 'documents'];
     const said = s.step!.text.trim().slice(0, 500);
     // The model sometimes sends an earlier question again. What is searched has to share a word with what they ask now.
     const now = new Set(words(s.message).filter((w) => w.length > 3));
     const about = said.length > 2 && (!now.size || /[^\x00-\x7F]/.test(s.message) || words(said).some((w) => now.has(w))) ? said : s.message.replace(/<\/?meaning>/g, '');
-    const found = await step('Search your documents', () => tools.documents(about), (r) => (!r ? 'No documents ready' : r.parts.length ? 'Found an answer with exact quotes' : 'No answer there'));
-    const steps = [...s.steps, !found ? 'No documents to search' : found.parts.length ? 'Found it in your documents' : 'Searched your documents, no answer there'];
-    if (!found?.parts.length) return back(s, found ? `The documents do not answer this.${files.length && !s.looked.length ? ' If the question could be about their records instead, use records now. Only if that has no answer either, say that the attached document does not have it.' : ''}` : 'There are no documents ready to search.', { once, steps });
+    const found = await step('Search your documents', () => tools.documents(about), (r) => (!r ? 'No document chosen' : r.parts.length ? 'Found an answer with exact quotes' : 'No answer there'));
+    const steps = [...s.steps, !found ? 'No document chosen' : found.parts.length ? 'Found it in your documents' : 'Searched your documents, no answer there'];
+    if (!found?.parts.length) return back(s, found ? `The documents do not answer this.${files.length && !s.looked.length ? ' If the question could be about their records instead, use records now. Only if that has no answer either, say that the attached document does not have it.' : ''}` : 'There are no documents chosen, so none can be searched. For a question about a subject, finish from your own knowledge and set own_knowledge to true.', { once, steps });
     return back(s, JSON.stringify(found.parts.map((p) => ({ text: p.text, document: p.citation.documentName, page: p.citation.page }))), { once, steps, answer: found, sources: [...s.sources, 'documents'] });
   }
   async function guide(s: State): Promise<Update> {
@@ -362,14 +365,13 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
     if (asked && !s.once.includes('documents') && !s.looked.length) return back(s, 'They ask what their own document says. Use the documents tool first, with their question in text.', {}, '');
     let reply = ask.voice ? unmark(text).replace(/^- /gm, '') : text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^#{1,6}\s+(.*)$/gm, '**$1**').replace(/([.:!?]) +- (?=\*\*)/g, '$1\n- ').replace(/^- .*$/gm, (l) => l.replace(/ +- (?=\*\*)/g, '\n- ')).replace(/([^\n])\s*\n?(\*\*Next:\*\*)/g, '$1\n\n$2').replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (w) => (s.looked.length && fields.has(w) ? w.replaceAll('_', ' ') : w)).replace(/\s*<\/?meaning>\s*/g, ' ').replace(/\s+In full:\s*(\S)/g, (_, c: string) => ` ${c.toUpperCase()}`).trim();
     // An empty field reads "None" in a result, which is not how anyone says it.
-    reply = reply.replace(/(?<=[a-z] )\*{0,2}None\*{0,2} (?!of\b)(?=[a-z])/g, 'no ').replace(/(?<=[a-z] )\*{0,2}None\*{0,2}(?=[.,;]|$)/gm, 'none');
+    // In a subject answer it can be the None of Python, which has to stay.
+    if (s.looked.length) reply = reply.replace(/(?<=[a-z] )\*{0,2}None\*{0,2} (?!of\b)(?=[a-z])/g, 'no ').replace(/(?<=[a-z] )\*{0,2}None\*{0,2}(?=[.,;]|$)/gm, 'none');
     if (!wantsAdvice(s.message)) reply = reply.replace(/\n+\*\*Next:\*\*[^\n]*/g, '').trim();
     if (!reply) return back(s, 'The reply was empty. Finish again with the reply in text.', {}, '');
     const wrong = invented(reply, s.seen);
     // Nothing was looked up yet, so facts and figures would only be a guess.
     if (!s.sources.length && !s.once.includes('documents') && !s.once.includes('sent') && (wrong.length || (s.n < level.most && (own || before(s.message))))) return back(s, desk.look, { once: [...s.once, 'sent'] }, '');
-    // Reminded once and still answering from memory: a subject question is then searched in their documents without asking the model.
-    if (own && desk.subjects && !s.sources.length && !s.once.includes('documents') && s.n < level.most) return documents({ ...s, step: { ...s.step!, text: s.message } });
     if (s.looked.length && !own && wrong.length) {
       if (s.once.filter((o) => o === 'rejected').length > 1) return { reply: fallback(s) };
       return back(s, `That reply has ${[...new Set(wrong)].slice(0, 5).join(', ')}, which is in no result. Query it, or finish again using only figures from the results, written the same way.`, { once: [...s.once, 'rejected'] }, '');
@@ -384,7 +386,7 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
     }
     // Sentences with checked quotes replace the model's own wording when the documents are the only source.
     // Someone who chose a fuller or simpler answer gets both: the explanation, marked as general knowledge, and the checked quotes under it.
-    const explained = desk.subjects && !files.length && (answers === 'detailed' || answers === 'simple');
+    const explained = desk.subjects && (answers === 'detailed' || answers === 'simple');
     if (s.answer && explained && s.sources.length === 1) return { reply: done({ ...s, sources: [...s.sources, 'general'] }, reply) };
     if (s.answer && (!own || files.length) && s.sources.length === 1) return { reply: done(s, s.answer.parts.map((p) => p.text).join(' ')) };
     if (asked && own && s.once.includes('documents') && !s.answer && !NOT_THERE.test(reply)) reply = `I could not find that in your documents. From general knowledge: ${reply}`;

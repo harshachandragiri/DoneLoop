@@ -17,7 +17,7 @@ Built for the **Sarvam Year-End Hackathon**, track **Learn a New Skill**.
 ## What it does
 
 1. **Say your goal** by voice or typing: "SQL in 4 weeks, 2 hours on weekdays". You get a day-by-day plan, or an honest "this does not fit" with choices.
-2. **Upload your notes, or speak them.** Every answer shows the exact quote and page, or says your documents do not cover it. In the chat you choose how far the AI thinks (quick, normal or deep) and how it answers (short, normal, detailed or in simple words). The plus button in the chat asks about chosen documents, or about a file that is not saved.
+2. **Upload your notes, or speak them.** Search for words inside your files, or choose up to 5 documents and ask about them. The answer comes only from the chosen documents, with the exact quote and page, or says they do not cover it. With none chosen, a subject question is answered from general knowledge and labelled so. In the chat you choose how far the AI thinks (quick, normal or deep) and how it answers (short, normal, detailed or in simple words). The plus button in the chat chooses documents, or asks about a file that is not saved.
 3. **Prove a topic.** Answer 10 to 30 questions set in real situations, and say how sure you are. Then a voice interview, with a drawing board: teach the topic to an AI student, who gets something wrong on purpose for you to correct, and asks what you would do in a real situation.
 4. **See your real gaps.** "Certain, but wrong" comes first, because nobody looks up what they are sure of. A concept map shows what is strong, what is weak, and which earlier idea to begin with.
 5. **The plan changes** when you accept it: more practice for weak topics, less time for topics you proved early.

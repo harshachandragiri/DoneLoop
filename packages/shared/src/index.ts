@@ -221,6 +221,9 @@ export const AnswerList = z.object({ items: z.array(Answer) });
 export const AskPicture = z.strictObject({ question: z.string().trim().min(3).max(300), image: z.string().max(900_000, 'That picture is too large').regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/, 'The picture could not be read') });
 export type AskPicture = z.infer<typeof AskPicture>;
 export const PictureAnswer = z.object({ text: z.string() });
+/** Words found inside a document, with a little of the text around them. */
+export const FoundText = z.object({ documentId: z.string(), documentName: z.string(), page: z.number(), before: z.string(), hit: z.string(), after: z.string() });
+export type FoundText = z.infer<typeof FoundText>;
 export const DocumentPage = z.object({ documentId: z.string(), documentName: z.string(), page: z.number(), pageCount: z.number(), blocks: z.array(z.object({ kind: z.string(), text: z.string() })) });
 export type DocumentPage = z.infer<typeof DocumentPage>;
 

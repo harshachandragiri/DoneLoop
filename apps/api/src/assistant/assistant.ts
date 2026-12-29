@@ -75,7 +75,6 @@ export class AssistantService {
     const state = { goal, documents, today: goal?.today ?? todayIn(ask.timezone) };
     const about = describe(state, ask);
     const history = ask.history.map((h): Message => ({ role: h.from === 'you' ? 'user' : 'assistant', content: h.text }));
-    const ready = new Set(documents.filter((d) => d.status === 'ready').map((d) => d.id));
     const things = thingsOf(goal, documents);
     const scene: Scene = { things, page: seen(ask.page, things, goal), refs: pick(ask.refs, things) };
     return this.runs.run(userId, 'Assistant', async (ctx) => {
@@ -96,7 +95,8 @@ export class AssistantService {
           const [checks, tests, asked, reminders, ideas] = await Promise.all([this.checks.list(userId), this.tests.list(userId), this.documents.history(userId), this.reminders.get(userId), this.learner.standing(userId)]);
           return records(goal, checks, tests, saved, asked, reminders, ideas);
         },
-        documents: async (question) => (ready.size ? this.documents.ask(userId, { question, documentIds: files.map((f) => f.id) }) : null),
+        // Only what they chose is searched, so a long list of documents never mixes into an answer.
+        documents: async (question) => (files.length ? this.documents.ask(userId, { question, documentIds: files.map((f) => f.id) }) : null),
         act: async (request) => prepare(await understand(request)),
       };
       const knows = `${outline(state, ask)}${place}\n<learner>\n${learner}\n</learner>${topic ? `\nThis chat is about topic ${topic.position + 1}, ${topic.title.replace(/[<>]/g, ' ')}. A message without a subject is about it.` : ''}${earlier ? `\n<earlier_chats>\n${earlier}\n</earlier_chats>` : ''}`;

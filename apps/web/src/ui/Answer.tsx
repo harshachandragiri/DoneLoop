@@ -47,10 +47,16 @@ export function AnswerBody({ answer }: { answer: Answer }) {
   );
 }
 
+function Marked({ text, find }: { text: string; find?: string }) {
+  if (!find) return text;
+  // Words can stand on two lines on the page.
+  const at = new RegExp(`(${find.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')})`, 'giu');
+  return text.split(at).map((t, i) => (i % 2 ? <mark key={i} className="bg-[#cfe0ff] text-inherit">{t}</mark> : t));
+}
 const squash = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
 
 /** One page of a document as Sarvam read it. With a quote, the supporting passage is highlighted. */
-export function PageView({ at, onClose, children }: { at: { documentId: string; documentName: string; page: number; quote?: string }; onClose: () => void; children?: ReactNode }) {
+export function PageView({ at, onClose, children }: { at: { documentId: string; documentName: string; page: number; quote?: string; /** Words that were searched for, marked wherever they are. */ find?: string }; onClose: () => void; children?: ReactNode }) {
   const [page, setPage] = useState(at.page);
   const ref = useRef<HTMLDialogElement>(null);
   const q = useQuery({ queryKey: ['page', at.documentId, page], queryFn: () => api.page(at.documentId, page) });
@@ -75,8 +81,8 @@ export function PageView({ at, onClose, children }: { at: { documentId: string; 
         {q.data?.blocks.map((b, i) => {
           const text = squash(b.text);
           const hit = quote && text.length > 7 && (text.includes(quote) || quote.includes(text));
-          if (b.kind.includes('title')) return <h3 key={i} className="mt-2 text-xl leading-tight font-bold">{b.text}</h3>;
-          return <p key={i} className="leading-relaxed whitespace-pre-line">{hit ? <mark className="bg-[#cfe0ff] text-inherit">{b.text}</mark> : b.text}</p>;
+          if (b.kind.includes('title')) return <h3 key={i} className="mt-2 text-xl leading-tight font-bold">{page === at.page ? <Marked text={b.text} find={at.find} /> : b.text}</h3>;
+          return <p key={i} className="leading-relaxed whitespace-pre-line">{hit ? <mark className="bg-[#cfe0ff] text-inherit">{b.text}</mark> : page === at.page ? <Marked text={b.text} find={at.find} /> : b.text}</p>;
         })}
         {(q.data?.pageCount ?? page) > 1 && (
           <div className="mt-3 flex justify-between gap-3 border-t border-[#d5deee] pt-3">

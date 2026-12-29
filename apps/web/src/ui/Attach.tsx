@@ -81,7 +81,7 @@ function Picker({ onClose }: { onClose: () => void }) {
           )}
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => { setSelected(on); ref.current?.close(); }}>{on.length ? `Use ${plural(on.length, 'document')}` : 'Use all documents'}</Button>
+          <Button onClick={() => { setSelected(on); ref.current?.close(); }}>{on.length ? `Use ${plural(on.length, 'document')}` : 'Use no document'}</Button>
           <Button kind="secondary" onClick={() => ref.current?.close()}>Cancel</Button>
         </div>
       </div>

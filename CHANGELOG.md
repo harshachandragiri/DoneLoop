@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- Search for words inside your documents, without AI. Each result opens the page with the words marked.
+- Questions about documents are answered only from the ones you chose. With none chosen, the chat asks you to choose first.
 - Thinking and answer levels in the chat. Thinking is quick (up to 3 steps), normal (6) or deep (10, with Sarvam reasoning before each). Answers are short, normal, detailed or in simple words. Figures and quotes are checked in the same way at every level.
 - A plus button in the chat: choose up to 5 saved documents, or ask about a file from the device without saving it in Documents. Such a file is never used for lessons or quizzes, and is removed within a day unless it is saved. Works for learners and teachers.
 - AI costs, for the super admin: set the price of each kind of AI work, GST, the total limit and the daily limit for one person on a screen, and see what common work costs at those prices. Until then the published prices and `SARVAM_BUDGET_INR` count.

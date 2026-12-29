@@ -126,13 +126,14 @@ function Working({ fallback }: { fallback: string }) {
 /** Suggestions depend on what the learner can do right now. */
 function useIdeas(): string[] {
   const { pathname } = useLocation();
+  const { selected } = useAssist();
   const role = useQuery({ queryKey: ['me'], queryFn: api.me }).data?.role;
   const w = useWords();
   const goal = useQuery({ queryKey: ['goal'], queryFn: api.goal, enabled: role === 'learner' }).data;
   const documents = useQuery({ queryKey: ['documents'], queryFn: api.documents, enabled: pathname === '/documents' }).data;
   if (role === 'super') return ['How many institutes do I have?', 'Who is active this week?', 'Which institute is performing best?', 'Who has not used DoneLoop lately?', 'What did the AI cost so far?'];
   if (role === 'admin') return ['Who is performing best?', 'Who needs help, and with what?', 'What should I teach again?', 'Who has not started yet?', `Which ${w.group.one.toLowerCase()} is doing best?`];
-  if (pathname === '/documents') return documents?.length ? ['What are the main ideas here?', 'Put these in a folder called Notes'] : ['Which files can I upload?'];
+  if (pathname === '/documents') return documents?.length ? (selected.length ? ['What are the main ideas here?', 'Explain this in simple words'] : ['How do I ask about a document?']) : ['Which files can I upload?'];
   if (!goal) return ['I want to learn SQL in 6 weeks, 1 hour on weekdays', 'Become a data analyst by March, I know Excel'];
   if (goal.status === 'draft') return ['Make it 3 hours a day', 'Remove the last topic', 'Approve the plan'];
   const open = goal.sessions.some((s) => s.day === goal.today && !s.done);

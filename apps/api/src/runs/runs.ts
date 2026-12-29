@@ -116,6 +116,10 @@ export class RunService {
   }
 
   /** Stands in for one reply from Sarvam when the current run has a planned failure. The recovery that follows is the ordinary code. */
+  /** Whether this fault still waits to happen in the current run. */
+  breaking(kind: Fault): boolean {
+    return here.getStore()?.fault?.kind === kind;
+  }
   sabotage(url: string): Response | null {
     const f = here.getStore()?.fault;
     if (!f?.kind) return null;

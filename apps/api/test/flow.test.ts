@@ -289,7 +289,14 @@ describe('assistant', () => {
     expect((await b('PATCH', `/documents/${id}`, { folder: 'Mine' })).status).toBe(404);
     expect((await a<DocumentInfo>('PATCH', `/documents/${id}`, { folder: p.folder, name: 'Cells' })).body).toMatchObject({ folder: 'Biology', name: 'Cells', preview: SENTENCE });
     sim.intent = null;
-    const mine = await ask(a, 'What does overlap do?');
+    // Nothing chosen: no document is searched, and a question about one says how to choose it.
+    expect(await ask(a, 'What does overlap do?')).toMatchObject({ sources: ['general'], answer: null });
+    expect((await ask(a, 'What do my documents say about overlap?')).reply).toContain('Choose the document first');
+    const found = async (call: typeof a, q: string) => (await call<{ items: { page: number; hit: string; before: string }[] }>('GET', `/documents/find?q=${encodeURIComponent(q)}`)).body.items;
+    const word = SENTENCE.split(' ').slice(1, 3).join(' ');
+    expect(await found(a, word.toUpperCase())).toMatchObject([{ documentId: id, page: 1, hit: word }]);
+    expect([await found(b, word), await found(a, '%'), await found(a, '100%_nothing')]).toEqual([[], [], []]);
+    const mine = await ask(a, 'What does overlap do?', { selected: [id] });
     expect(mine).toMatchObject({ sources: ['documents'], answer: { grounding: 'grounded' } });
     expect(mine.reply).toBe(mine.answer!.parts.map((p) => p.text).join(' '));
     expect(await ask(b, 'What does overlap do?')).toMatchObject({ sources: ['general'], answer: null });
