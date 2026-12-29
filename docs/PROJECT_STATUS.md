@@ -1,8 +1,10 @@
 # Project Status
 
+> This is an old planning record from 25 December 2026. For what is built today, read the [README](../README.md) and the [changelog](CHANGELOG.md).
+
 Last updated: 2026-12-25
 
-**Current work:** [hackathon plan](docs/HACKATHON_PLAN.md), Day 2 of 5. The stages below resume afterwards.
+**Current work:** [hackathon plan](HACKATHON_PLAN.md), Day 2 of 5. The stages below resume afterwards.
 
 **Built on 25 December:** workspace, API, database with migrations, private guest sessions, Sarvam client with retries and output checking, app shell, dark and light themes, phone layout, Overview and Settings.
 

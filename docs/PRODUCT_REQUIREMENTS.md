@@ -132,4 +132,4 @@ Native mobile apps, payments, instructor roles, social features, SSO and executi
 
 ## 9. Final acceptance scenario
 
-Goal: "Become a Production-Ready AI Engineer in 30 Days." All 15 steps in [DEMO_CHECKLIST.md](../DEMO_CHECKLIST.md) must work with persistent data and real integrations. This goal is itself a test of FR-03: the system must state plainly what 30 days at the learner's stated hours can and cannot achieve.
+Goal: "Become a Production-Ready AI Engineer in 30 Days." All 15 steps in [DEMO_CHECKLIST.md](DEMO_CHECKLIST.md) must work with persistent data and real integrations. This goal is itself a test of FR-03: the system must state plainly what 30 days at the learner's stated hours can and cannot achieve.

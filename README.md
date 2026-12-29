@@ -4,7 +4,7 @@
 
 DoneLoop is a voice-first learning platform for Indian languages. You explain each topic aloud to an AI student. What you could not explain goes back into your study plan.
 
-**[Try it live](https://129-225-97-136.sslip.io)** with a free account ([how](#how-to-try-it)) · **[Watch the demo](apps/web/public/demo.mp4)** (4 minutes, with sound) · **[Run it yourself](#run-it)**
+**[Try it live](https://129-225-97-136.sslip.io)** with a free account ([ready logins and a 5-minute tour](HOW-TO-TRY.md)) · **[Watch the demo](apps/web/public/demo.mp4)** (4 minutes, with sound) · **[Run it yourself](#run-it)**
 
 Built for the **Sarvam Year-End Hackathon**, track **Learn a New Skill**.
 
@@ -12,23 +12,7 @@ Built for the **Sarvam Year-End Hackathon**, track **Learn a New Skill**.
 
 ## How to try it
 
-**1. As a new student.** Open the [live site](https://129-225-97-136.sslip.io), create an account and say your goal, for example "Learn SQL in 4 weeks, 1 hour a day". Any email works, even a made-up one such as `you@test.com`. We left out the confirmation email on purpose, so that you can start at once.
-
-**2. With an account that already has data.** The password for all three is `DoneLoop-smtym2`.
-
-| Sign in as | Email | What you see |
-|---|---|---|
-| Student doing well | `kiran.yadav@tungara.example` | Python course, 5 of 6 topics proven, class notes to ask about |
-| Student who needs help | `mahesh.patil@tungara.example` | Java course, failed checks and weak ideas |
-| Teacher | `meenakshi.rao@tungara.example` | An institute with 5 courses and 65 learners |
-
-**3. Try these first**
-- **Kiran, Documents:** search for `common mistake`. The page opens with the words marked.
-- **Kiran, chat:** press **+**, choose the class notes, and ask "Why should a list not be a class attribute?"
-- **Kiran, Prove it:** start "Classes and objects", and explain it aloud to the AI student.
-- **Meenakshi, Ask:** "Which topics fail the most checks? Show the top 5 as a bar chart."
-
-The people and their past results are made up. Everyone shares these accounts, so please do not change the password. Each account has a daily AI limit. If one has reached it, create your own account.
+**Read [HOW-TO-TRY.md](HOW-TO-TRY.md) first.** It has three ready logins (two students and a teacher), a 5-minute tour, and a short overview of how it works. You can also create your own account with any email.
 
 ## The problem
 
@@ -258,4 +242,4 @@ TypeScript, React 19, NestJS 12, LangGraph, ECharts, Excalidraw, and Postgres wi
 
 ## More
 
-[Architecture](docs/SYSTEM_ARCHITECTURE.md) · [Agents](docs/AGENT_ARCHITECTURE.md) · [Sarvam integration](docs/SARVAM_INTEGRATION.md) · [Security](docs/SECURITY_AND_RELIABILITY.md) · [Decisions](docs/DECISION_LOG.md) · [Plan and status](docs/HACKATHON_PLAN.md) · [Changes](CHANGELOG.md)
+[Architecture](docs/SYSTEM_ARCHITECTURE.md) · [Agents](docs/AGENT_ARCHITECTURE.md) · [Sarvam integration](docs/SARVAM_INTEGRATION.md) · [Security](docs/SECURITY_AND_RELIABILITY.md) · [Decisions](docs/DECISION_LOG.md) · [Plan and status](docs/HACKATHON_PLAN.md) · [Changes](docs/CHANGELOG.md)

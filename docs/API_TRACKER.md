@@ -1,6 +1,6 @@
 # API Tracker
 
-Contracts: [API_SPECIFICATION.md](docs/API_SPECIFICATION.md). **I** means an idempotency key is required.
+Contracts: [API_SPECIFICATION.md](API_SPECIFICATION.md). **I** means an idempotency key is required.
 
 | Endpoint | Area | Stage | Implemented | Verified | Status |
 |---|---|---|---|---|---|
