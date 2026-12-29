@@ -1,4 +1,4 @@
-import type { ChatLog, CheckReview, Citation, Gap, InstituteKind, Preferences, Role, Turn } from '@doneloop/shared';
+import type { AiLimits, AiPrices, ChatLog, CheckReview, Citation, Gap, InstituteKind, Preferences, Role, Turn } from '@doneloop/shared';
 import { sql } from 'drizzle-orm';
 import { boolean, check, customType, date, foreignKey, index, doublePrecision, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid, vector } from 'drizzle-orm/pg-core';
 
@@ -559,3 +559,11 @@ export const deliveries = pgTable(
   },
   (t) => [unique('deliveries_once').on(t.userId, t.channel, t.day)],
 );
+/** One row, made when a super admin first changes what AI costs or how much may be spent. */
+export const aiPrices = pgTable('ai_prices', {
+  id: integer('id').primaryKey(),
+  prices: jsonb('prices').$type<AiPrices>().notNull(),
+  limits: jsonb('limits').$type<AiLimits>().notNull(),
+  changedBy: text('changed_by').notNull(),
+  changedAt: timestamp('changed_at', { withTimezone: true }).notNull(),
+});

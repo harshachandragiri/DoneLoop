@@ -2,11 +2,11 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Fault, RunCosts, RunDetail, RunInfo } from '@doneloop/shared';
 import { and, asc, count, desc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm';
-import { CONFIG, type Config } from '../config.ts';
 import { DB, type Db } from '../db/db.ts';
 import { documents, modelCalls, runs, runSteps, users } from '../db/schema.ts';
 import { AppError } from '../errors.ts';
-import { PAGE_COST, SarvamError, type CallRecord } from '../sarvam/client.ts';
+import { SarvamError, type CallRecord } from '../sarvam/client.ts';
+import { PriceService } from './prices.ts';
 
 export interface RunContext {
   runId: string;
@@ -16,7 +16,6 @@ export interface RunContext {
 /** One spoken turn can take eight calls: hearing it, up to five steps, a search and the voice. */
 const PER_MINUTE = 60;
 const PER_DAY = 800;
-const USER_DAY_INR = 50;
 /** A sample learner is free to open, so each one gets less of the shared budget. */
 const SAMPLE_DAY_INR = 25;
 
@@ -34,7 +33,7 @@ export class RunService {
   private readonly armed = new Map<string, Fault>();
   constructor(
     @Inject(DB) private readonly db: Db,
-    @Inject(CONFIG) private readonly config: Config,
+    @Inject(PriceService) private readonly prices: PriceService,
   ) {}
 
   /**
@@ -49,9 +48,10 @@ export class RunService {
       this.db.select({ all: sql<number>`coalesce(sum(${documents.pageCount}), 0)::int`, mine: sql<number>`coalesce(sum(${documents.pageCount}) filter (where ${documents.userId} = ${userId}), 0)::int` }).from(documents).where(inArray(documents.status, ['queued', 'reading'])),
       this.db.select({ email: users.email }).from(users).where(eq(users.id, userId)),
     ]);
-    const most = who?.email ? USER_DAY_INR : SAMPLE_DAY_INR;
-    if (total!.inr + (waiting!.all + pages) * PAGE_COST >= this.config.SARVAM_BUDGET_INR) throw new AppError(503, 'BUDGET_EXCEEDED', "DoneLoop has used its AI budget, so AI features are paused. Your plan and documents are safe.");
-    if (mine!.inr + (waiting!.mine + pages) * PAGE_COST >= most) throw new AppError(429, 'BUDGET_EXCEEDED', `That would pass today's AI limit. ${pages ? 'Try a shorter document, or come back' : 'Come back'} tomorrow${who?.email ? '' : ', or create an account for a higher limit'}.`);
+    const { limits, page } = this.prices;
+    const most = who?.email ? limits.perPerson : Math.min(SAMPLE_DAY_INR, limits.perPerson);
+    if (total!.inr + (waiting!.all + pages) * page >= limits.total) throw new AppError(503, 'BUDGET_EXCEEDED', "DoneLoop has used its AI budget, so AI features are paused. Your plan and documents are safe.");
+    if (mine!.inr + (waiting!.mine + pages) * page >= most) throw new AppError(429, 'BUDGET_EXCEEDED', `That would pass today's AI limit. ${pages ? 'Try a shorter document, or come back' : 'Come back'} tomorrow${who?.email ? '' : ', or create an account for a higher limit'}.`);
     const since = async (ms: number) => {
       const [r] = await this.db.select({ n: count() }).from(modelCalls).where(and(eq(modelCalls.userId, userId), gt(modelCalls.createdAt, new Date(Date.now() - ms))));
       return r?.n ?? 0;

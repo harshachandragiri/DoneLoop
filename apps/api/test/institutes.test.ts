@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { AI_PRICES, type AiPriceSettings } from '@doneloop/shared';
 import type { AssistantReply, Check, ClassReport, Course, Group, Goal, InstituteDetail, InstituteRow, Me, MyInstitute, NewLogin, NewLogins, OpenCourse, Person, Platform, Role } from '@doneloop/shared';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,13 +8,16 @@ import { ADMIN, elsewhere, kindNamed, SUPER, StaffAssistant } from '../src/assis
 import { honest } from '../src/assistant/agent.ts';
 import { dates } from '../src/assistant/records.ts';
 import { check } from '../src/assistant/sql.ts';
-import { loadConfig } from '../src/config.ts';
+import { CONFIG, loadConfig } from '../src/config.ts';
 import { DB, type Db } from '../src/db/db.ts';
 import { checks, concepts, courses, evidence, goals, institutes, modelCalls, topics, users } from '../src/db/schema.ts';
 import { ClassService, statusOf } from '../src/institutes/class.ts';
 import { temporaryPassword } from '../src/institutes/institutes.ts';
 import { INSTITUTES } from '../src/institutes/seed-content.ts';
 import { seedInstitutes } from '../src/institutes/seed.ts';
+import { PriceService } from '../src/runs/prices.ts';
+import { RunService } from '../src/runs/runs.ts';
+import { SarvamService } from '../src/sarvam/sarvam.ts';
 import { hashPassword } from '../src/session/password.ts';
 import { simulator, SPOKEN } from './simulator.ts';
 
@@ -518,5 +522,46 @@ describe('the made-up institutes', () => {
     expect(JSON.stringify(rows)).not.toMatch(/@/);
     const people = (await boss<{ people: Person[] }>('GET', `/super/institutes/${p.institutes.find((i) => i.sample)!.id}`)).body.people;
     expect(people.length).toBeGreaterThan(20);
+  });
+});
+
+describe('AI prices and limits', () => {
+  const at = '/super/ai-prices';
+  it('count from the next call, stop the AI at the limit, and are kept', async () => {
+    const boss = await login('boss@example.com');
+    const { body: before } = await boss<AiPriceSettings>('GET', at);
+    expect(before).toMatchObject({ prices: AI_PRICES, limits: { perPerson: 50 }, changedBy: null });
+    const spend = async () => {
+      let cost = 0;
+      await app.get(SarvamService).client.chat([{ role: 'user', content: 'ready' }], { onCall: (r) => void (cost += r.costInr) });
+      return cost;
+    };
+    const old = await spend();
+    expect(old).toBeGreaterThan(0);
+    try {
+      const prices = { ...AI_PRICES, chatIn: 20, chatOut: 50 };
+      expect((await boss<AiPriceSettings>('PUT', at, { prices, limits: { total: 1000, perPerson: 5 } })).body).toMatchObject({ prices, limits: { perPerson: 5 }, changedBy: 'Boss' });
+      expect(await spend()).toBeCloseTo(old * 2, 8);
+      const { body: me } = await boss<Me>('GET', '/me');
+      await db.insert(modelCalls).values({ userId: me.id, capability: 'chat', model: 'm', attempt: 1, status: 'ok', latencyMs: 1, costInr: 6 });
+      const guard = () => app.get(RunService).guard(me.id);
+      await expect(guard()).rejects.toMatchObject({ status: 429 });
+      await boss('PUT', at, { prices, limits: { total: 1000, perPerson: 50 } });
+      await expect(guard()).resolves.toBeUndefined();
+      await boss('PUT', at, { prices, limits: { total: 1, perPerson: 50 } });
+      await expect(guard()).rejects.toMatchObject({ status: 503 });
+      // A server that starts again reads what was saved.
+      const again = new PriceService(db, app.get(CONFIG));
+      await again.onModuleInit();
+      expect([again.prices.chatIn, again.limits.total]).toEqual([20, 1]);
+    } finally {
+      await boss('PUT', at, before.start);
+    }
+  });
+  it('refuse figures that make no sense, and everyone else', async () => {
+    const boss = await login('boss@example.com');
+    for (const bad of [{ prices: { ...AI_PRICES, page: -1 } }, { prices: { ...AI_PRICES, gst: 101 } }, { prices: { ...AI_PRICES, page: null } }, { limits: { total: 0, perPerson: 50 } }, { more: 1 }]) expect((await boss('PUT', at, { prices: AI_PRICES, limits: { total: 600, perPerson: 50 }, ...bad })).status).toBe(400);
+    const { admin } = await institute(boss);
+    for (const b of [admin, await student(admin)]) expect((await b('PUT', at, { prices: AI_PRICES, limits: { total: 600, perPerson: 50 } })).status).toBe(403);
   });
 });

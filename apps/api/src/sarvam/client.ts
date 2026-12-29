@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { AI_PRICES, pageCost, soundCost, textCost, tokenCost, type AiPrices } from '@doneloop/shared';
 import { z, type ZodType } from 'zod';
 import type { Config } from '../config.ts';
 
@@ -140,16 +141,6 @@ function closed(text: string, words = true): string {
 const withRule = (messages: Message[], rule: string): Message[] =>
   messages[0]?.role === 'system' ? [{ role: 'system', content: `${messages[0].content}\n${rule}` }, ...messages.slice(1)] : [{ role: 'system', content: rule }, ...messages];
 
-/** Rupees, from the published prices plus 18% GST, checked 2026-12-25. An estimate: the Sarvam dashboard has the real figure. */
-const GST = 1.18;
-export const PAGE_COST = 0.5 * GST;
-const LISTEN_COST_PER_SECOND = (0.49 / 60) * GST;
-const DICTATE_COST_PER_SECOND = (0.5 / 60) * GST;
-const SPEAK_COST_PER_CHARACTER = (2 / 1000) * GST;
-const TRANSLATE_COST_PER_CHARACTER = (2 / 1000) * GST;
-function costOf(capability: CallRecord['capability'], input = 0, output = 0): number {
-  return ((capability === 'chat' || capability === 'look' ? input * 10 + output * 25 : input * (capability === 'decide' ? 4 : 2)) / 1e6) * GST;
-}
 export const EMBEDDING_DIMENSIONS = 768;
 
 /** The same instructions always give the same few letters. */
@@ -160,6 +151,8 @@ export class SarvamClient {
     private readonly config: Config,
     private readonly fetcher: typeof fetch = fetch,
     private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+    /** Rupees, an estimate: the Sarvam dashboard has the real figure. Read for each call, so a changed price counts at once. */
+    private readonly prices: () => AiPrices = () => AI_PRICES,
   ) {}
 
   get configured() {
@@ -247,7 +240,7 @@ export class SarvamClient {
       form.append('output_format', 'md');
       if (pdf) form.append('digital_text', 'true');
       return ['/doc-ai/v1/job/parse', { method: 'POST', headers: { 'idempotency-key': key }, body: form }];
-    }, { cost: file.pages * PAGE_COST });
+    }, { cost: pageCost(this.prices(), file.pages) });
     const quiet = { timeoutMs: 20_000 };
     const deadline = Date.now() + 180_000;
     let status = job.status;
@@ -276,7 +269,7 @@ export class SarvamClient {
       form.append('mode', 'codemix');
       if (terms.length) form.append('keyterms', JSON.stringify(terms.slice(0, 50).map((t) => t.slice(0, 64))));
       return ['/speech-to-text', { method: 'POST', body: form }];
-    }, { cost: seconds * LISTEN_COST_PER_SECOND });
+    }, { cost: soundCost(this.prices(), 'listen', seconds) });
     return { text: reply.transcript?.trim() ?? '', language: reply.language_code ?? null };
   }
 
@@ -291,7 +284,7 @@ export class SarvamClient {
       form.append('style', JSON.stringify({ preset: 'clean' }));
       if (terms.length) form.append('vocabulary', JSON.stringify([...new Set(terms.slice(0, 50).map((t) => t.slice(0, 64)))].map((word) => ({ word }))));
       return ['/v2/dictate', { method: 'POST', body: form }];
-    }, { cost: seconds * DICTATE_COST_PER_SECOND });
+    }, { cost: soundCost(this.prices(), 'dictate', seconds) });
     return { text: reply.text.trim(), language: reply.language_code ?? null };
   }
 
@@ -300,7 +293,7 @@ export class SarvamClient {
     const model = this.config.SARVAM_TTS_MODEL;
     const speaker = this.config.SARVAM_TTS_SPEAKER;
     const body = { text, model, language_code: language, output_audio_codec: 'mp3', ...(speaker && { speaker }) };
-    const reply = await this.attempt('speak', model, SpeechReply, opts, () => ['/text-to-speech', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }], { cost: text.length * SPEAK_COST_PER_CHARACTER });
+    const reply = await this.attempt('speak', model, SpeechReply, opts, () => ['/text-to-speech', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }], { cost: textCost(this.prices(), 'speak', text.length) });
     return reply.audios[0]!;
   }
 
@@ -316,7 +309,7 @@ export class SarvamClient {
   async translate(text: string, language: string, opts: CallOptions = {}): Promise<string> {
     const model = this.config.SARVAM_TRANSLATE_MODEL;
     const body = { model, input: text, source_language_code: 'auto', target_language_code: language, mode: 'modern-colloquial' };
-    const reply = await this.attempt('translate', model, TranslationReply, opts, () => ['/translate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }], { cost: text.length * TRANSLATE_COST_PER_CHARACTER });
+    const reply = await this.attempt('translate', model, TranslationReply, opts, () => ['/translate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }], { cost: textCost(this.prices(), 'translate', text.length) });
     return reply.translated_text;
   }
 
@@ -370,7 +363,7 @@ export class SarvamClient {
         errorClass: bad?.errorClass,
         inputTokens: input,
         outputTokens: usage?.completion_tokens,
-        costInr: cost ?? (['chat', 'embedding', 'decide', 'look'].includes(capability) ? costOf(capability, input, usage?.completion_tokens) : 0),
+        costInr: cost ?? (capability === 'chat' || capability === 'embedding' || capability === 'decide' || capability === 'look' ? tokenCost(this.prices(), capability, input, usage?.completion_tokens) : 0),
       });
       if (bad) throw bad;
       return reply;

@@ -16,7 +16,7 @@ function useItems(): Item[] {
   const role = useQuery({ queryKey: ['me'], queryFn: api.me }).data?.role;
   const w = useWords();
   const settings: Item = { to: '/settings', label: 'Settings', icon: 'sliders' };
-  if (role === 'super') return [{ to: '/', label: 'Overview', icon: 'chart' }, { to: '/institutes', label: 'Institutes', icon: 'building' }, { to: '/trace-panel', label: 'AI runs', icon: 'tower' }, settings];
+  if (role === 'super') return [{ to: '/', label: 'Overview', icon: 'chart' }, { to: '/institutes', label: 'Institutes', icon: 'building' }, { to: '/ai-costs', label: 'AI costs', icon: 'rupee' }, { to: '/trace-panel', label: 'AI runs', icon: 'tower' }, settings];
   return [{ to: '/', label: 'Overview', icon: 'chart' }, { to: '/groups', label: w.group.many, icon: 'people' }, { to: '/students', label: w.learner.many, icon: 'person' }, { to: '/courses', label: w.course.many, icon: 'book', also: ['/documents'] }, settings];
 }
 

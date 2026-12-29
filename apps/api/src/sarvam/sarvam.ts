@@ -5,6 +5,7 @@ import { CONFIG, type Config } from '../config.ts';
 import { DB, type Db } from '../db/db.ts';
 import { modelCalls } from '../db/schema.ts';
 import { AppError } from '../errors.ts';
+import { PriceService } from '../runs/prices.ts';
 import { RunService } from '../runs/runs.ts';
 import { ANYONE, SessionService } from '../session/session.ts';
 import { SarvamClient, SarvamError, type CallRecord } from './client.ts';
@@ -23,8 +24,9 @@ export class SarvamService {
     @Inject(DB) private readonly db: Db,
     @Inject(FETCH) fetcher: typeof fetch,
     @Inject(RunService) runs: RunService,
+    @Inject(PriceService) prices: PriceService,
   ) {
-    this.client = new SarvamClient(config, async (url, init) => runs.sabotage(String(url)) ?? fetcher(url, init));
+    this.client = new SarvamClient(config, async (url, init) => runs.sabotage(String(url)) ?? fetcher(url, init), undefined, () => prices.prices);
   }
 
   recorder(userId: string | null) {

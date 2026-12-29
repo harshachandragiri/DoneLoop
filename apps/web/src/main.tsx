@@ -12,6 +12,7 @@ import { CheckPage } from './pages/Check.tsx';
 import { ReviewPage } from './pages/Review.tsx';
 import { Stop } from './pages/Stop.tsx';
 import { NotFound } from './pages/NotFound.tsx';
+import { AiCosts } from './pages/AiCosts.tsx';
 import { Tower } from './pages/Tower.tsx';
 import { Progress } from './pages/Progress.tsx';
 import { Schedule } from './pages/Schedule.tsx';
@@ -49,6 +50,7 @@ function App({ role }: { role: Role }) {
             <>
               <Route index element={<PlatformPage />} />
               <Route path="institutes" element={<Institutes />} />
+              <Route path="ai-costs" element={<AiCosts />} />
               <Route path="institutes/:id" element={<InstitutePage />} />
             </>
           ) : (

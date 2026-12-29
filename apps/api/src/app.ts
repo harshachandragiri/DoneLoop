@@ -25,6 +25,7 @@ import { GoalController, GoalService } from './goals/goals.ts';
 import { TranslateController, TranslateService } from './language/translate.ts';
 import { ReminderController, ReminderService } from './reminders/reminders.ts';
 import { RunService } from './runs/runs.ts';
+import { PriceController, PriceService } from './runs/prices.ts';
 import { RunController } from './runs/tower.ts';
 import { SampleController, SampleService } from './sample/sample.ts';
 import { FETCH, SarvamController, SarvamService } from './sarvam/sarvam.ts';
@@ -52,8 +53,8 @@ export async function createApp(config: Config, fetcher: typeof fetch = fetch): 
   const { db, close } = await openDb(config);
 
   @Module({
-    controllers: [HealthController, MeController, SarvamController, RunController, GoalController, DocumentController, AssistantController, ChatController, CheckController, ReviewController, TestController, AuthController, SpeechController, TranslateController, ReminderController, SampleController, LearnerController, SuperController, InstituteController, CourseController, OpenCourseController, JoinController],
-    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, RunService, GoalService, DocumentService, AssistantService, ChatService, CheckService, ReviewService, TestService, AuthService, SpeechService, TranslateService, ReminderService, SampleService, LearnerService, InstituteService, CourseService, ClassService, StaffAssistant, WaitService],
+    controllers: [HealthController, MeController, SarvamController, RunController, PriceController, GoalController, DocumentController, AssistantController, ChatController, CheckController, ReviewController, TestController, AuthController, SpeechController, TranslateController, ReminderController, SampleController, LearnerController, SuperController, InstituteController, CourseController, OpenCourseController, JoinController],
+    providers: [{ provide: CONFIG, useValue: config }, { provide: DB, useValue: db }, { provide: FETCH, useValue: fetcher }, SessionService, SarvamService, PriceService, RunService, GoalService, DocumentService, AssistantService, ChatService, CheckService, ReviewService, TestService, AuthService, SpeechService, TranslateService, ReminderService, SampleService, LearnerService, InstituteService, CourseService, ClassService, StaffAssistant, WaitService],
   })
   class AppModule {
     constructor(

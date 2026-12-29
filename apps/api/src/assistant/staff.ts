@@ -176,6 +176,7 @@ ${PRIVATE} One student's scores are not here either. Only the admin of that inst
   help: `What a super admin can do in DoneLoop:
 - Institutes: see every institute with its people, use, courses and AI cost, and create one.
 - Inside an institute: change its details, pause it or start it again, add admins and students, give a new temporary password, remove someone, and read the activity log.
+- AI costs: set the price of each kind of AI work, GST, the total limit and the daily limit for one person, and see what common work costs at those prices. It counts from the next AI call.
 - Settings: name and password.
 - The assistant (Ask, on every page): it knows which page is open, so "this student" or "this course" is enough. Type @ to pick a person, course or group. Ask for a chart to get one. If a question could mean two things it asks which, and goes on when you answer. It only reads, and changes nothing.
 A super admin cannot read anyone's chats, notes, documents, answers or a student's scores.`,

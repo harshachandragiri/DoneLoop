@@ -1,4 +1,4 @@
-import { Group, GroupList, type AddStudent, type MovePeople, type SaveGroup } from '@doneloop/shared';
+import { AiPriceSettings, Group, GroupList, type SaveAiPrices, type AddStudent, type MovePeople, type SaveGroup } from '@doneloop/shared';
 import { type CheckSize, ActivityList, type ChangePassword, ClassReports, Course, CourseList, type EditInstitute, InstituteDetail, InstituteName, InstituteRow, MyInstitute, type NewInstitute, NewLogin, NewLogins, type NewPerson, type NewStudent, OpenCourseList, PersonList, Platform, type SaveCourse, type StartCourse, type SuggestTopics, TopicList, ChatInfo, ChatInfoList, ThingList, ChatLog, type ChatNote, ReviewSheet, type SaveReview, ConceptList, Preferences, Translated, type Translate, LiveRun, RunDetail, RunList, type Fault, Check, CheckList, CurrentUser, TestList, TopicTest, type Login, type Register, type StartTest, type TestAnswers, Lesson, Reminders, ReplanPreview, Spoken, Transcript, type Confirm, type Explain, type QuizAnswers, type Replan, type SaveReminders, type Say, type SendCode, type Talk, AssistantReply, Answer, AnswerList, DocumentInfo, DocumentList, DocumentPage, ErrorBody, FolderList, Goal, MaybeGoal, Me, SarvamStatus, type Ask, type AskAssistant, type NewNote, type UpdateDocument, type CreateGoal, type TopicInput, type UpdateGoal, type UpdateMe, LearningResults, PictureAnswer, RunCosts, type AskPicture } from '@doneloop/shared';
 import { z, type ZodType } from 'zod';
 
@@ -40,6 +40,8 @@ async function call<T>(schema: ZodType<T>, method: string, path: string, body?: 
 const Empty = z.object({});
 export const api = {
   changePassword: (body: ChangePassword) => call(Me, 'POST', '/auth/password', body),
+  aiPrices: () => call(AiPriceSettings, 'GET', '/super/ai-prices'),
+  saveAiPrices: (body: SaveAiPrices) => call(AiPriceSettings, 'PUT', '/super/ai-prices', body),
   platform: () => call(Platform, 'GET', '/super/institutes'),
   createInstitute: (body: NewInstitute) => call(InstituteRow, 'POST', '/super/institutes', body),
   instituteDetail: (id: string) => call(InstituteDetail, 'GET', `/super/institutes/${id}`),

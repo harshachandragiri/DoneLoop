@@ -676,3 +676,33 @@ export function slugOf(goal: Goal, id: string): string {
   }
   return 'topic';
 }
+
+/* What AI work costs. The screen and the server use the same sums, so an example on the screen is what will be recorded. */
+const rupees = z.number('Enter a number').min(0, 'A price cannot be below 0').max(100_000, 'That is too high');
+const limit = (most: number) => z.number('Enter a number').min(1, 'A limit has to be at least ₹1').max(most, 'That is too high');
+/** Rupees before GST. */
+export const AiPrices = z.strictObject({
+  /** For a million tokens. */
+  chatIn: rupees, chatOut: rupees, decide: rupees, embedding: rupees,
+  page: rupees,
+  /** For a minute. */
+  listen: rupees, dictate: rupees,
+  /** For a thousand characters. */
+  speak: rupees, translate: rupees,
+  gst: z.number('Enter a number').min(0, 'GST cannot be below 0').max(100, 'GST cannot be above 100'),
+});
+export type AiPrices = z.infer<typeof AiPrices>;
+export const AiLimits = z.strictObject({ /** For everyone together, ever. */ total: limit(1_000_000), /** For one person in 24 hours. */ perPerson: limit(100_000) });
+export type AiLimits = z.infer<typeof AiLimits>;
+export const SaveAiPrices = z.strictObject({ prices: AiPrices, limits: AiLimits });
+export type SaveAiPrices = z.infer<typeof SaveAiPrices>;
+export const AiPriceSettings = z.object({ prices: AiPrices, limits: AiLimits, /** What counts until someone saves other figures. */ start: SaveAiPrices, spent: z.number(), changedBy: z.string().nullable(), changedAt: z.string().nullable() });
+export type AiPriceSettings = z.infer<typeof AiPriceSettings>;
+/** The prices Sarvam published, checked 2026-12-25. */
+export const AI_PRICES: AiPrices = { chatIn: 10, chatOut: 25, decide: 4, embedding: 2, page: 0.5, listen: 0.49, dictate: 0.5, speak: 2, translate: 2, gst: 18 };
+export const PER_PERSON_INR = 50;
+const taxed = (p: AiPrices, inr: number) => inr * (1 + p.gst / 100);
+export const tokenCost = (p: AiPrices, kind: 'chat' | 'look' | 'decide' | 'embedding', input = 0, output = 0) => taxed(p, (kind === 'chat' || kind === 'look' ? input * p.chatIn + output * p.chatOut : input * p[kind]) / 1e6);
+export const pageCost = (p: AiPrices, pages = 1) => taxed(p, pages * p.page);
+export const soundCost = (p: AiPrices, kind: 'listen' | 'dictate', seconds: number) => taxed(p, (seconds / 60) * p[kind]);
+export const textCost = (p: AiPrices, kind: 'speak' | 'translate', characters: number) => taxed(p, (characters / 1000) * p[kind]);
