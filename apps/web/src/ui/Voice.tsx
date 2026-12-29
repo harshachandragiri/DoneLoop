@@ -1,5 +1,5 @@
 import type { Say } from '@doneloop/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { api } from '../api.ts';
 import { hush, speak, useRecorder } from '../speech.ts';
 import { Button, Icon } from './kit.tsx';
@@ -36,14 +36,23 @@ export function Mic({ onText, compact = false, disabled, write, onActive }: { on
 
 export function ReadAloud({ text, language, className = '' }: { text: string; language?: Say['language']; className?: string }) {
   const [state, setState] = useState<'off' | 'on' | 'failed'>('off');
-  useEffect(() => hush, []);
+  /** Only its own reading stops when the button goes away. The interview takes the button away just as its own voice begins. */
+  const mine = useRef(false);
+  useEffect(() => () => {
+    if (mine.current) hush();
+  }, []);
   return (
     <button
       type="button" className={`inline-flex min-h-11 items-center gap-2 font-semibold text-accent ${className}`}
       onClick={() => {
         if (state === 'on') return hush();
         setState('on');
-        speak(text, language).then(() => setState('off'), () => setState('failed'));
+        mine.current = true;
+        const done = (now: 'off' | 'failed') => () => {
+          mine.current = false;
+          setState(now);
+        };
+        speak(text, language).then(done('off'), done('failed'));
       }}
     >
       <Icon name={state === 'on' ? 'stop' : 'sound'} size={18} />
