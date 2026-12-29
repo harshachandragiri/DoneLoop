@@ -81,6 +81,8 @@ export interface Simulator {
   /** Question numbers the second solver finds off topic. */
   offTopic: number[];
   speechDown: boolean;
+  /** The thinking level each step was sent with. */
+  efforts: (string | undefined)[];
   /** How sure the second opinion is of each idea, in order. Null when it is not reachable. */
   sure: number[] | null;
   translateDown: boolean;
@@ -127,6 +129,7 @@ export function simulator(): Simulator {
     disputed: [],
     offTopic: [],
     speechDown: false,
+    efforts: [],
     sure: [0.93, 0.08, 0.04],
     translateDown: false,
     mistakeDown: false,
@@ -179,6 +182,7 @@ export function simulator(): Simulator {
       if (sim.flaky && body.response_format && ++sim.enforced % 2) return chat(STUCK, 'length');
       if (name === 'step') {
         sim.thoughts.push(body.messages);
+        sim.efforts.push(body.reasoning_effort);
         return chat(JSON.stringify({ ...STEP, ...(sim.steps.shift() ?? (sim.intent ? { tool: 'do' } : think(body.messages))) }));
       }
       if (name === 'intent') return chat(JSON.stringify({ ...NOTHING, ...(sim.intent ?? guess(body.messages.at(-1)!.content)) }));

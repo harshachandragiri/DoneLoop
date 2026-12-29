@@ -29,7 +29,7 @@ The reply:
 - A message may end with a <meaning>, which is what it means together with the earlier messages. Never mention it.
 ${REPLY(voice)}
 - Never say that something is saved, changed or opened.
-- <earlier_chats> is what they talked about before. Use it only when they refer to it, such as "what did we talk about last time". Figures in it may be old, so look those up again. When they ask the same question again, look it up again, so that the answer has its source.
+- <earlier_chats> is what they talked about before. Use it only when they refer to it, such as "what did we talk about last time". Figures in it may be old, so look those up again. When they ask the same question again, look it up again so that the answer has its source: a subject question in documents, their own study in records.
 Leave unused fields empty: queries [], text "", choices [], own_knowledge false.
 ${HOW(LEARNER, `Examples. Change them to fit the question:
 - What to do next: SELECT step, action, topic, day, length FROM what_next ORDER BY step LIMIT 3

@@ -8,6 +8,7 @@ import { slugOf } from '../study.ts';
 import { Chips, Plus, reading, useFiles } from './Attach.tsx';
 import { fileLanguage } from './FileLanguage.tsx';
 import { Icon } from './kit.tsx';
+import { Levels } from './Levels.tsx';
 import { Mic } from './Voice.tsx';
 
 const KIND: Record<Thing['kind'], string> = { student: 'Student', admin: 'Admin', course: 'Course', group: 'Group', institute: 'Institute', topic: 'Topic', document: 'Document' };
@@ -165,6 +166,7 @@ export function Composer({ start, autoFocus }: { start: string; autoFocus: boole
       <Mic compact disabled={Boolean(busy)} onText={(t) => setText((old) => `${old.trim()} ${t}`.trim().slice(0, 600))} />
       <button type="submit" aria-label="Send" title={waiting ? 'The file is still being read' : undefined} disabled={!text.trim() || waiting || Boolean(busy)} className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-on-accent disabled:opacity-50"><Icon name="send" /></button>
     </form>
+    <Levels />
     </>
   );
 }

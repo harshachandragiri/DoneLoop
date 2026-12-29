@@ -33,7 +33,7 @@ beforeAll(async () => {
   db = app.get<Db>(DB);
 });
 afterAll(() => app.close());
-beforeEach(() => Object.assign(sim, { intent: null, reads: () => 0.98, chatDown: false, steps: [], thoughts: [], disputed: [], delayMs: 0 }));
+beforeEach(() => Object.assign(sim, { intent: null, reads: () => 0.98, chatDown: false, steps: [], thoughts: [], efforts: [], disputed: [], delayMs: 0 }));
 
 let visitors = 0;
 function browser() {
@@ -242,6 +242,38 @@ describe('the reasoning loop', () => {
     const r = await ask(a, said, { chatId: await chat() });
     expect(sim.thoughts.at(-2)!.at(-1)!.content).toContain('not looked anything up');
     expect(r.steps.length).toBeGreaterThan(0);
+  });
+  it('thinks as far, and answers in the way, that was chosen in the chat', async () => {
+    const a = await sample();
+    const many = () => Array.from({ length: 12 }, () => ({ tool: 'guide' as const }));
+    for (const [think, steps, effort] of [['quick', 3, 'none'], ['deep', 10, 'medium']] as const) {
+      Object.assign(sim, { steps: many(), thoughts: [], efforts: [] });
+      const r = await ask(a, 'What?', { style: { think, answer: 'short' } });
+      expect(sim.thoughts).toHaveLength(steps);
+      expect(new Set(sim.efforts)).toEqual(new Set([effort]));
+      expect(sim.thoughts[0]![0]!.content).toContain('Answer in one sentence');
+      expect(r.steps[0]).toContain(think === 'quick' ? 'Quick thinking' : 'Deep thinking');
+    }
+    // Read aloud, an answer stays short whatever was chosen.
+    Object.assign(sim, { steps: [], thoughts: [] });
+    await ask(a, 'What is a join?', { voice: true, style: { think: 'normal', answer: 'detailed' } });
+    expect(sim.thoughts[0]![0]!.content).not.toContain('They chose how to be answered');
+    expect((await a('POST', '/assistant', { message: 'Hi', page: '/', timezone: 'UTC', history: [], form: null, selected: [], style: { think: 'cyber', answer: 'short' } })).status).toBe(400);
+  });
+  it('runs a query that the model put in the field for text', async () => {
+    const a = await sample();
+    sim.steps = [{ tool: 'records', queries: [], text: 'SELECT topic, number FROM topics ORDER BY number LIMIT 3' }, { tool: 'finish', text: 'Here they are.' }];
+    expect((await ask(a, 'Which topics come first?')).tables[0]!.rows).toHaveLength(3);
+  });
+  it('takes a general answer on the last step instead of giving up', async () => {
+    const a = await sample();
+    sim.steps = [{ tool: 'guide' }, { tool: 'guide' }, { tool: 'finish', text: 'A join puts rows of two tables together.', own_knowledge: true }];
+    expect((await ask(a, 'What is a join?', { style: { think: 'quick', answer: 'normal' } })).reply).toContain('puts rows');
+  });
+  it('checks figures at every level', async () => {
+    const a = await sample();
+    sim.steps = [{ tool: 'finish', text: 'You studied 987654 minutes.', own_knowledge: true }];
+    expect((await ask(a, 'How much have I studied?', { style: { think: 'quick', answer: 'detailed' } })).reply).not.toContain('987654');
   });
   it('stops after six steps', async () => {
     const a = await sample();

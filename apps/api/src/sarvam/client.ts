@@ -42,7 +42,7 @@ export interface CallOptions {
 export interface ChatOptions extends CallOptions {
   maxTokens?: number;
   /** Lets the model reason first. Slower, and reasoning counts toward maxTokens. json() then skips the enforced format, which turns reasoning off, and only its first try reasons. */
-  think?: boolean;
+  think?: boolean | 'medium';
 }
 export interface Message {
   role: 'system' | 'user' | 'assistant';
@@ -194,7 +194,7 @@ export class SarvamClient {
         return good ? undefined : new SarvamError('validation', `Model output did not match ${name}: ${problem}`);
       };
       try {
-        await this.complete([...withRule(messages, rule), ...correction], strict ? enforced : undefined, { ...opts, name, prompt: opts.prompt ?? messages[0]?.content, think: opts.think && i === 0 }, read);
+        await this.complete([...withRule(messages, rule), ...correction], strict ? enforced : undefined, { ...opts, name, prompt: opts.prompt ?? messages[0]?.content, think: i === 0 && opts.think }, read);
         return (good as { data: T } | null)!.data;
       } catch (e) {
         if (!(e instanceof SarvamError) || !['model', 'validation'].includes(e.errorClass)) throw e;
@@ -315,7 +315,7 @@ export class SarvamClient {
 
   private async complete(messages: Message[], format: object | undefined, opts: ChatOptions, check?: (text: string) => SarvamError | undefined): Promise<string> {
     const model = this.config.SARVAM_CHAT_MODEL;
-    const body = { model, messages, max_tokens: opts.maxTokens ?? 2000, reasoning_effort: opts.think ? 'low' : 'none', ...(format && { response_format: format, stop: BLANKS }) };
+    const body = { model, messages, max_tokens: opts.maxTokens ?? 2000, reasoning_effort: opts.think === true ? 'low' : opts.think || 'none', ...(format && { response_format: format, stop: BLANKS }) };
     // Judged before the call is recorded, so a useless reply shows as a failure and not as a success.
     const reply = await this.post('chat', model, '/v2/chat/completions', body, ChatReply, opts, (r) => {
       const choice = r.choices[0]!;

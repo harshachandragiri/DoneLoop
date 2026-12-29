@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { useLocation, useNavigate } from 'react-router';
 import { api } from './api.ts';
 import { daysUntil, duration, localDay, plural, roughly, shortDay, timezone } from './format.ts';
+import { answerStyle } from './ui/Levels.tsx';
 
 export interface Message {
   id: number;
@@ -355,7 +356,7 @@ export function AssistProvider({ children }: { children: ReactNode }) {
         room.current = null;
         return undefined;
       });
-      const r = await api.assistant({ message: text, ...(id && { chatId: id }), page: withPage ? `${pathname}${search}`.slice(0, 300) : '', ...(refs.length && { refs: refs.map(({ kind, id }) => ({ kind, id })) }), ...(waiting && { resume: waiting }), timezone: timezone(), history, form: draft, ...(asking && { asking }), selected, voice: aloud });
+      const r = await api.assistant({ message: text, ...(id && { chatId: id }), page: withPage ? `${pathname}${search}`.slice(0, 300) : '', ...(refs.length && { refs: refs.map(({ kind, id }) => ({ kind, id })) }), ...(waiting && { resume: waiting }), timezone: timezone(), history, form: draft, ...(asking && { asking }), selected, voice: aloud, style: answerStyle() });
       if (r.answer) void qc.invalidateQueries({ queryKey: ['answers'] });
       // A side question keeps the goal that is being described. Anything new replaces it.
       if (r.asking || r.proposal) setPending(r.asking);

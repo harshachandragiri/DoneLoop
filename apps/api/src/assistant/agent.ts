@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Annotation, Command, END, interrupt, MemorySaver, START, StateGraph } from '@langchain/langgraph';
-import type { Answer, AskAssistant, AssistantReply, Figure } from '@doneloop/shared';
+import type { Answer, AskAssistant, AskStyle, AssistantReply, Figure } from '@doneloop/shared';
 import { z } from 'zod';
 import { unmark } from '../documents/text.ts';
 import { AppError } from '../errors.ts';
-import { SarvamError, type CallOptions, type Message, type SarvamClient } from '../sarvam/client.ts';
+import { SarvamError, type CallOptions, type ChatOptions, type Message, type SarvamClient } from '../sarvam/client.ts';
 import { repeats } from './chats.ts';
 import { dangling, find, label, link, pointing, tell, words, type Link, type Named } from './names.ts';
 import { dates, describe, digits, now, type Row, type Schema } from './records.ts';
@@ -30,7 +30,18 @@ export const Step = z.object({
   own_knowledge: z.boolean().nullish().transform((v) => v ?? false),
 });
 export type Step = z.infer<typeof Step>;
-const MOST = 6;
+/** How far each level goes. Only deep lets the model reason before it chooses a step, which is slower and costs more. Every level checks figures and quotes in the same way. */
+const LEVELS: Record<AskStyle['think'], { most: number; opts: ChatOptions }> = {
+  quick: { most: 3, opts: { timeoutMs: 12_000, maxTokens: 2600 } },
+  normal: { most: 6, opts: { timeoutMs: 12_000, maxTokens: 2600 } },
+  deep: { most: 10, opts: { timeoutMs: 40_000, maxTokens: 6000, think: 'medium' } },
+};
+const THOUGHT: Record<AskStyle['think'], string[]> = { quick: ['Quick thinking: up to 3 steps'], normal: [], deep: ['Deep thinking: up to 10 steps, reasoning before each'] };
+const WORDING: Record<Exclude<AskStyle['answer'], 'normal'>, string> = {
+  short: 'Answer in one sentence, two at most, without bullets.',
+  detailed: 'Answer in full: the answer first, then the reasons, and one example if it is about a subject. Use 4 to 8 sentences or bullets.',
+  simple: 'Explain it to someone who is new to this: short sentences and everyday words. Explain every special term the first time. For a subject, give one small example from daily life.',
+};
 /** Lines that are right come out above 0.5, and misread ones below 0.1. */
 const SURE = 0.25;
 
@@ -157,6 +168,9 @@ interface Question { question: string; choices: string[] }
 
 function build({ client, ask, history, state: knows, today, tools, step, opts, desk, scene, files = [] }: Turn) {
   let loaded: Promise<Record<string, Row[]>> | null = null;
+  const level = LEVELS[ask.style?.think ?? 'normal'];
+  const answers = ask.voice ? 'normal' : (ask.style?.answer ?? 'normal');
+  const wording = answers === 'normal' ? null : WORDING[answers];
   const fields = new Set(Object.values(desk.schema.tables).flatMap((t) => Object.keys(t.fields)));
   const rows = () => (loaded ??= tools.records());
   /** Tables under the reply. A try that found nothing is dropped once another one found something. */
@@ -178,7 +192,7 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
   /** Adds what a tool gave, and goes back to thinking. */
   const back = (s: State, result: string, more: Partial<State> = {}, known = result): Update => ({
     ...more, seen: `${s.seen}\n${known}`, step: null,
-    messages: [...s.messages, { role: 'assistant', content: JSON.stringify(s.step) }, { role: 'user', content: `${wrap(result)}${s.n >= MOST - 1 ? '\nThis is your last step. Use finish.' : ''}` }],
+    messages: [...s.messages, { role: 'assistant', content: JSON.stringify(s.step) }, { role: 'user', content: `${wrap(result)}${s.n >= level.most - 1 ? '\nThis is your last step. Use finish.' : ''}` }],
   });
   const chosen = files.length ? `\nThey attached ${files.map((f) => `"${f.replace(/[<>\n"]/g, ' ')}"`).join(', ')} to this question. Unless the message is clearly about something else, it is about what is written there, also when it only says "this" or "it". They were searched first, and what they say is below.` : '';
   const facts = (links: Link[]) => (links.length ? `\nFound in the records, so use exactly these values in queries:\n${links.map(tell).join('\n')}` : '');
@@ -194,7 +208,7 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
       return { links: links.filter((l, i) => links.findIndex((x) => x.field === l.field && x.value === l.value) === i), unsure: settled ? null : r.unsure };
     }, (r) => (r.unsure ? `${r.unsure.list.length} people fit "${r.unsure.said}"` : r.links.map((l) => `${l.kind}: ${l.name}`).join(', ') || 'Nothing by name'));
     const here = `${scene.page.links.length ? `\nThey have open: ${scene.page.text}. If the question says "here", "this" or "these", or names nothing else, it is about that. A question about the whole is not.\n${scene.page.links.map(tell).join('\n')}` : ''}`;
-    const system = desk.system(knows, today, Boolean(ask.voice));
+    const system = `${desk.system(knows, today, Boolean(ask.voice))}${wording ? `\nThey chose how to be answered. This comes before the length given above: ${wording}` : ''}`;
     // Given as turns of its own, earlier replies in prose make the model answer in prose instead of choosing a tool.
     const talk = history.length ? `<conversation>\n${history.map((h) => `${h.role === 'user' ? 'They' : 'You'}: ${h.content.replace(/<\/?conversation>/g, ' ')}`).join('\n')}\n</conversation>\nFigures in the conversation may be old, so look them up again. Their new message:\n` : '';
     const lost = !all.unsure && !files.length && !history.length && !all.links.length && !scene.page.links.length && dangling(s.message);
@@ -230,9 +244,9 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
 
   async function think(s: State): Promise<Update> {
     const n = s.n + 1;
-    if (n > MOST) return { reply: s.looked.length ? fallback(s) : done(s, s.answer ? s.answer.parts.map((p) => p.text).join(' ') : 'I could not work that out. Try asking it in another way.') };
+    if (n > level.most) return { reply: s.looked.length ? fallback(s) : done(s, s.answer ? s.answer.parts.map((p) => p.text).join(' ') : 'I could not work that out. Try asking it in another way.') };
     try {
-      return { n, step: await step(`Think, step ${n}`, () => client.json('step', Step, s.messages, { ...opts, prompt: desk.system.toString(), timeoutMs: 12_000, maxTokens: 2600 }), (r) => r.thought.slice(0, 300) || `Chose: ${r.tool}`) };
+      return { n, step: await step(`Think, step ${n}`, () => client.json('step', Step, s.messages, { ...opts, ...level.opts, prompt: desk.system.toString() }), (r) => r.thought.slice(0, 300) || `Chose: ${r.tool}`) };
     } catch (e) {
       return { reply: await recover(s, e) };
     }
@@ -258,8 +272,9 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
 
   async function records(s: State): Promise<Update> {
     if (s.once.includes('lost') && !s.once.includes('ask')) return back(s, LOST, { once: [...s.once.filter((o) => o !== 'lost'), 'told'] }, '');
-    const queries = s.step!.queries;
-    if (!queries.length) return back(s, 'Fill queries to use records.');
+    // The model sometimes writes the query in the field for text. Told to fill the other field, it only repeats itself.
+    const queries = s.step!.queries.length ? s.step!.queries : /^\s*select\b/i.test(s.step!.text) ? [QUERY.parse({ title: 'Your records', sql: s.step!.text, chart: null })] : [];
+    if (!queries.length) return back(s, 'queries was empty. Put { title, sql } in queries to use records. For a question about a subject, use documents instead.');
     const asked = `${s.asked}\n${queries.map((q) => q.sql).join('\n')}`;
     // Without what they named, figures of everyone could be read as those of one.
     const has = (sql: string, l: Link) => [l.value, l.name].some((v) => words(sql).join(' ').includes(words(v).join(' ')));
@@ -352,7 +367,9 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
     if (!reply) return back(s, 'The reply was empty. Finish again with the reply in text.', {}, '');
     const wrong = invented(reply, s.seen);
     // Nothing was looked up yet, so facts and figures would only be a guess.
-    if (!s.sources.length && !s.once.includes('documents') && !s.once.includes('sent') && (own || wrong.length || before(s.message))) return back(s, desk.look, { once: [...s.once, 'sent'] }, '');
+    if (!s.sources.length && !s.once.includes('documents') && !s.once.includes('sent') && (wrong.length || (s.n < level.most && (own || before(s.message))))) return back(s, desk.look, { once: [...s.once, 'sent'] }, '');
+    // Reminded once and still answering from memory: a subject question is then searched in their documents without asking the model.
+    if (own && desk.subjects && !s.sources.length && !s.once.includes('documents') && s.n < level.most) return documents({ ...s, step: { ...s.step!, text: s.message } });
     if (s.looked.length && !own && wrong.length) {
       if (s.once.filter((o) => o === 'rejected').length > 1) return { reply: fallback(s) };
       return back(s, `That reply has ${[...new Set(wrong)].slice(0, 5).join(', ')}, which is in no result. Query it, or finish again using only figures from the results, written the same way.`, { once: [...s.once, 'rejected'] }, '');
@@ -366,6 +383,9 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
       return { reply: rest ? done(s, rest) : fallback(s) };
     }
     // Sentences with checked quotes replace the model's own wording when the documents are the only source.
+    // Someone who chose a fuller or simpler answer gets both: the explanation, marked as general knowledge, and the checked quotes under it.
+    const explained = desk.subjects && !files.length && (answers === 'detailed' || answers === 'simple');
+    if (s.answer && explained && s.sources.length === 1) return { reply: done({ ...s, sources: [...s.sources, 'general'] }, reply) };
     if (s.answer && (!own || files.length) && s.sources.length === 1) return { reply: done(s, s.answer.parts.map((p) => p.text).join(' ')) };
     if (asked && own && s.once.includes('documents') && !s.answer && !NOT_THERE.test(reply)) reply = `I could not find that in your documents. From general knowledge: ${reply}`;
     return { reply: done(own && !s.sources.includes('general') ? { ...s, sources: [...s.sources, 'general'] } : s, reply) };
@@ -394,7 +414,7 @@ export async function answerAnything(turn: Turn, resume?: Waiting): Promise<{ re
   const { id, saver } = resume ?? { id: randomUUID(), saver: new MemorySaver() };
   const graph = build(turn).compile({ checkpointer: saver });
   const start: State = {
-    message: turn.ask.message, links: [], messages: [], looked: [], asked: '', steps: [], sources: [], answer: null, once: [], n: 0, unsure: null, step: null, reply: null,
+    message: turn.ask.message, links: [], messages: [], looked: [], asked: '', steps: THOUGHT[turn.ask.style?.think ?? 'normal'], sources: [], answer: null, once: [], n: 0, unsure: null, step: null, reply: null,
     // Figures from earlier chats may be old, so they do not count as known.
     seen: `${turn.ask.message}\n${turn.state.replace(/<earlier_chats>[\s\S]*<\/earlier_chats>/, '')}`,
   };

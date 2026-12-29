@@ -468,6 +468,9 @@ export const Thing = z.object({ kind: z.enum(['student', 'admin', 'course', 'gro
 export type Thing = z.infer<typeof Thing>;
 export const ThingList = z.object({ items: z.array(Thing) });
 
+/** How far the assistant thinks, and how it words the answer. Both are chosen in the chat. */
+export const AskStyle = z.strictObject({ think: z.enum(['quick', 'normal', 'deep']), answer: z.enum(['short', 'normal', 'detailed', 'simple']) });
+export type AskStyle = z.infer<typeof AskStyle>;
 export const AskAssistant = z.strictObject({
   message: z.string().trim().min(1).max(600),
   /** The open page with its filters, such as "/students?group=...". The server looks up what they stand for. */
@@ -487,6 +490,7 @@ export const AskAssistant = z.strictObject({
   chatId: z.uuid().optional(),
   /** The reply will be read aloud, so it should be short. */
   voice: z.boolean().optional(),
+  style: AskStyle.optional(),
 });
 export type AskAssistant = z.infer<typeof AskAssistant>;
 
