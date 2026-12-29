@@ -28,7 +28,7 @@ Built for the **Sarvam Year-End Hackathon**, track **Learn a New Skill**.
 - **Kiran, Prove it:** start "Classes and objects", and explain it aloud to the AI student.
 - **Meenakshi, Ask:** "Which topics fail the most checks? Show the top 5 as a bar chart."
 
-The people and their past results are made up. Everyone shares these accounts, so please do not change the password. They also share one daily AI limit. If you reach it, create your own account.
+The people and their past results are made up. Everyone shares these accounts, so please do not change the password. Each account has a daily AI limit. If one has reached it, create your own account.
 
 ## The problem
 
