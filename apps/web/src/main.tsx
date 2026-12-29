@@ -73,7 +73,7 @@ function App({ role }: { role: Role }) {
       <Route path="welcome" element={<Welcome />} />
       <Route element={<Shell />}>
         <Route index element={<Overview />} />
-        <Route path="test-tubes" element={<Moved to="/progress" />} />
+        <Route path="test-tubes" element={<Moved to="/progress?show=tubes" />} />
         <Route path="schedule" element={<Schedule />} />
         <Route path="progress" element={<Progress />} />
         <Route path="documents" element={<Documents />} />

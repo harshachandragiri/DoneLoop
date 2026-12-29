@@ -14,7 +14,7 @@ import { Tabs, useTab, type Tab } from '../ui/Tabs.tsx';
 import { CheckLog, Confidence, Understanding } from '../ui/Understanding.tsx';
 
 type Part = 'tubes' | 'time' | 'understanding';
-const PARTS: Tab<Part>[] = [['tubes', 'Test tubes'], ['time', 'Study time'], ['understanding', 'Understanding']];
+const PARTS: Tab<Part>[] = [['time', 'Study time'], ['tubes', 'Test tubes'], ['understanding', 'Understanding']];
 
 export function Progress() {
   const [part, setPart] = useTab(PARTS, 'show');
@@ -94,7 +94,6 @@ export function Progress() {
       </div>
       {showFiles && downloads}
       <div className="print:hidden"><Tabs tabs={PARTS} now={part} onPick={setPart} label="Progress" /></div>
-      {on('tubes') && <Rack goal={goal} />}
       {on('time') && <>
       <Panel aria-label="Summary">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
@@ -132,6 +131,7 @@ export function Progress() {
         </Panel>
       </div>
       </>}
+      {on('tubes') && <Rack goal={goal} />}
       {on('understanding') && <>
       <Understanding goal={goal} topics={p.topics} />
       <LearningResults goal={goal} />

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { addDays, daysBetween, feasibility, remaining } from '../goals/scheduler.ts';
 
 const ACTIONS = ['none', 'open_page', 'fill_goal', 'change_plan', 'change_topics', 'check_topic', 'mark_sessions', 'approve_plan', 'move_documents'] as const;
-export const PAGES = { overview: ['/', 'Home'], tubes: ['/progress', 'Test tubes'], goal: ['/plan', 'Plan'], schedule: ['/schedule', 'Schedule'], progress: ['/progress', 'Progress'], check: ['/prove', 'Prove it'], practice: ['/practice-test', 'Practice test'], documents: ['/documents', 'Documents'], control_tower: ['/control-tower', 'Control Tower'], settings: ['/settings', 'Settings'] } as const;
+export const PAGES = { overview: ['/', 'Home'], tubes: ['/progress?show=tubes', 'Test tubes'], goal: ['/plan', 'Plan'], schedule: ['/schedule', 'Schedule'], progress: ['/progress', 'Progress'], check: ['/prove', 'Prove it'], practice: ['/practice-test', 'Practice test'], documents: ['/documents', 'Documents'], control_tower: ['/control-tower', 'Control Tower'], settings: ['/settings', 'Settings'] } as const;
 
 /** What the model may say. It has no way to save anything. */
 export const Intent = z.object({

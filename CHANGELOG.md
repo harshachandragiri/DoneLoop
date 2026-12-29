@@ -43,6 +43,7 @@
 
 ### Changed
 
+- Progress opens with Study time and its graphs. Test tubes come second, and asking for the test tubes opens them directly.
 - Folders can be inside folders, up to 4 levels, with the path at the top. A whole folder can be uploaded or dropped with the folders inside it, up to 20 files at a time. Folders can be renamed, and removing one moves what is in it up one level. The limits are now 50 documents and 50 folders, and three documents of one person are read at the same time.
 - Fewer icons. Settings, Control Tower, theme and Log out are now under one Account button. On a phone, More shows only what is not already in the bar.
 - The Documents page is calmer: one Add button, one menu on each document, small folder buttons, and actions for several documents only when some are ticked. Questions about documents are asked in the chat.
