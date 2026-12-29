@@ -1,7 +1,9 @@
-import { pageCost, SaveAiPrices, soundCost, textCost, tokenCost, type AiLimits, type AiPrices, type AiPriceSettings } from '@doneloop/shared';
+import { charged, pageCost, SaveAiPrices, soundCost, textCost, tokenCost, type AiLimits, type AiPrices, type AiPriceSettings } from '@doneloop/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { api } from '../api.ts';
+import { Amount } from '../ui/Amount.tsx';
 import { Button, ErrorNote, PageHeader, Panel, Skeleton } from '../ui/kit.tsx';
 
 const inr = (n: number) => (n > 0 && n < 0.01 ? 'under ₹0.01' : `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
@@ -32,20 +34,6 @@ const read = (d: Draft) => {
   const { total, perPerson, ...prices } = Object.fromEntries((Object.keys(d) as (keyof Draft)[]).map((k) => [k, n(k)])) as AiPrices & AiLimits;
   return SaveAiPrices.safeParse({ prices, limits: { total, perPerson } });
 };
-
-function Amount({ id, label, unit, sign = '₹', value, problem, onChange }: { id: string; label: string; unit: string; sign?: string; value: string; problem?: string; onChange: (v: string) => void }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="font-medium">{label}</label>
-      <span className={`flex h-12 items-center gap-2 rounded-xl border bg-well px-4 focus-within:border-accent ${problem ? 'border-bad' : 'border-line'}`}>
-        {sign === '₹' && <span aria-hidden="true" className="text-mute">₹</span>}
-        <input id={id} type="number" inputMode="decimal" min={0} step="any" value={value} aria-invalid={Boolean(problem)} aria-describedby={`${id}-unit`} onChange={(e) => onChange(e.target.value)} className="h-full min-w-0 flex-1 bg-transparent tabular-nums outline-none" />
-        {sign !== '₹' && <span aria-hidden="true" className="text-mute">{sign}</span>}
-      </span>
-      <span id={`${id}-unit`} className={`text-sm ${problem ? 'text-bad' : 'text-mute'}`}>{problem ?? unit}</span>
-    </div>
-  );
-}
 
 function Form({ now }: { now: AiPriceSettings }) {
   const qc = useQueryClient();
@@ -109,6 +97,30 @@ function Form({ now }: { now: AiPriceSettings }) {
   );
 }
 
+/** The same Sarvam cost for all, and each institute's own price and limit. */
+function ByInstitute() {
+  const q = useQuery({ queryKey: ['platform'], queryFn: api.platform });
+  if (!q.data?.institutes.length) return null;
+  const list = [...q.data.institutes].sort((a, b) => b.monthInr - a.monthInr || a.name.localeCompare(b.name));
+  return (
+    <Panel aria-labelledby="each">
+      <h2 id="each" className="text-xl font-semibold">Price for each institute</h2>
+      <p className="mt-1 text-mute">Each one pays the AI cost with its own margin on top. Choose an institute to change it.</p>
+      <div tabIndex={0} role="region" aria-labelledby="each" className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[620px] text-left tabular-nums">
+          <thead><tr className="text-sm text-mute"><th scope="col" className="py-2 pr-4 font-medium">Institute</th>{['Cost this month', 'Margin', 'Pays this month', 'Monthly limit'].map((h) => <th key={h} scope="col" className="py-2 pl-4 text-right font-medium">{h}</th>)}</tr></thead>
+          <tbody>{list.map((i) => (
+            <tr key={i.id} className="border-t border-line">
+              <th scope="row" className="py-1 pr-4 font-semibold"><Link to={`/institutes/${i.id}?tab=price`} className="inline-flex min-h-11 items-center">{i.name}</Link></th>
+              <td className="pl-4 text-right">{inr(i.monthInr)}</td><td className="pl-4 text-right">{`${i.margin}%`}</td><td className="pl-4 text-right font-semibold">{inr(charged(i.monthInr, i.margin))}</td><td className="pl-4 text-right">{i.aiLimit === null ? 'None' : inr(i.aiLimit)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
 /** What AI work costs and how much may be spent, without touching the code. Only for super admins. */
 export function AiCosts() {
   const q = useQuery({ queryKey: ['ai-prices'], queryFn: api.aiPrices });
@@ -118,6 +130,7 @@ export function AiCosts() {
       {q.isPending && <Skeleton className="h-96" />}
       {q.error && <ErrorNote error={q.error} onRetry={() => void q.refetch()} />}
       {q.data && <Form now={q.data} />}
+      <ByInstitute />
     </>
   );
 }

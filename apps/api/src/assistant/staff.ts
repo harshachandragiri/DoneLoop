@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { INSTITUTE_KINDS, WORDS, type AskAssistant, type AssistantReply, type StudentStatus } from '@doneloop/shared';
+import { charged, INSTITUTE_KINDS, WORDS, type AskAssistant, type AssistantReply, type StudentStatus } from '@doneloop/shared';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.ts';
 import { institutes, users } from '../db/schema.ts';
@@ -77,7 +77,7 @@ export const PLATFORM = {
     about: 'One row for each institute, also called a tenant.',
     fields: {
       institute: ['text', 'its name'], type: ['text', Object.values(INSTITUTE_KINDS).join(', ')], city: ['text', 'city'], state: ['text', 'active (used in the last 7 days), quiet (not used in the last 7 days) or paused'], admins: ['number', 'admins'], students: ['number', 'students'],
-      active_people: ['number', 'admins and students who used it in the last 7 days'], active_share: ['percent', 'active people out of everyone in it'], courses: ['number', 'published courses'], checks_taken: ['number', 'finished checks'], average_score: ['percent', 'average of the best check scores'], last_active: ['date', 'last day anyone used it'], ai_cost_rupees: ['number', 'AI cost so far'], created: ['date', 'day it was added'],
+      active_people: ['number', 'admins and students who used it in the last 7 days'], active_share: ['percent', 'active people out of everyone in it'], courses: ['number', 'published courses'], checks_taken: ['number', 'finished checks'], average_score: ['percent', 'average of the best check scores'], last_active: ['date', 'last day anyone used it'], ai_cost_rupees: ['number', 'AI cost so far'], month_cost_rupees: ['number', 'AI cost in this calendar month'], margin: ['number', 'percent it pays on top of the AI cost'], month_price_rupees: ['number', 'what it pays for this month, the cost with its margin'], month_limit_rupees: ['number', 'most AI cost it may cause in a month, empty for no limit'], created: ['date', 'day it was added'],
     },
   },
   people: {
@@ -175,7 +175,7 @@ ${PRIVATE} One student's scores are not here either. Only the admin of that inst
 - Students for each admin: SELECT institute, students, admins, 1.0 * students / admins AS students_for_each_admin FROM institutes WHERE admins > 0 ORDER BY students_for_each_admin DESC LIMIT 3`, today)),
   help: `What a super admin can do in DoneLoop:
 - Institutes: see every institute with its people, use, courses and AI cost, and create one.
-- Inside an institute: change its details, pause it or start it again, add admins and students, give a new temporary password, remove someone, and read the activity log.
+- Inside an institute: change its details, pause it or start it again, add admins and students, give a new temporary password, remove someone, and read the activity log. Its AI price tab sets what it pays on top of the AI cost, and its own monthly AI limit.
 - AI costs: set the price of each kind of AI work, GST, the total limit and the daily limit for one person, and see what common work costs at those prices. It counts from the next AI call.
 - Settings: name and password.
 - The assistant (Ask, on every page): it knows which page is open, so "this student" or "this course" is enough. Type @ to pick a person, course or group. Ask for a chart to get one. If a question could mean two things it asks which, and goes on when you answer. It only reads, and changes nothing.
@@ -283,7 +283,7 @@ export class StaffAssistant {
     const rows = (r: unknown) => (Array.isArray(r) ? r : (r as { rows: unknown[] }).rows) as Record<string, string | number | null>[];
     const list = p.institutes.map((i) => {
       const r = rows(results).find((x) => x.id === i.id);
-      return { institute: i.name, type: INSTITUTE_KINDS[i.kind], city: i.city, state: i.paused ? 'paused' : i.active ? 'active' : 'quiet', admins: i.admins, students: i.students, active_people: i.active, active_share: i.admins + i.students ? (100 * i.active) / (i.admins + i.students) : null, courses: i.courses, checks_taken: Number(r?.taken ?? 0), average_score: r ? Number(r.average) : null, last_active: day(i.lastActiveAt), ai_cost_rupees: i.costInr, created: day(i.createdAt) };
+      return { institute: i.name, type: INSTITUTE_KINDS[i.kind], city: i.city, state: i.paused ? 'paused' : i.active ? 'active' : 'quiet', admins: i.admins, students: i.students, active_people: i.active, active_share: i.admins + i.students ? (100 * i.active) / (i.admins + i.students) : null, courses: i.courses, checks_taken: Number(r?.taken ?? 0), average_score: r ? Number(r.average) : null, last_active: day(i.lastActiveAt), ai_cost_rupees: i.costInr, month_cost_rupees: i.monthInr, margin: i.margin, month_price_rupees: charged(i.monthInr, i.margin), month_limit_rupees: i.aiLimit, created: day(i.createdAt) };
     });
     const sum = (k: 'admins' | 'students' | 'active_people') => list.reduce((n, i) => n + i[k], 0);
     return {

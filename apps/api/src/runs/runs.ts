@@ -3,10 +3,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Fault, RunCosts, RunDetail, RunInfo } from '@doneloop/shared';
 import { and, asc, count, desc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.ts';
-import { documents, modelCalls, runs, runSteps, users } from '../db/schema.ts';
+import { documents, institutes, modelCalls, runs, runSteps, users } from '../db/schema.ts';
 import { AppError } from '../errors.ts';
 import { SarvamError, type CallRecord } from '../sarvam/client.ts';
-import { PriceService } from './prices.ts';
+import { MONTH, PriceService } from './prices.ts';
 
 export interface RunContext {
   runId: string;
@@ -46,12 +46,20 @@ export class RunService {
       this.db.select({ inr: spent }).from(modelCalls),
       this.db.select({ inr: spent }).from(modelCalls).where(and(eq(modelCalls.userId, userId), gt(modelCalls.createdAt, new Date(Date.now() - 864e5)))),
       this.db.select({ all: sql<number>`coalesce(sum(${documents.pageCount}), 0)::int`, mine: sql<number>`coalesce(sum(${documents.pageCount}) filter (where ${documents.userId} = ${userId}), 0)::int` }).from(documents).where(inArray(documents.status, ['queued', 'reading'])),
-      this.db.select({ email: users.email }).from(users).where(eq(users.id, userId)),
+      this.db.select({ email: users.email, instituteId: users.instituteId, limit: institutes.aiLimit }).from(users).leftJoin(institutes, eq(institutes.id, users.instituteId)).where(eq(users.id, userId)),
     ]);
     const { limits, page } = this.prices;
     const most = who?.email ? limits.perPerson : Math.min(SAMPLE_DAY_INR, limits.perPerson);
     if (total!.inr + (waiting!.all + pages) * page >= limits.total) throw new AppError(503, 'BUDGET_EXCEEDED', "DoneLoop has used its AI budget, so AI features are paused. Your plan and documents are safe.");
     if (mine!.inr + (waiting!.mine + pages) * page >= most) throw new AppError(429, 'BUDGET_EXCEEDED', `That would pass today's AI limit. ${pages ? 'Try a shorter document, or come back' : 'Come back'} tomorrow${who?.email ? '' : ', or create an account for a higher limit'}.`);
+    if (who?.instituteId && who.limit !== null) {
+      const together = eq(users.instituteId, who.instituteId);
+      const [[used], [queued]] = await Promise.all([
+        this.db.select({ inr: spent }).from(modelCalls).innerJoin(users, eq(users.id, modelCalls.userId)).where(and(together, sql`${modelCalls.createdAt} >= ${MONTH}`)),
+        this.db.select({ n: sql<number>`coalesce(sum(${documents.pageCount}), 0)::int` }).from(documents).innerJoin(users, eq(users.id, documents.userId)).where(and(together, inArray(documents.status, ['queued', 'reading']))),
+      ]);
+      if (used!.inr + (queued!.n + pages) * page >= who.limit) throw new AppError(429, 'BUDGET_EXCEEDED', "Your institute has reached this month's AI limit. Your plan and documents are safe. Ask your institute, or come back next month.");
+    }
     const since = async (ms: number) => {
       const [r] = await this.db.select({ n: count() }).from(modelCalls).where(and(eq(modelCalls.userId, userId), gt(modelCalls.createdAt, new Date(Date.now() - ms))));
       return r?.n ?? 0;

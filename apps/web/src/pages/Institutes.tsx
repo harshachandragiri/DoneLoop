@@ -1,9 +1,10 @@
-import { INSTITUTE_KINDS, WORDS, type InstituteKind, type InstituteRow } from '@doneloop/shared';
+import { charged, EditInstitute, INSTITUTE_KINDS, WORDS, type InstituteKind, type InstituteRow } from '@doneloop/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
 import { lastSeen, plural, rupees } from '../format.ts';
+import { Amount } from '../ui/Amount.tsx';
 import { Button, ErrorNote, Icon, PageHeader, Panel, Pill, Skeleton } from '../ui/kit.tsx';
 import { ActivityLog, Facts, FIELD, kindOf, LABEL, Logins, People } from '../ui/Staff.tsx';
 import { Tabs, useTab } from '../ui/Tabs.tsx';
@@ -111,11 +112,34 @@ function AddPerson({ id, learner, onAdded }: { id: string; learner: string; onAd
     </form>
   );
 }
+/** Sarvam costs the same for everyone. What an institute pays on top, and how much AI it may use, is its own. */
+function Price({ i, busy, error, saved, onSave }: { i: InstituteRow; busy: boolean; error: Error | null; saved: boolean; onSave: (b: EditInstitute) => void }) {
+  const [margin, setMargin] = useState(String(i.margin));
+  const [limit, setLimit] = useState(i.aiLimit === null ? '' : String(i.aiLimit));
+  const parsed = EditInstitute.safeParse({ margin: margin.trim() ? Number(margin) : NaN, aiLimit: limit.trim() ? Number(limit) : null });
+  const problem = (k: string) => (parsed.success ? undefined : parsed.error.issues.find((x) => x.path[0] === k)?.message);
+  const now = parsed.success ? parsed.data.margin! : i.margin;
+  const changed = parsed.success && (parsed.data.margin !== i.margin || parsed.data.aiLimit !== i.aiLimit);
+  return (
+    <>
+      <Facts items={[['AI cost this month', rupees(i.monthInr), 'what Sarvam costs, with GST'], ['It pays', rupees(charged(i.monthInr, now)), `with ${now}% on top`], ['Your margin', rupees(charged(i.monthInr, now) - i.monthInr), 'this month'], ['Monthly limit', i.aiLimit === null ? 'None' : rupees(i.aiLimit), i.aiLimit === null ? 'only the limit for everyone' : `${Math.round((100 * i.monthInr) / i.aiLimit)}% used`]]} />
+      <Panel aria-labelledby="price"><h2 id="price" className="text-lg font-semibold">Price and limit</h2>
+        <p className="mt-1 text-mute">Only for this institute. At the limit its AI stops until next month, and plans and documents stay safe.</p>
+        <form className="mt-4 grid gap-4 sm:grid-cols-2" noValidate onSubmit={(e) => { e.preventDefault(); if (parsed.success) onSave(parsed.data); }}>
+          <Amount id="margin" label="Margin" unit="on top of the AI cost" sign="%" value={margin} problem={problem('margin')} onChange={setMargin} />
+          <Amount id="ai-limit" label="Monthly limit" unit="of AI cost. Leave empty for no limit" value={limit} problem={problem('aiLimit')} onChange={setLimit} />
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2"><Button type="submit" busy={busy} disabled={!changed}>Save</Button><p role="status" className="text-mute">{changed ? 'Not saved yet.' : saved ? 'Saved.' : ''}</p></div>
+        </form>
+        {error && <div className="mt-3"><ErrorNote error={error} /></div>}
+      </Panel>
+    </>
+  );
+}
 export function InstitutePage() {
   const { id = '' } = useParams();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['institute', id], queryFn: () => api.instituteDetail(id) });
-  const TABS = [['summary', 'Summary'], ['people', 'People', q.data?.people.length], ['activity', 'Activity'], ['details', 'Details']] as const;
+  const TABS = [['summary', 'Summary'], ['people', 'People', q.data?.people.length], ['activity', 'Activity'], ['price', 'AI price'], ['details', 'Details']] as const;
   const [tab, setTab] = useTab(TABS);
   const [saved, setSaved] = useState(false);
   const [pausing, setPausing] = useState(false);
@@ -131,7 +155,7 @@ export function InstitutePage() {
     <>
       <Link to="/institutes" className="inline-flex min-h-11 items-center gap-1.5 self-start font-semibold text-accent"><Icon name="left" size={18} />Institutes</Link>
       <div><PageHeader title={i.name}>{kindOf(i)}</PageHeader><p className="mt-2 flex flex-wrap gap-2"><State i={i} />{i.sample && <Pill tone="accent">Sample data</Pill>}</p></div>
-      <Tabs tabs={TABS} now={tab} onPick={setTab} label={i.name} />
+      <Tabs tabs={TABS} now={tab} onPick={(k) => { setSaved(false); setTab(k); }} label={i.name} />
       <Logins list={logins} onClose={() => setLogins([])} />
       {tab === 'summary' && <Facts items={[[w.learner.many, String(i.students), `with ${plural(i.admins, 'admin')}`], ['Active this week', String(i.active), `last active: ${lastSeen(i.lastActiveAt).toLowerCase()}`], [w.course.many, String(i.courses), 'published'], ['AI cost so far', rupees(i.costInr), 'by its people']]} />}
       {tab === 'people' && (
@@ -140,6 +164,7 @@ export function InstitutePage() {
           <People list={people} words={w} onReset={async (p) => shown(await api.resetPerson(id, p.id))} onRemove={async (p) => { await api.removePerson(id, p.id); await again(); }} />
         </Panel>
       )}
+      {tab === 'price' && <Price key={`${i.margin} ${i.aiLimit}`} i={i} busy={edit.isPending} error={edit.error} saved={saved} onSave={(b) => { setSaved(false); edit.mutate(b, { onSuccess: () => setSaved(true) }); }} />}
       {tab === 'activity' && <Panel aria-label="Activity"><ActivityLog items={activity} /></Panel>}
       {tab === 'details' && (
         <>

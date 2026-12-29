@@ -558,6 +558,29 @@ describe('AI prices and limits', () => {
       await boss('PUT', at, before.start);
     }
   });
+  it('are different for each institute, and one at its limit does not stop another', async () => {
+    const boss = await login('boss@example.com');
+    const [a, b] = [await institute(boss), await institute(boss)];
+    const [sa, sb] = [await student(a.admin), await student(b.admin)];
+    const edit = (id: string, body: object) => boss<InstituteRow>('PATCH', `/super/institutes/${id}`, body);
+    expect((await edit(a.id, { margin: 40, aiLimit: 10 })).body).toMatchObject({ margin: 40, aiLimit: 10, monthInr: 0 });
+    expect((await edit(b.id, { margin: 15 })).body).toMatchObject({ margin: 15, aiLimit: null });
+    const call = (userId: string, createdAt?: Date) => db.insert(modelCalls).values({ userId, capability: 'chat', model: 'm', attempt: 1, status: 'ok', latencyMs: 1, costInr: 11, ...(createdAt && { createdAt }) });
+    const guard = (id: string) => app.get(RunService).guard(id);
+    // Last month does not count.
+    await call(sa.id, new Date(Date.now() - 40 * 864e5));
+    await expect(guard(sa.id)).resolves.toBeUndefined();
+    await call(sa.id);
+    await call(sb.id);
+    await expect(guard(sa.id)).rejects.toMatchObject({ status: 429, message: expect.stringContaining('Your institute') });
+    await expect(guard(sb.id)).resolves.toBeUndefined();
+    const { body: at } = await boss<InstituteDetail>('GET', `/super/institutes/${a.id}`);
+    expect(at.institute).toMatchObject({ monthInr: 11, costInr: 22 });
+    expect(at.activity.map((x) => x.action)).toContain('Changed the AI price or limit');
+    expect((await edit(a.id, { aiLimit: null })).body.aiLimit).toBeNull();
+    await expect(guard(sa.id)).resolves.toBeUndefined();
+    expect((await edit(a.id, { margin: -1 })).status).toBe(400);
+  });
   it('refuse figures that make no sense, and everyone else', async () => {
     const boss = await login('boss@example.com');
     for (const bad of [{ prices: { ...AI_PRICES, page: -1 } }, { prices: { ...AI_PRICES, gst: 101 } }, { prices: { ...AI_PRICES, page: null } }, { limits: { total: 0, perPerson: 50 } }, { more: 1 }]) expect((await boss('PUT', at, { prices: AI_PRICES, limits: { total: 600, perPerson: 50 }, ...bad })).status).toBe(400);

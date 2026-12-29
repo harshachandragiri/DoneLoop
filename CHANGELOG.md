@@ -5,6 +5,7 @@
 ### Added
 - A plus button in the chat: choose up to 5 saved documents, or ask about a file from the device without saving it in Documents. Such a file is never used for lessons or quizzes, and is removed within a day unless it is saved. Works for learners and teachers.
 - AI costs, for the super admin: set the price of each kind of AI work, GST, the total limit and the daily limit for one person on a screen, and see what common work costs at those prices. Until then the published prices and `SARVAM_BUDGET_INR` count.
+- A price for each institute: a margin on top of the AI cost, and a monthly AI limit of its own. One institute at its limit does not stop another.
 - The documents a question was about are shown on the message, also when the chat is opened again.
 - Institutes: a super admin creates schools, colleges and training institutes, with type and city, and adds people, pauses an institute, and sees use, activity and AI cost.
 - Admins (teachers) add students one by one or from a pasted list, share a join link, make courses from a syllabus, and see what the class got wrong and who needs help.

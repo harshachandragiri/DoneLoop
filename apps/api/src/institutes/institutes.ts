@@ -7,6 +7,7 @@ import type { z } from 'zod';
 import { DB, type Db } from '../db/db.ts';
 import { activity, courses, groups, institutes, modelCalls, users } from '../db/schema.ts';
 import { AppError, parse } from '../errors.ts';
+import { MONTH } from '../runs/prices.ts';
 import { hashPassword } from '../session/password.ts';
 import { SessionService, toMe, type User } from '../session/session.ts';
 
@@ -60,11 +61,11 @@ export class InstituteService {
         last: sql<string | null>`max(${users.lastActiveAt})`,
       }).from(users).where(only ? eq(users.instituteId, only) : sql`${users.instituteId} is not null`).groupBy(users.instituteId),
       this.db.select({ id: courses.instituteId, n: sql<number>`count(*)::int` }).from(courses).where(and(eq(courses.status, 'published'), only ? eq(courses.instituteId, only) : undefined)).groupBy(courses.instituteId),
-      this.db.select({ id: users.instituteId, inr: sql<number>`sum(${modelCalls.costInr})::float8` }).from(modelCalls).innerJoin(users, eq(users.id, modelCalls.userId)).where(only ? eq(users.instituteId, only) : sql`${users.instituteId} is not null`).groupBy(users.instituteId),
+      this.db.select({ id: users.instituteId, inr: sql<number>`sum(${modelCalls.costInr})::float8`, month: sql<number>`coalesce(sum(${modelCalls.costInr}) filter (where ${modelCalls.createdAt} >= ${MONTH}), 0)::float8` }).from(modelCalls).innerJoin(users, eq(users.id, modelCalls.userId)).where(only ? eq(users.instituteId, only) : sql`${users.instituteId} is not null`).groupBy(users.instituteId),
     ]);
     return rows.map((i) => {
       const p = people.find((x) => x.id === i.id);
-      return { ...nameOf(i), createdAt: i.createdAt.toISOString(), admins: p?.admins ?? 0, students: p?.students ?? 0, active: p?.active ?? 0, lastActiveAt: iso(p?.last), courses: set.find((c) => c.id === i.id)?.n ?? 0, costInr: spent.find((c) => c.id === i.id)?.inr ?? 0 };
+      return { ...nameOf(i), createdAt: i.createdAt.toISOString(), admins: p?.admins ?? 0, students: p?.students ?? 0, active: p?.active ?? 0, lastActiveAt: iso(p?.last), courses: set.find((c) => c.id === i.id)?.n ?? 0, costInr: spent.find((c) => c.id === i.id)?.inr ?? 0, monthInr: spent.find((c) => c.id === i.id)?.month ?? 0, margin: i.margin, aiLimit: i.aiLimit };
     });
   }
   async platform(): Promise<Platform> {
@@ -101,6 +102,7 @@ export class InstituteService {
       });
     }
     if (input.paused !== undefined && input.paused !== before.paused) await this.log(id, actor, input.paused ? 'Paused the institute' : 'Started the institute again');
+    if ((input.margin !== undefined && input.margin !== before.margin) || (input.aiLimit !== undefined && input.aiLimit !== before.aiLimit)) await this.log(id, actor, 'Changed the AI price or limit');
     if (input.name || input.kind || input.city) await this.log(id, actor, 'Changed the institute details');
     return this.one(id);
   }

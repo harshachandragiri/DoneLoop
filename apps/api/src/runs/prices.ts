@@ -8,6 +8,9 @@ import { aiPrices, modelCalls } from '../db/schema.ts';
 import { parse } from '../errors.ts';
 import { SessionService, type User } from '../session/session.ts';
 
+/** The start of this calendar month in India, where every institute is. */
+export const MONTH = sql`(date_trunc('month', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')`;
+
 /** What AI work costs and how much may be spent. Until a super admin saves other figures, the published prices and the limit in the environment count. */
 @Injectable()
 export class PriceService implements OnModuleInit {

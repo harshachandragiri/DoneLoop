@@ -18,6 +18,10 @@ export const institutes = pgTable(
     /** A demo teacher's own throwaway copy. Nobody can join it, and it is in no list. */
     visitor: boolean('visitor').notNull().default(false),
     paused: boolean('paused').notNull().default(false),
+    /** What this institute pays on top of the AI cost, in percent. */
+    margin: doublePrecision('margin').notNull().default(0),
+    /** The most AI cost its people may cause in a calendar month, in rupees. Null is no limit of its own. */
+    aiLimit: doublePrecision('ai_limit'),
     /** Lets someone who already has an account join by themselves. */
     joinToken: text('join_token').notNull().unique(),
     createdAt: createdAt(),

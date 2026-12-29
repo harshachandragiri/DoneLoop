@@ -590,7 +590,13 @@ export type ChatNote = z.infer<typeof ChatNote>;
 const PlaceName = z.string().trim().min(2, 'Use at least 2 characters').max(100);
 export const NewInstitute = z.strictObject({ name: PlaceName, kind: InstituteKind, city: PlaceName });
 export type NewInstitute = z.infer<typeof NewInstitute>;
-export const EditInstitute = NewInstitute.partial().extend({ paused: z.boolean().optional() });
+export const EditInstitute = NewInstitute.partial().extend({
+  paused: z.boolean().optional(),
+  /** Percent on top of the AI cost. */
+  margin: z.number('Enter a number').min(0, 'This cannot be below 0').max(1000, 'That is too high').optional(),
+  /** Rupees of AI cost in a calendar month. Null is no limit of its own. */
+  aiLimit: z.number('Enter a number').min(1, 'A limit has to be at least ₹1').max(1_000_000, 'That is too high').nullable().optional(),
+});
 export type EditInstitute = z.infer<typeof EditInstitute>;
 /** Null means in no group yet, or, for a course, for everyone. */
 const GroupId = z.uuid().nullable();
@@ -622,7 +628,9 @@ export const Activity = z.object({ at: z.string(), who: z.string(), action: z.st
 export type Activity = z.infer<typeof Activity>;
 export const ActivityList = z.object({ items: z.array(Activity) });
 
-export const InstituteRow = InstituteName.extend({ createdAt: z.string(), admins: z.number(), students: z.number(), /** People who used it in the last 7 days. */ active: z.number(), lastActiveAt: z.string().nullable(), courses: z.number(), costInr: z.number() });
+export const InstituteRow = InstituteName.extend({ createdAt: z.string(), admins: z.number(), students: z.number(), /** People who used it in the last 7 days. */ active: z.number(), lastActiveAt: z.string().nullable(), courses: z.number(), costInr: z.number(), /** AI cost in this calendar month. */ monthInr: z.number(), margin: z.number(), aiLimit: z.number().nullable() });
+/** What an institute pays for AI work that cost this much. */
+export const charged = (inr: number, margin: number) => inr * (1 + margin / 100);
 export type InstituteRow = z.infer<typeof InstituteRow>;
 export const Platform = z.object({ institutes: z.array(InstituteRow), /** People who learn on their own. */ individuals: z.number(), individualsActive: z.number(), costInr: z.number() });
 export type Platform = z.infer<typeof Platform>;

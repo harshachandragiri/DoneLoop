@@ -29,7 +29,7 @@ A teacher with 60 students usually finds out who did not understand after the ex
 
 - **Teacher:** has a dashboard of their own, with no study tools in it. Puts students into groups, makes a course from a syllabus, adds students, and sees which ideas to teach again, who needs help and who has not started.
 - **Student:** starts the course, gets a study plan from it, and proves each topic. Chats, notes, documents and answers stay private.
-- **Super admin:** creates institutes and their admins, and sees use and AI cost. Sets AI prices and spending limits on a screen, without touching the code. Never what a student writes.
+- **Super admin:** creates institutes and their admins, and sees use and AI cost. Sets AI prices and spending limits on a screen, with a margin and a monthly limit for each institute. Never what a student writes.
 - **The words fit the place:** a school sees classes and subjects, a college sections, a training institute batches and programs. A course can be for one group or for everyone.
 - **On your own:** everything works without an institute.
 
