@@ -10,7 +10,7 @@ use([BarChart, LineChart, PieChart, GraphChart, GridComponent, LegendComponent, 
 export type Colour = (name: string) => string;
 
 /** Draws again when the theme or the width changes. The picture is decoration for a screen reader: every chart has a table beside it. */
-export default function EChart({ option, className }: { option: (colour: Colour) => EChartsCoreOption; className: string }) {
+export default function EChart({ option, className, height }: { option: (colour: Colour) => EChartsCoreOption; className: string; height?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const latest = useRef(option);
   latest.current = option;
@@ -31,5 +31,5 @@ export default function EChart({ option, className }: { option: (colour: Colour)
       chart.dispose();
     };
   }, []);
-  return <div ref={box} aria-hidden="true" className={className} />;
+  return <div ref={box} aria-hidden="true" className={className} style={{ height }} />;
 }
