@@ -227,6 +227,8 @@ export const interview = (client: SarvamClient, subject: Subject, idea: string, 
 const DOUBT = 0.35;
 /** Above this, the second opinion is trusted to say that the learner put the student right. */
 const SURE = 0.65;
+/** Above this, it is believed even when the first model saw no correction at all. */
+const CERTAIN = 0.9;
 /** A second model reads only the learner's words, and says how likely it is that each idea was explained. */
 export async function secondOpinion(client: SarvamClient, subject: Subject, points: string[], turns: Turn[], twist: Twist | null, opts: CallOptions): Promise<number[]> {
   const ask = (state: object, questions: Parameters<SarvamClient['decide']>[1]) => client.decide({ topic: subject.title, ...state }, questions, { ...opts, timeoutMs: 10_000 });
@@ -313,7 +315,10 @@ export async function markTalk(client: SarvamClient, subject: Subject, points: s
   const states = twist && sure ? sure[points.length + 1] : undefined;
   // The model sometimes quotes the student's line as well. When the second model is sure that the reply rejects the mistake, the reply itself is the proof.
   const own = quoted(marked.corrected?.quote ?? '', safe(reply));
-  const fixed = twist && (!own && marked.corrected && marked.corrected.covered !== 'no' && (rejects ?? 0) >= SURE ? { covered: marked.corrected.covered, quote: reply.trim() } : prove(marked.corrected, reply));
+  const read = twist && (!own && marked.corrected && marked.corrected.covered !== 'no' && (rejects ?? 0) >= SURE ? { covered: marked.corrected.covered, quote: reply.trim() } : prove(marked.corrected, reply));
+  // The first model now and then overlooks a clear correction. When the second is certain of both halves, that slip must not cost the learner marks.
+  const certain = Math.min(rejects ?? 0, states ?? 0) >= CERTAIN;
+  const fixed = read && read.covered === 'no' && certain ? { covered: 'yes' as const, quote: reply.trim() } : read;
   const settle = (covered: 'yes' | 'partly' | 'no') => {
     // Full marks need both halves: rejecting the mistake, and saying what is correct.
     if (covered === 'yes') return (rejects ?? 1) < DOUBT || (states ?? 1) < DOUBT ? ('partly' as const) : covered;
