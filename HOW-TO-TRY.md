@@ -2,6 +2,8 @@
 
 **Live site:** https://129-225-97-136.sslip.io
 
+**Demo video (4 minutes):** https://youtu.be/yeuLxoOFQS4
+
 **Code:** https://github.com/harshachandragiri/DoneLoop
 
 DoneLoop is a voice-first learning platform for Indian languages. A topic is not done when you finish reading it. It is done when you can explain it aloud to an AI student. What you could not explain goes back into your study plan.

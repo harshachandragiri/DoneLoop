@@ -4,7 +4,7 @@
 
 DoneLoop is a voice-first learning platform for Indian languages. You explain each topic aloud to an AI student. What you could not explain goes back into your study plan.
 
-**[Try it live](https://129-225-97-136.sslip.io)** with a free account ([ready logins and a 5-minute tour](HOW-TO-TRY.md)) · **[Watch the demo](apps/web/public/demo.mp4)** (4 minutes, with sound) · **[Run it yourself](#run-it)**
+**[Try it live](https://129-225-97-136.sslip.io)** with a free account ([ready logins and a 5-minute tour](HOW-TO-TRY.md)) · **[Watch the demo](https://youtu.be/yeuLxoOFQS4)** (4 minutes, with sound) · **[Run it yourself](#run-it)**
 
 Built for the **Sarvam Year-End Hackathon**, track **Learn a New Skill**.
 
