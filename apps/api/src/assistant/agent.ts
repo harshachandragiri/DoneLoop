@@ -125,6 +125,7 @@ const plain = (results: Result[]) => {
 /** Whether advice belongs in the reply. The model likes to add it everywhere. */
 const wantsAdvice = (m: string) => /\b(report|summary|summari[sz]e|overview|review|advice|advise|suggest|recommend|should|next|improve|plan|how (are|is|am|do))\b/i.test(m);
 /** Documents are searched only when they are chosen. */
+const NOT_IN = 'I could not find that in the documents you chose. Choose another one, or remove them to get an answer from general knowledge.';
 const CHOOSE = 'Choose the document first: press + beside the message box, or type @ and its name. Then I answer only from it, and show you the page.';
 /** Whether they ask what a file of theirs says. */
 export const aboutFile = (m: string) => /\b(my|the|this|that|our|uploaded)\s+(?:[\w-]+\s+){0,4}(documents?|docs?|pdfs?|papers?|cheat ?sheets?|letters?|files?|uploads?)\b/i.test(m) && /\b(say|says|said|according|mention|mentions|contain|explain|tell|who|what|which|how|when|where|why|does|find|summari[sz]e)\b/i.test(m);
@@ -385,11 +386,9 @@ function build({ client, ask, history, state: knows, today, tools, step, opts, d
       return { reply: rest ? done(s, rest) : fallback(s) };
     }
     // Sentences with checked quotes replace the model's own wording when the documents are the only source.
-    // Someone who chose a fuller or simpler answer gets both: the explanation, marked as general knowledge, and the checked quotes under it.
-    const explained = desk.subjects && (answers === 'detailed' || answers === 'simple');
-    if (s.answer && explained && s.sources.length === 1) return { reply: done({ ...s, sources: [...s.sources, 'general'] }, reply) };
-    if (s.answer && (!own || files.length) && s.sources.length === 1) return { reply: done(s, s.answer.parts.map((p) => p.text).join(' ')) };
-    if (asked && own && s.once.includes('documents') && !s.answer && !NOT_THERE.test(reply)) reply = `I could not find that in your documents. From general knowledge: ${reply}`;
+    if (s.answer && s.sources.length === 1) return { reply: done(s, s.answer.parts.map((p) => p.text).join(' ')) };
+    // Whoever chose documents wants only what is in them. A question to test them, and the word on their answer, may still come from the subject.
+    if (files.length && own && !s.answer && !s.sources.length && !ONE_QUESTION.test(s.message) && !s.message.includes(ANSWERED)) return { reply: done(s, NOT_THERE.test(reply) && reply.length < 200 ? reply : NOT_IN) };
     return { reply: done(own && !s.sources.includes('general') ? { ...s, sources: [...s.sources, 'general'] } : s, reply) };
   }
   const again = (s: State) => back(s, 'You already asked. Answer with the most likely meaning, and say what you took it to mean.', {}, '');

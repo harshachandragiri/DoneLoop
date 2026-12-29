@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Ask, AskPicture, LANGUAGES, type Answer, type AskAssistant, type DocumentInfo, type DocumentPage, type FoundText, Folder, FOLDER_SEP, folderPath, folderTrail, inFolder, NewFolder, NewNote, UpdateDocument } from '@doneloop/shared';
+import { Ask, type AskStyle, AskPicture, LANGUAGES, type Answer, type AskAssistant, type DocumentInfo, type DocumentPage, type FoundText, Folder, FOLDER_SEP, folderPath, folderTrail, inFolder, NewFolder, NewNote, UpdateDocument } from '@doneloop/shared';
 import { and, asc, cosineDistance, desc, eq, gt, inArray, isNull, lte, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { DB, type Db } from '../db/db.ts';
@@ -298,7 +298,7 @@ export class DocumentService {
     return rows.reverse().map(({ userId: _, ...a }) => ({ ...a, createdAt: a.createdAt.toISOString() }));
   }
 
-  async ask(userId: string, { question, documentIds }: Ask): Promise<Answer> {
+  async ask(userId: string, { question, documentIds }: Ask, wording?: AskStyle['answer']): Promise<Answer> {
     await this.runs.guard(userId);
     const scope = and(eq(documents.userId, userId), eq(documents.status, 'ready'), documentIds.length ? and(inArray(documents.id, documentIds), or(isNull(documents.keepUntil), gt(documents.keepUntil, new Date()))) : isNull(documents.keepUntil));
     const ready = await this.db.select({ id: documents.id, keepUntil: documents.keepUntil }).from(documents).where(scope);
@@ -309,7 +309,7 @@ export class DocumentService {
       const ids = documentIds.length ? documentIds.filter((id, i) => documentIds.indexOf(id) === i && ready.some((d) => d.id === id)) : ready.map((d) => d.id);
       const chosen = documentIds.length > 0 && ids.length <= FAIR;
       const sources = (chosen && !this.runs.breaking('search') && (await this.whole(userId, ids, question, ctx))) || (await this.search(userId, ids, asked, ctx, chosen));
-      const result = await ctx.step('Write and check the answer', () => answerFrom(this.sarvam.client, asked, sources, { onCall: ctx.onCall }), (r) =>
+      const result = await ctx.step('Write and check the answer', () => answerFrom(this.sarvam.client, asked, sources, { onCall: ctx.onCall }, wording), (r) =>
         r.grounding === 'not_found' ? 'Not supported by the documents' : `${r.parts.length} sentences with checked quotes`);
       // Quotes from a file that will be removed are not kept in the list of answers.
       if (ready.some((d) => d.keepUntil)) return { id: randomUUID(), question, ...result, createdAt: new Date().toISOString() };

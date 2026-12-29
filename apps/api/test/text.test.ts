@@ -89,5 +89,7 @@ describe('a question about a document', () => {
   it('accepts a quote from the heading above a passage, and never speaks of source numbers', () => {
     const s = [{ documentId: 'd', documentName: 'git.pdf', page: 1, section: 'git branch [branch-name]', content: 'create a new branch at the current commit' }];
     expect(verify([{ text: 'Source 1 states that git branch makes one, as stated in source 1.', source: 1, quote: 'git branch [branch-name]' }, { text: 'It deletes it.', source: 1, quote: 'delete the branch now' }], s).map((p) => p.text)).toEqual(['Git branch makes one.']);
+    // A source number in front goes, a real number stays.
+    expect(verify(['4 A branch is a copy.', '4 branches are made.'].map((text) => ({ text, source: 1, quote: 'git branch [branch-name]' })), s).map((p) => p.text)).toEqual(['A branch is a copy.', '4 branches are made.']);
   });
 });

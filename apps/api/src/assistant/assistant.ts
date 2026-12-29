@@ -96,7 +96,7 @@ export class AssistantService {
           return records(goal, checks, tests, saved, asked, reminders, ideas);
         },
         // Only what they chose is searched, so a long list of documents never mixes into an answer.
-        documents: async (question) => (files.length ? this.documents.ask(userId, { question, documentIds: files.map((f) => f.id) }) : null),
+        documents: async (question) => (files.length ? this.documents.ask(userId, { question, documentIds: files.map((f) => f.id) }, ask.voice ? undefined : ask.style?.answer) : null),
         act: async (request) => prepare(await understand(request)),
       };
       const knows = `${outline(state, ask)}${place}\n<learner>\n${learner}\n</learner>${topic ? `\nThis chat is about topic ${topic.position + 1}, ${topic.title.replace(/[<>]/g, ' ')}. A message without a subject is about it.` : ''}${earlier ? `\n<earlier_chats>\n${earlier}\n</earlier_chats>` : ''}`;

@@ -335,7 +335,7 @@ export class StaffAssistant {
       try {
         const { reply: r, waiting } = await answerAnything({
           client: this.sarvam.client, ask: full ? { ...ask, message: `${ask.message}\n<meaning>${full}</meaning>` } : ask, history, state: `${knows}${boss ? '' : `\nTheir courses: ${list(things, 'course')}. Their groups: ${list(things, 'group')}.`}`, today: todayIn(ask.timezone),
-          tools: { records: load, documents: async (question) => (files.length ? this.documents.ask(user.id, { question, documentIds: files.map((f) => f.id) }) : null), act: async () => only(ctx.runId, 'I can only look things up for this account.') }, step: ctx.step, opts: { onCall: ctx.onCall }, desk, scene, files: files.map((f) => f.name),
+          tools: { records: load, documents: async (question) => (files.length ? this.documents.ask(user.id, { question, documentIds: files.map((f) => f.id) }, ask.voice ? undefined : ask.style?.answer) : null), act: async () => only(ctx.runId, 'I can only look things up for this account.') }, step: ctx.step, opts: { onCall: ctx.onCall }, desk, scene, files: files.map((f) => f.name),
         }, wait ? { id: ask.resume!, saver: wait.saver } : undefined);
         if (waiting) await this.waits.keep(user.id, waiting.id, waiting.saver, waiting.choices);
         return { ...r, steps: boss || !r.tables.length ? r.steps : [...r.steps, `Only from ${user.institute!.name}`], runId: ctx.runId };

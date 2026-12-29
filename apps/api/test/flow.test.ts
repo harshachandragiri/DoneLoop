@@ -299,6 +299,17 @@ describe('assistant', () => {
     const mine = await ask(a, 'What does overlap do?', { selected: [id] });
     expect(mine).toMatchObject({ sources: ['documents'], answer: { grounding: 'grounded' } });
     expect(mine.reply).toBe(mine.answer!.parts.map((p) => p.text).join(' '));
+    // A simpler or fuller answer still says only what the file says.
+    for (const answer of ['simple', 'detailed'] as const) {
+      const r = await ask(a, 'What does overlap do?', { selected: [id], style: { think: 'deep', answer } });
+      expect(r.sources).toEqual(['documents']);
+      expect(r.reply).toBe(r.answer!.parts.map((p) => p.text).join(' '));
+    }
+    sim.answer = { evidence: [], answerable: false, sentences: [] };
+    sim.steps = [{ tool: 'finish', text: 'Photosynthesis makes sugar from light.', own_knowledge: true }];
+    const none = await ask(a, 'What is photosynthesis?', { selected: [id] });
+    expect(none).toMatchObject({ sources: [], answer: null });
+    expect(none.reply).toContain('not find that in the documents you chose');
     expect(await ask(b, 'What does overlap do?')).toMatchObject({ sources: ['general'], answer: null });
   });
 });
